@@ -454,6 +454,54 @@ func TestSubscribeAndSend(t *testing.T) {
 	}
 }
 
+// PayloadSize counts the bytes, which Send encrypts, with the default icon: a message of exactly the maximum size
+// arrives with these bytes, one byte more is rejected.
+func TestPayloadSize(t *testing.T) {
+	w := newWorld(t, true, cfgpush.Options{})
+	ada := w.person(t, "Ada")
+	phone := newBrowser(t, w.push, "ada-phone")
+	w.subscribe(t, ada, "session-ada", phone)
+
+	if _, err := w.mgmt.UseCases.PayloadSize(push.Message{}); err == nil {
+		t.Fatal("a message without title must be an error")
+	}
+
+	// with a body of one byte, so that each further byte of the body adds one byte
+	msg := push.Message{Title: "Größe", Body: "x", Tag: "t", Route: "orders", Values: core.Values{"id": "<42>"}}
+	base, err := w.mgmt.UseCases.PayloadSize(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	msg.Body += strings.Repeat("x", webpush.MaxPayloadSize-base)
+	if n, err := w.mgmt.UseCases.PayloadSize(msg); err != nil || n != webpush.MaxPayloadSize {
+		t.Fatalf("expected %d bytes, got %d, %v", webpush.MaxPayloadSize, n, err)
+	}
+
+	report, err := w.mgmt.UseCases.Send(user.SU(), push.ToUser(ada.ID()), msg)
+	if err != nil || report.Sent != 1 {
+		t.Fatalf("a message of the maximum size must be sent: %+v, %v", report, err)
+	}
+
+	plain, err := webpush.Decrypt(phone.key, phone.auth, w.push.messages(phone.path)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(plain) != webpush.MaxPayloadSize {
+		t.Fatalf("PayloadSize said %d bytes, but %d bytes arrived", webpush.MaxPayloadSize, len(plain))
+	}
+
+	msg.Body += "x"
+	if n, _ := w.mgmt.UseCases.PayloadSize(msg); n != webpush.MaxPayloadSize+1 {
+		t.Fatalf("expected %d bytes, got %d", webpush.MaxPayloadSize+1, n)
+	}
+
+	if _, err := w.mgmt.UseCases.Send(user.SU(), push.ToUser(ada.ID()), msg); err == nil {
+		t.Fatal("one byte more must be rejected")
+	}
+}
+
 func TestSendToGroupAndRole(t *testing.T) {
 	w := newWorld(t, true, cfgpush.Options{})
 	ada := w.person(t, "Ada")

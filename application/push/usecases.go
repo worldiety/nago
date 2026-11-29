@@ -55,6 +55,12 @@ type Send func(subject auth.Subject, to Recipients, msg Message) (Report, error)
 // permission but a user.
 type SendToMe func(subject auth.Subject, msg Message) (Report, error)
 
+// PayloadSize returns the number of bytes, which [Send] would encrypt for the message, with its icon or the default
+// icon. A message with more than [go.wdy.de/nago/pkg/webpush.MaxPayloadSize] bytes cannot be sent. A caller, which
+// sends later, e.g. after the commit of a transaction, can reject such a message before. A message without title is
+// an error.
+type PayloadSize func(msg Message) (int, error)
+
 // PublicKey returns the public VAPID key, which a browser requires to subscribe, as base64url.
 type PublicKey func() string
 
@@ -66,6 +72,7 @@ type UseCases struct {
 	DeleteMySubscription DeleteMySubscription
 	Send                 Send
 	SendToMe             SendToMe
+	PayloadSize          PayloadSize
 	PublicKey            PublicKey
 
 	// DeleteBySession deletes the subscriptions of a session, e.g. after its logout.
@@ -179,6 +186,7 @@ func NewUseCases(opts Options, deps Deps) UseCases {
 		DeleteMySubscription: NewDeleteMySubscription(deps.Repository),
 		Send:                 NewSend(deps, deliver),
 		SendToMe:             NewSendToMe(deliver),
+		PayloadSize:          NewPayloadSize(opts),
 		PublicKey:            func() string { return publicKey },
 		DeleteBySession:      newDeleteBySession(deps.Repository),
 		DeleteByUser:         newDeleteByUser(deps.Repository),

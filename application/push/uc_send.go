@@ -36,6 +36,38 @@ type payload struct {
 	URL   string `json:"url"`
 }
 
+// encode returns the payload of the message, which the service worker reads, with the default icon, if the message
+// has none. [Send] encrypts exactly these bytes, see [PayloadSize].
+func encode(opts Options, msg Message) ([]byte, error) {
+	if msg.Title == "" {
+		return nil, fmt.Errorf("a push message requires a title")
+	}
+
+	icon := string(msg.Icon)
+	if icon == "" {
+		icon = opts.DefaultIcon()
+	}
+
+	return json.Marshal(payload{
+		Title: msg.Title,
+		Body:  msg.Body,
+		Icon:  icon,
+		Tag:   msg.Tag,
+		URL:   msg.URL(),
+	})
+}
+
+func NewPayloadSize(opts Options) PayloadSize {
+	return func(msg Message) (int, error) {
+		buf, err := encode(opts, msg)
+		if err != nil {
+			return 0, err
+		}
+
+		return len(buf), nil
+	}
+}
+
 // deliver sends the message to the subscriptions of the given users.
 type deliver func(users map[user.ID]struct{}, msg Message) (Report, error)
 
@@ -121,22 +153,7 @@ func newDeliver(opts Options, repo Repository) deliver {
 			return report, fmt.Errorf("push has no VAPID key")
 		}
 
-		if msg.Title == "" {
-			return report, fmt.Errorf("a push message requires a title")
-		}
-
-		icon := string(msg.Icon)
-		if icon == "" {
-			icon = opts.DefaultIcon()
-		}
-
-		buf, err := json.Marshal(payload{
-			Title: msg.Title,
-			Body:  msg.Body,
-			Icon:  icon,
-			Tag:   msg.Tag,
-			URL:   msg.URL(),
-		})
+		buf, err := encode(opts, msg)
 		if err != nil {
 			return report, err
 		}
