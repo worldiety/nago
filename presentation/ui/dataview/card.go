@@ -284,11 +284,10 @@ func (t TDataView[E, ID]) cardActionBar(wnd core.Window, model pager.Model[E, ID
 							return nil
 						}
 
-						return accessibility.Accessible(
-							ui.SecondaryButton(func() {
-								sorting.toggle(f.ID)
-							}).Title(f.Name).PreIcon(sorting.icon(f.ID)).AccessibilityLabel(sorting.label(wnd, f.Name, f.ID)).Key("sort", string(f.ID)),
-						).Label(sorting.label(wnd, f.Name, f.ID))
+						// the button carries the label itself, like in the table and the list style
+						return ui.SecondaryButton(func() {
+							sorting.toggle(f.ID)
+						}).Title(f.Name).PreIcon(sorting.icon(f.ID)).AccessibilityLabel(sorting.label(wnd, f.Name, f.ID)).Key("sort", string(f.ID))
 					})...,
 				).Wrap(true).Gap(ui.L8).FullWidth(),
 			).FullWidth().Gap(ui.L8),
