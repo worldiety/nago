@@ -305,8 +305,7 @@ func membership(sourceNS rebac.Namespace, source rebac.Instance, targetNS rebac.
 	}
 }
 
-// membersOf returns the users, which are direct members of the given group or role. Like all queries here, it reads
-// the result at once, because a query must not yield to a caller, which may query again, while it scans.
+// membersOf returns the users, which are direct members of the given group or role.
 func membersOf(rdb *rebac.DB, ns rebac.Namespace, instance rebac.Instance) iter.Seq2[ID, error] {
 	return func(yield func(ID, error) bool) {
 		triples, err := xslices.Collect2(rdb.Query(rebac.Select().

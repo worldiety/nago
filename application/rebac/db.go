@@ -117,6 +117,10 @@ func (db *DB) Contains(tuple Triple) (bool, error) {
 // any namespace, instance or relation empty triggers an according range search on the index with the longest
 // bound prefix, see [DB.scan]. At worst, a full table scan is performed if nothing is specified, which is
 // performed internally as a fixed vector comparison and will be faster than conventional string Triple equivalence.
+//
+// The matches are collected before the first one is yielded. Thus, the caller may query and write the database
+// within the loop: the index is locked while it is scanned, and a nested query or a write within the scan would
+// deadlock with a concurrent writer or with itself.
 func (db *DB) Query(query Query) iter.Seq2[Triple, error] {
 	return func(yield func(Triple, error) bool) {
 		pattern, ok := db.tryIntoBinary(query.triple)
@@ -126,9 +130,17 @@ func (db *DB) Query(query Query) iter.Seq2[Triple, error] {
 		}
 
 		if !query.hasGroupBy() {
+			var matches []binaryTriple
 			db.scan(pattern, func(t binaryTriple) bool {
-				return yield(db.fromBinary(t), nil)
+				matches = append(matches, t)
+				return true
 			})
+
+			for _, t := range matches {
+				if !yield(db.fromBinary(t), nil) {
+					return
+				}
+			}
 
 			return
 		}
@@ -312,12 +324,21 @@ func (db *DB) Count() (int64, error) {
 	return int64(db.forward.Len()), nil
 }
 
-// All yields every stored triple in the order of the forward index.
+// All yields every stored triple in the order of the forward index. Like [DB.Query], it collects the triples before
+// the first one is yielded, so that the caller may query and write the database within the loop.
 func (db *DB) All() iter.Seq2[Triple, error] {
 	return func(yield func(Triple, error) bool) {
+		var items []binaryTriple
 		db.forward.Scan(func(item fixedBinaryTriple) bool {
-			return yield(db.fromBinary(item.Unwrap()), nil)
+			items = append(items, item.Unwrap())
+			return true
 		})
+
+		for _, t := range items {
+			if !yield(db.fromBinary(t), nil) {
+				return
+			}
+		}
 	}
 }
 

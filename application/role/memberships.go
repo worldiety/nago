@@ -50,8 +50,7 @@ func Memberships(rdb *rebac.DB, member rebac.Entity) iter.Seq2[Membership, error
 	}
 }
 
-// collectMemberships reads all memberships at once: a query must neither be entered recursively nor yield to a
-// caller, which may query again, while it scans, otherwise a concurrent write deadlocks the database.
+// collectMemberships reads all memberships at once.
 func collectMemberships(rdb *rebac.DB, member rebac.Entity) ([]Membership, error) {
 	direct, err := rolesOf(rdb, member)
 	if err != nil {

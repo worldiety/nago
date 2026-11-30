@@ -268,8 +268,7 @@ func (g *groups) resource(rec GroupRecord) (pscim.Resource, error) {
 	return r, nil
 }
 
-// members returns the accounts, which are members of the group. The result is read at once, because a query must
-// not yield to a caller, which may query again, while it scans.
+// members returns the accounts, which are members of the group.
 func (g *groups) members(gid group.ID) func(yield func(user.ID, error) bool) {
 	return func(yield func(user.ID, error) bool) {
 		triples, err := xslices.Collect2(g.deps.RDB.Query(rebac.Select().

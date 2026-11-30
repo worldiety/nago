@@ -137,8 +137,7 @@ func resolve(deps Deps, to Recipients) (map[user.ID]struct{}, error) {
 			return nil, err
 		}
 
-		// the members of the groups, which have the role, inherit it. The groups are collected first, because a
-		// query must not be entered recursively while it scans.
+		// the members of the groups, which have the role, inherit it
 		groups, err := xslices.Collect2(deps.RDB.Query(rebac.Select().
 			Where().Source().Is(role.Namespace, rebac.Instance(rid)).
 			Where().Relation().Has(rebac.Member).
