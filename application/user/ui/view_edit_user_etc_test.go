@@ -48,7 +48,7 @@ func TestEtcActionMessageNamesTheAccountOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := users.UpdateOtherPermissions(user.SU(), admin.ID, []permission.ID{user.PermFindAll, user.PermFindByID, user.PermUpdateOtherContact}); err != nil {
+	if err := users.UpdateOtherPermissions(user.SU(), admin.ID, []permission.ID{user.PermFindAll, user.PermFindByID, user.PermUpdateOtherContact, user.PermUpdateaccountStatus}); err != nil {
 		t.Fatal(err)
 	}
 

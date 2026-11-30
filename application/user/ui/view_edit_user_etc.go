@@ -45,7 +45,7 @@ func viewEtc(wnd core.Window, ucUsers user.UseCases, usr *core.State[UserModel])
 			}
 		}),
 
-		ui.If(!provisioned && usr.Get().IntoUser().Enabled(),
+		ui.If(!provisioned && usr.Get().IntoUser().Enabled() && wnd.Subject().HasPermission(user.PermUpdateaccountStatus),
 			etcAction(
 				wnd,
 				"Nutzer deaktivieren",
@@ -67,7 +67,7 @@ func viewEtc(wnd core.Window, ucUsers user.UseCases, usr *core.State[UserModel])
 			),
 		),
 
-		ui.If(!provisioned && !usr.Get().IntoUser().Enabled(),
+		ui.If(!provisioned && !usr.Get().IntoUser().Enabled() && wnd.Subject().HasPermission(user.PermUpdateaccountStatus),
 			etcAction(
 				wnd,
 				"Nutzer aktivieren",

@@ -14,7 +14,7 @@ import (
 
 func NewUpdateOtherRoles(rdb *rebac.DB) UpdateOtherRoles {
 	return func(subject AuditableUser, id ID, roles []role.ID) error {
-		if err := subject.Audit(PermUpdateOtherContact); err != nil {
+		if err := subject.Audit(PermUpdateOtherRoles); err != nil {
 			return err
 		}
 

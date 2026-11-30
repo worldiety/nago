@@ -17,7 +17,7 @@ import (
 
 func NewUpdateAccountStatus(mutex *sync.Mutex, repo Repository) UpdateAccountStatus {
 	return func(subject permission.Auditable, id ID, status AccountStatus) error {
-		if err := subject.Audit(PermUpdateOtherContact); err != nil {
+		if err := subject.Audit(PermUpdateaccountStatus); err != nil {
 			return err
 		}
 
