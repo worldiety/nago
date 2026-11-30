@@ -18,6 +18,10 @@ func NewAddUserToGroup(rdb *rebac.DB) AddUserToGroup {
 			return err
 		}
 
+		if err := auditGroupRoles(subject, rdb, gid); err != nil {
+			return err
+		}
+
 		// a membership is stored as group:has-member:user, like UpdateOtherGroups and the static rule
 		// in Configurator.GroupManagement
 		return rdb.Put(rebac.Triple{

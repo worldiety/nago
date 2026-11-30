@@ -22,7 +22,7 @@ func TestDeletePublishesDeleted(t *testing.T) {
 	}
 
 	bus := &syncBus{}
-	del := NewDelete(bus, repo)
+	del := NewDelete(bus, repo, nil)
 	admin := testSubject{id: "admin", perms: []permission.ID{PermDelete}}
 
 	if err := del(testSubject{id: "nobody"}, "u1"); !errors.Is(err, PermissionDeniedErr) {

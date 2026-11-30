@@ -29,6 +29,14 @@ func NewUpdate(mutex *sync.Mutex, bus events.Bus, repo Repository) Update {
 			return std.NewLocalizedError("Ungültige EID", "Eine leere Gruppen EID ist nicht zulässig.")
 		}
 
+		optStored, err := repo.FindByID(group.ID)
+		if err != nil {
+			return err
+		}
+
+		// the flag belongs to the directory, which has created the group
+		group.Provisioned = optStored.IsSome() && optStored.Unwrap().Provisioned
+
 		if err := repo.Save(group); err != nil {
 			return err
 		}

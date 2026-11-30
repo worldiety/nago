@@ -218,6 +218,15 @@ type User struct {
 	VerificationCode      Code          `json:"verificationCode,omitzero"`
 	PasswordRequestCode   Code          `json:"passwordRequestCode,omitzero"`
 
+	// Provisioned marks an account, which an external directory like Microsoft Entra ID manages by SCIM, see
+	// [Provision]. Its name, its mail address and its status are read-only within nago. The way to sign in is not
+	// affected: a password stays, until the first single sign-on replaces it, see [MergeSingleSignOnUser].
+	Provisioned bool `json:"provisioned,omitempty"`
+
+	// DeleteAt is the time, from which on the account is deleted, see [DeleteDue]. The zero value keeps the account.
+	// [Provision] sets it, when the external directory deactivates the account.
+	DeleteAt time.Time `json:"deleteAt,omitzero"`
+
 	// some legal/regulatory properties
 	Consents []consent.Consent `json:"consents,omitzero"`
 }

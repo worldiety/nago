@@ -22,6 +22,10 @@ func viewEtc(wnd core.Window, ucUsers user.UseCases, usr *core.State[UserModel])
 	presentedPwdChange := core.AutoState[bool](wnd)
 	presentedMailChange := core.AutoState[bool](wnd)
 
+	// the external directory owns the status and the mail address of a provisioned account, see
+	// [user.User.Provisioned]
+	provisioned := usr.Get().Provisioned
+
 	return ui.VStack(
 		ui.Text("Die Änderungen und Aktionen werden sofort angewendet und können nicht durch 'Abbrechen' rückgängig gemacht werden."),
 		etcActionNotifyUser(wnd, func() {
@@ -41,7 +45,7 @@ func viewEtc(wnd core.Window, ucUsers user.UseCases, usr *core.State[UserModel])
 			}
 		}),
 
-		ui.If(usr.Get().IntoUser().Enabled(),
+		ui.If(!provisioned && usr.Get().IntoUser().Enabled(),
 			etcAction(
 				wnd,
 				"Nutzer deaktivieren",
@@ -63,7 +67,7 @@ func viewEtc(wnd core.Window, ucUsers user.UseCases, usr *core.State[UserModel])
 			),
 		),
 
-		ui.If(!usr.Get().IntoUser().Enabled(),
+		ui.If(!provisioned && !usr.Get().IntoUser().Enabled(),
 			etcAction(
 				wnd,
 				"Nutzer aktivieren",
@@ -121,8 +125,9 @@ func viewEtc(wnd core.Window, ucUsers user.UseCases, usr *core.State[UserModel])
 		mailChangeOtherDialog(wnd, usr, ucUsers.ChangeOtherEmail, presentedMailChange),
 
 		// note: this is intentionally also offered for SSO managed users, because a mail address which has
-		// been changed within the identity provider must be repairable by hand.
-		ui.If(wnd.Subject().HasPermission(user.PermChangeOtherEmail),
+		// been changed within the identity provider must be repairable by hand. A provisioned account gets its
+		// address from the directory instead.
+		ui.If(!provisioned && wnd.Subject().HasPermission(user.PermChangeOtherEmail),
 			etcAction(
 				wnd,
 				StrChangeMail.Get(wnd),

@@ -9,6 +9,7 @@ package uiuser
 
 import (
 	"strings"
+	"time"
 
 	"github.com/worldiety/i18n"
 	"github.com/worldiety/option"
@@ -20,6 +21,7 @@ import (
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/pkg/xslices"
 	"go.wdy.de/nago/pkg/xstrings"
+	"go.wdy.de/nago/pkg/xtime"
 	"go.wdy.de/nago/presentation/core"
 	icons "go.wdy.de/nago/presentation/icons/flowbite/outline"
 	"go.wdy.de/nago/presentation/ui"
@@ -60,6 +62,8 @@ var (
 		language.German:  "Stabile Kennung dieses Kontos im angebundenen Identitätsanbieter. Darüber wird das Konto auch dann wiedererkannt, wenn die E-Mail-Adresse dort geändert wurde. Die Kennung wird beim nächsten Single-Sign-On-Login automatisch hinterlegt.",
 	})
 	StrSSOIdentityUnknown = i18n.MustString("nago.admin.user.sso_identity_unknown", i18n.Values{language.English: "not yet known", language.German: "noch nicht bekannt"})
+
+	StrDeletionAt = i18n.MustVarString("nago.admin.user.deletion_at", i18n.Values{language.English: "Will be deleted on {date}", language.German: "Wird am {date} gelöscht"})
 )
 
 type UserModel struct {
@@ -75,6 +79,11 @@ type UserModel struct {
 
 	// some legal/regulatory properties
 	Consents []consent.Consent `json:"consents,omitzero"`
+
+	// Provisioned tells, that an external directory manages the account, see [user.User.Provisioned].
+	Provisioned bool
+	// DeleteAt is the deletion mark of the account, see [user.User.DeleteAt].
+	DeleteAt time.Time
 
 	Roles             []role.ID
 	Groups            []group.ID
@@ -99,6 +108,8 @@ func (u UserModel) IntoUser() user.User {
 		NLSUserID:             u.NLSUserID,
 		VerificationCode:      u.VerificationCode,
 		Consents:              u.Consents,
+		Provisioned:           u.Provisioned,
+		DeleteAt:              u.DeleteAt,
 	}
 }
 
@@ -178,7 +189,14 @@ func PageUsers(wnd core.Window, ucUsers user.UseCases, ucGroups group.UseCases, 
 					ID:   "status",
 					Name: rstring.LabelState.Get(wnd),
 					Map: func(obj user.User) core.View {
-						return ui.Text(stateStr(obj))
+						if obj.DeleteAt.IsZero() {
+							return ui.Text(stateStr(obj))
+						}
+
+						return ui.VStack(
+							ui.Text(stateStr(obj)),
+							ui.Text(deletionStr(wnd, obj.DeleteAt)).Font(ui.BodySmall),
+						).Alignment(ui.Leading)
 					},
 					Comparator: func(a, b user.User) int {
 						return strings.Compare(stateStr(a), stateStr(b))
@@ -294,6 +312,11 @@ func stateStr(usr user.User) string {
 	return "Aktiv"
 }
 
+// deletionStr tells, when the account is deleted, see [user.User.DeleteAt].
+func deletionStr(wnd core.Window, at time.Time) string {
+	return StrDeletionAt.Get(wnd, i18n.String("date", at.In(wnd.Location()).Format(xtime.GermanDate)))
+}
+
 func dlgEditUser(wnd core.Window, ucUsers user.UseCases, ucGroups group.UseCases, ucRoles role.UseCases, ucPermissions permission.UseCases, presented *core.State[bool], selectedUsr *core.State[user.User]) core.View {
 	if !presented.Get() {
 		return nil
@@ -319,6 +342,8 @@ func dlgEditUser(wnd core.Window, ucUsers user.UseCases, ucGroups group.UseCases
 			NLSUserID:             usr.NLSUserID,
 			Consents:              usr.Consents,
 			VerificationCode:      usr.VerificationCode,
+			Provisioned:           usr.Provisioned,
+			DeleteAt:              usr.DeleteAt,
 		}
 
 		roles, err := xslices.Collect2(ucUsers.ListRoles(wnd.Subject(), selectedUsr.Get().ID))

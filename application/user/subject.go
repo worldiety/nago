@@ -385,21 +385,15 @@ func (v *viewImpl) Roles() iter.Seq[role.ID] {
 		return func(yield func(role.ID) bool) {}
 	}
 
+	// the roles of the groups belong to the user as well
 	return func(yield func(role.ID) bool) {
-		it := v.rdb.Query(
-			rebac.Select().
-				Where().Source().IsNamespace(role.Namespace).
-				Where().Relation().Has(rebac.Member).
-				Where().Target().Is(Namespace, rebac.Instance(v.ID())),
-		)
-
-		for triple, err := range it {
+		for rid, err := range role.Of(v.rdb, v.entity()) {
 			if err != nil {
 				slog.Error("cannot iterate roles", "err", err)
 				return
 			}
 
-			if !yield(role.ID(triple.Source.Instance)) {
+			if !yield(rid) {
 				return
 			}
 		}
@@ -413,24 +407,18 @@ func (v *viewImpl) HasRole(id role.ID) bool {
 		return false
 	}
 
-	ok, err := v.rdb.Contains(rebac.Triple{
-		Source: rebac.Entity{
-			Namespace: role.Namespace,
-			Instance:  rebac.Instance(id),
-		},
-		Relation: rebac.Member,
-		Target: rebac.Entity{
-			Namespace: Namespace,
-			Instance:  rebac.Instance(v.ID()),
-		},
-	})
-
+	ok, err := role.HasMember(v.rdb, id, v.entity())
 	if err != nil {
-		slog.Error("cannot check resource permission", "err", err)
+		slog.Error("cannot check role membership", "err", err)
 		return false
 	}
 
 	return ok
+}
+
+// entity of the user within the ReBAC system.
+func (v *viewImpl) entity() rebac.Entity {
+	return rebac.Entity{Namespace: Namespace, Instance: rebac.Instance(v.ID())}
 }
 
 func (v *viewImpl) Groups() iter.Seq[group.ID] {

@@ -26,6 +26,11 @@ import (
 // The default rules are
 //   - users which are members of a role have the relations of the role
 //   - users which are members of a group have the relations of the group
+//   - groups which are members of a role have the relations of the role, thus the members of the group have them
+//     as well. Permissions belong to roles only, a group just passes the roles on to its members.
+//
+// Deleting a user, a group or a role removes all its relations as well, see user.Delete, group.Delete and
+// role.Delete.
 func (c *Configurator) RDB() (*rebac.DB, error) {
 	if c.rdb == nil {
 		store, err := c.EntityStore("nago.rebac")
@@ -43,11 +48,12 @@ func (c *Configurator) RDB() (*rebac.DB, error) {
 		// automatically resolve group relations by user memberships, so that resource permissions
 		// (e.g. a drive file ACL) which are granted to a group are honored for its members.
 		db.AddRule(rebac.Rule{Source: user.Namespace, Via: group.Namespace})
+		// automatically resolve role relations of groups, so that the members of a group inherit its roles
+		db.AddRule(rebac.Rule{Source: group.Namespace, Via: role.Namespace})
 		db.RegisterResources(globalResources{})
 		db.RegisterResources(relationResources{})
 
 		c.rdb = db
-
 	}
 
 	return c.rdb, nil

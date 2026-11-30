@@ -49,7 +49,107 @@ type UpdateMyContact func(subject AuditableUser, contact Contact) error
 type UpdateOtherContact func(subject AuditableUser, id ID, contact Contact) error
 type UpdateOtherRoles func(subject AuditableUser, id ID, roles []role.ID) error
 type UpdateOtherPermissions func(subject AuditableUser, id ID, permissions []permission.ID) error
+
+// UpdateOtherGroups replaces the groups of the user. The memberships in provisioned groups are kept and cannot be
+// added, because they belong to the external directory, see [group.Group.Provisioned].
 type UpdateOtherGroups func(subject AuditableUser, id ID, groups []group.ID) error
+
+// ProvisionedUser is the state of an account as an external directory like Microsoft Entra ID reports it by SCIM,
+// see [Provision].
+type ProvisionedUser struct {
+	// NLSUserID is the stable identifier of the person within the identity provider, e.g. the Entra object id. It is
+	// optional, but the single sign-on finds an account by it before it tries the mail address.
+	NLSUserID         NLSUserID
+	Email             Email
+	Firstname         string
+	Lastname          string
+	Position          string
+	CompanyName       string
+	Phone             string
+	MobilePhone       string
+	PreferredLanguage string
+
+	// Active false disables the account and marks it for deletion after DeleteAfter, see [User.DeleteAt]. Active
+	// true enables the account and removes the mark.
+	Active      bool
+	DeleteAfter time.Duration
+}
+
+// FindProvisionable finds the account of a person like the single sign-on does: first by the identifier of the
+// identity provider and then by the mail address. It returns an error wrapping [os.ErrPermission], if the account of
+// the mail address belongs to a different identifier, because the mail address alone must never be enough to take
+// over an account.
+type FindProvisionable func(subject permission.Auditable, nlsID NLSUserID, email Email) (option.Opt[User], error)
+
+// Provision creates or updates an account on behalf of an external directory and marks it as
+// [User.Provisioned]. An empty id creates a new account:
+//   - with single sign-on (see [Settings.HasSSO]) it is an account of the login service without a password,
+//   - otherwise it gets a random password, which must be changed, and the person gets the verification mail, if
+//     the account is active.
+//
+// A new account gets the default roles and groups of the single sign-on, an existing one keeps its roles and
+// groups. An existing account keeps its way to sign in as well, including its password. Deactivating marks the account for
+// deletion, but only when it changes from active to inactive or becomes provisioned, so that a removed mark stays
+// removed, until the directory activates and deactivates the account again.
+type Provision func(subject permission.Auditable, id ID, data ProvisionedUser) (ID, error)
+
+// Unprovision releases the account from the external directory, e.g. after the person has been deleted there. The
+// account is disabled and marked for deletion after deleteAfter, unless it has been marked already.
+type Unprovision func(subject permission.Auditable, id ID, deleteAfter time.Duration) error
+
+// ScheduleDeletion sets or, with the zero time, removes the deletion mark of the account, see [User.DeleteAt].
+type ScheduleDeletion func(subject permission.Auditable, id ID, at time.Time) error
+
+// DeleteDue deletes all accounts, whose deletion mark has been reached, see [User.DeleteAt], and returns their
+// number. A failure does not stop the deletion of the other accounts.
+type DeleteDue func(subject permission.Auditable) (int, error)
+
+// InheritedMember is a user, who inherits a role by a group, see [ListInheritedRoleMembers].
+type InheritedMember struct {
+	User ID
+	Via  group.ID
+}
+
+// ListGroupMembers returns the users, which are members of the group.
+type ListGroupMembers func(subject AuditableUser, gid group.ID) iter.Seq2[ID, error]
+
+// AddGroupMembers adds the users to the group. It refuses a provisioned group, see [group.Group.Provisioned].
+type AddGroupMembers func(subject AuditableUser, gid group.ID, users []ID) error
+
+// RemoveGroupMembers removes the users from the group. It refuses a provisioned group.
+type RemoveGroupMembers func(subject AuditableUser, gid group.ID, users []ID) error
+
+// ListRoleMembers returns the users, which have been assigned the role directly. See [ListInheritedRoleMembers] for
+// the users, who have the role by a group.
+type ListRoleMembers func(subject AuditableUser, rid role.ID) iter.Seq2[ID, error]
+
+// AddRoleMembers assigns the role to the users directly.
+type AddRoleMembers func(subject AuditableUser, rid role.ID, users []ID) error
+
+// RemoveRoleMembers removes the direct assignment of the role from the users. Users, who inherit the role by a
+// group, keep it.
+type RemoveRoleMembers func(subject AuditableUser, rid role.ID, users []ID) error
+
+// ListInheritedRoleMembers returns the users, which inherit the role by its groups. A user, who is a member of more
+// than one of these groups, is returned once for every group.
+type ListInheritedRoleMembers func(subject AuditableUser, rid role.ID) iter.Seq2[InheritedMember, error]
+
+// ListRoleGroups returns the groups, which have the role. Their members inherit it.
+type ListRoleGroups func(subject AuditableUser, rid role.ID) iter.Seq2[group.ID, error]
+
+// UpdateRoleGroups replaces the groups, which have the role.
+type UpdateRoleGroups func(subject AuditableUser, rid role.ID, groups []group.ID) error
+
+// ListGroupRoles returns the roles of the group, which its members inherit.
+type ListGroupRoles func(subject AuditableUser, gid group.ID) iter.Seq2[role.ID, error]
+
+// UpdateGroupRoles replaces the roles of the group. This works for provisioned groups as well, because the roles
+// belong to nago and not to the external directory.
+type UpdateGroupRoles func(subject AuditableUser, gid group.ID, roles []role.ID) error
+
+// ListInheritedRoles returns the roles, which the user inherits by its groups, see [role.Memberships]. A valid user
+// can always read its own roles.
+type ListInheritedRoles func(subject AuditableUser, uid ID) iter.Seq2[role.Membership, error]
 
 // ChangeOtherEmail sets a new email for the given user. The new address is applied immediately, but the
 // account is marked as unverified and a new verification mail is triggered through the [EMailChanged] event,
@@ -250,6 +350,25 @@ type UseCases struct {
 	ListRoles             ListRoles
 	ListGlobalPermissions ListGlobalPermissions
 
+	FindProvisionable FindProvisionable
+	Provision         Provision
+	Unprovision       Unprovision
+	ScheduleDeletion  ScheduleDeletion
+	DeleteDue         DeleteDue
+
+	ListGroupMembers         ListGroupMembers
+	AddGroupMembers          AddGroupMembers
+	RemoveGroupMembers       RemoveGroupMembers
+	ListRoleMembers          ListRoleMembers
+	AddRoleMembers           AddRoleMembers
+	RemoveRoleMembers        RemoveRoleMembers
+	ListInheritedRoleMembers ListInheritedRoleMembers
+	ListRoleGroups           ListRoleGroups
+	UpdateRoleGroups         UpdateRoleGroups
+	ListGroupRoles           ListGroupRoles
+	UpdateGroupRoles         UpdateGroupRoles
+	ListInheritedRoles       ListInheritedRoles
+
 	Resources rebac.Resources
 }
 
@@ -271,7 +390,7 @@ func NewUseCases(ctx func() context.Context, eventBus events.EventBus, rdb *reba
 	changeMyPasswordFn := NewChangeMyPassword(&globalLock, users)
 	changeOtherPasswordFn := NewChangeOtherPassword(&globalLock, users)
 	changePasswordWithCodeFn := NewChangePasswordWithCode(&globalLock, systemFn, users, changeOtherPasswordFn)
-	deleteFn := NewDelete(eventBus, users)
+	deleteFn := NewDelete(eventBus, users, rdb)
 
 	authenticateByPasswordFn := NewAuthenticatesByPassword(findByMailFn, systemFn)
 	subjectFromUserFn := NewViewOf(ctx, eventBus, users, rdb)
@@ -336,6 +455,23 @@ func NewUseCases(ctx func() context.Context, eventBus events.EventBus, rdb *reba
 		ListGroups:                NewListGroups(rdb),
 		ListRoles:                 NewListRoles(rdb),
 		ListGlobalPermissions:     NewListGlobalPermissions(rdb),
+		FindProvisionable:         NewFindProvisionable(users, idx),
+		Provision:                 NewProvision(&globalLock, eventBus, users, idx, loadGlobal, rdb),
+		Unprovision:               NewUnprovision(&globalLock, users),
+		ScheduleDeletion:          NewScheduleDeletion(&globalLock, users),
+		DeleteDue:                 NewDeleteDue(&globalLock, users, deleteFn),
+		ListGroupMembers:          NewListGroupMembers(rdb),
+		AddGroupMembers:           NewAddGroupMembers(rdb, users, groups),
+		RemoveGroupMembers:        NewRemoveGroupMembers(rdb, groups),
+		ListRoleMembers:           NewListRoleMembers(rdb),
+		AddRoleMembers:            NewAddRoleMembers(rdb, users, roles),
+		RemoveRoleMembers:         NewRemoveRoleMembers(rdb),
+		ListInheritedRoleMembers:  NewListInheritedRoleMembers(rdb),
+		ListRoleGroups:            NewListRoleGroups(rdb),
+		UpdateRoleGroups:          NewUpdateRoleGroups(rdb, roles, groups),
+		ListGroupRoles:            NewListGroupRoles(rdb),
+		UpdateGroupRoles:          NewUpdateGroupRoles(rdb, roles, groups),
+		ListInheritedRoles:        NewListInheritedRoles(rdb),
 		Resources:                 rebac.NewRepositoryResources(StrResUsers, StrResDesc, users),
 	}
 }

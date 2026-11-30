@@ -12,6 +12,7 @@ import (
 	"iter"
 	"strings"
 
+	"go.wdy.de/nago/application/group"
 	"go.wdy.de/nago/application/migration"
 	"go.wdy.de/nago/application/permission"
 	"go.wdy.de/nago/application/rebac"
@@ -21,6 +22,7 @@ import (
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/data/json"
 	"go.wdy.de/nago/presentation/core"
+	"go.wdy.de/nago/presentation/ui/alert"
 	"go.wdy.de/nago/presentation/ui/form"
 	"go.wdy.de/nago/presentation/ui/layout"
 )
@@ -75,6 +77,13 @@ func (c *Configurator) RoleManagement() (RoleManagement, error) {
 			Target:   user.Namespace,
 		})
 
+		// a group may be a member of a role, so that its members inherit the role
+		rdb.RegisterStaticRule(rebac.StaticRule{
+			Source:   role.Namespace,
+			Relation: rebac.Member,
+			Target:   group.Namespace,
+		})
+
 		// implementation note: it is important to first apply all user migrations, otherwise
 		// we may risk data loss due to missing fields in current user entities
 		if err := mg.Declare(newMigrateRolePermsToReBAC(roleStore, rdb), migration.Options{Immediate: true}); err != nil {
@@ -99,7 +108,19 @@ func (c *Configurator) RoleManagement() (RoleManagement, error) {
 		}))
 
 		c.RootView(c.roleManagement.Pages.Role, c.DecorateRootView(func(wnd core.Window) core.View {
-			return layout.WithBackButton(wnd, uirole.PageRole(wnd, c.roleManagement.Pages, c.roleManagement.UseCases))
+			// resolved lazily, because the user management depends on the role management and initializes the
+			// group management, thus both are available as soon as the application runs
+			users, err := c.UserManagement()
+			if err != nil {
+				return alert.BannerError(err)
+			}
+
+			groups, err := c.GroupManagement()
+			if err != nil {
+				return alert.BannerError(err)
+			}
+
+			return layout.WithBackButton(wnd, uirole.PageRole(wnd, c.roleManagement.Pages, c.roleManagement.UseCases, users.UseCases, groups.UseCases.FindAll))
 		}))
 
 		c.AddContextValue(core.ContextValue("nago.roles", form.AnyUseCaseList[role.Role, role.ID](func(subject auth.Subject) iter.Seq2[role.Role, error] {

@@ -138,6 +138,11 @@ func NewMergeSingleSignOnUser(mutex *sync.Mutex, bus events.Bus, repo Repository
 			return "", err
 		}
 
+		if optUser.IsNone() && cfg.SSOExistingOnly {
+			slog.Warn("refused nls login, the single sign-on creates no accounts", "mail", createData.Email)
+			return "", fmt.Errorf("mail %s has no account and the single sign-on creates none: %w", createData.Email, os.ErrPermission)
+		}
+
 		if optUser.IsNone() {
 			id := data.RandIdent[ID]()
 			if optUsr, err := repo.FindByID(id); err != nil || optUsr.IsSome() {

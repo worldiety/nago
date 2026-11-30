@@ -116,7 +116,8 @@ func (m Message) URL() string {
 	return u.String()
 }
 
-// Recipients are the users, which get a message. A user, who is included more than once, gets it only once.
+// Recipients are the users, which get a message. A user, who is included more than once, gets it only once. The
+// members of a role include the members of the groups, which have the role.
 type Recipients struct {
 	Users  []user.ID
 	Groups []group.ID

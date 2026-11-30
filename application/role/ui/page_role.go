@@ -12,9 +12,11 @@ import (
 	"os"
 	"slices"
 
+	"go.wdy.de/nago/application/group"
 	"go.wdy.de/nago/application/localization/rstring"
 	"go.wdy.de/nago/application/permission"
 	"go.wdy.de/nago/application/role"
+	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/presentation/core"
 	"go.wdy.de/nago/presentation/ui"
 	"go.wdy.de/nago/presentation/ui/alert"
@@ -22,7 +24,9 @@ import (
 	"go.wdy.de/nago/presentation/ui/picker"
 )
 
-func PageRole(wnd core.Window, pages Pages, uc role.UseCases) core.View {
+// PageRole shows a single role, which is given by the value "role": its master data and permissions, which are saved
+// together, as well as its members and groups, which are applied immediately.
+func PageRole(wnd core.Window, pages Pages, uc role.UseCases, users user.UseCases, findGroups group.FindAll) core.View {
 	optRole, err := uc.FindByID(wnd.Subject(), role.ID(wnd.Values()["role"]))
 	if err != nil {
 		return alert.BannerError(err)
@@ -77,7 +81,7 @@ func PageRole(wnd core.Window, pages Pages, uc role.UseCases) core.View {
 				MultiSelect(true).
 				Disabled(uRole.IsSystem()).
 				FullWidth(),
-		).Gap(ui.L8),
+		).Title(StrMasterData.Get(wnd)).Gap(ui.L8),
 		ui.HLine(),
 		ui.HStack(
 			ui.SecondaryButton(func() {
@@ -108,7 +112,10 @@ func PageRole(wnd core.Window, pages Pages, uc role.UseCases) core.View {
 				wnd.Navigation().BackwardTo(pages.Roles, wnd.Values())
 			}).Title(rstring.ActionSave.Get(wnd)),
 		).FullWidth().Alignment(ui.Trailing).Gap(ui.L8),
+		viewRoleMembers(wnd, uRole.ID, users),
+		viewRoleGroups(wnd, uRole.ID, users, findGroups),
 	).Alignment(ui.Leading).
+		Gap(ui.L16).
 		Frame(ui.Frame{}.Larger())
 }
 

@@ -8,6 +8,8 @@
 package user
 
 import (
+	"slices"
+
 	"go.wdy.de/nago/application/group"
 	"go.wdy.de/nago/application/rebac"
 )
@@ -18,13 +20,18 @@ func NewUpdateOtherGroups(rdb *rebac.DB, allGroups group.FindAll) UpdateOtherGro
 			return err
 		}
 
-		// first remove all existing groups to keep the correct semantics of this use case
+		// replace all memberships to keep the correct semantics of this use case, except those of provisioned
+		// groups: their members belong to the external directory, see [group.Group.Provisioned]
 		for grp, err := range allGroups(SU()) {
 			if err != nil {
 				return err
 			}
 
-			err := rdb.Delete(rebac.Triple{
+			if grp.Provisioned {
+				continue
+			}
+
+			triple := rebac.Triple{
 				Source: rebac.Entity{
 					Namespace: group.Namespace,
 					Instance:  rebac.Instance(grp.ID),
@@ -34,25 +41,23 @@ func NewUpdateOtherGroups(rdb *rebac.DB, allGroups group.FindAll) UpdateOtherGro
 					Namespace: Namespace,
 					Instance:  rebac.Instance(id),
 				},
-			})
-			if err != nil {
-				return err
 			}
-		}
 
-		// than just store new relations
-		for _, gid := range groups {
-			err := rdb.Put(rebac.Triple{
-				Source: rebac.Entity{
-					Namespace: group.Namespace,
-					Instance:  rebac.Instance(gid),
-				},
-				Relation: rebac.Member,
-				Target: rebac.Entity{
-					Namespace: Namespace,
-					Instance:  rebac.Instance(id),
-				},
-			})
+			if slices.Contains(groups, grp.ID) {
+				// a new membership in a group with roles grants these roles
+				if member, err := rdb.Contains(triple); err != nil {
+					return err
+				} else if !member {
+					if err := auditGroupRoles(subject, rdb, grp.ID); err != nil {
+						return err
+					}
+				}
+
+				err = rdb.Put(triple)
+			} else {
+				err = rdb.Delete(triple)
+			}
+
 			if err != nil {
 				return err
 			}

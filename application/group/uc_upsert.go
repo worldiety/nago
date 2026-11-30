@@ -46,6 +46,11 @@ func NewUpsert(mutex *sync.Mutex, bus events.Bus, repo Repository) Upsert {
 			return "", fmt.Errorf("random id collision on upsert creation")
 		}
 
+		// the flag of an existing group belongs to the directory, which has created it, see [Update]
+		if optGroup.IsSome() {
+			group.Provisioned = optGroup.Unwrap().Provisioned
+		}
+
 		if err := repo.Save(group); err != nil {
 			return "", fmt.Errorf("cannot save group: %w", err)
 		}

@@ -34,6 +34,11 @@ type Group struct {
 	ID          ID     `json:"id,omitempty"`
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
+
+	// Provisioned marks a group, which an external directory like Microsoft Entra ID manages by SCIM. Its name and
+	// its members are read-only within nago, its roles are not. The flag is set when the group is created and cannot
+	// be changed through [Update].
+	Provisioned bool `json:"provisioned,omitempty" visible:"false"`
 }
 
 func (r Group) WithIdentity(id ID) Group {
@@ -64,6 +69,8 @@ type Create func(subject permission.Auditable, group Group) (ID, error)
 // Upsert inserts or updates the given Group by ID. It only returns an error, if the permissions [PermUpdate] and
 // [PermCreate] are not available or any other infrastructure error occurs.
 type Upsert func(subject permission.Auditable, group Group) (ID, error)
+
+// Update saves the name and the description of the group. It keeps [Group.Provisioned] as stored.
 type Update func(subject permission.Auditable, group Group) error
 type Delete func(subject permission.Auditable, id ID) error
 
@@ -81,7 +88,8 @@ type UseCases struct {
 	Resources    rebac.Resources
 }
 
-func NewUseCases(bus events.Bus, repo Repository) UseCases {
+// NewUseCases creates the use cases. The rdb removes the relations of a deleted group, it may be nil in tests.
+func NewUseCases(bus events.Bus, repo Repository, rdb *rebac.DB) UseCases {
 	var mutex sync.Mutex
 
 	findByIdFn := NewFindByID(repo)
@@ -89,7 +97,7 @@ func NewUseCases(bus events.Bus, repo Repository) UseCases {
 	createFn := NewCreate(&mutex, repo)
 	upsertFn := NewUpsert(&mutex, bus, repo)
 	updateFn := NewUpdate(&mutex, bus, repo)
-	deleteFn := NewDelete(&mutex, bus, repo)
+	deleteFn := NewDelete(&mutex, bus, repo, rdb)
 	findMyGroupsFn := NewFindMyGroups(repo)
 
 	return UseCases{

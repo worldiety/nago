@@ -171,21 +171,15 @@ func (s *subject) Avatar() string {
 func (s *subject) Roles() iter.Seq[role.ID] {
 	s.load()
 
+	// the roles of the groups belong to the token as well
 	return func(yield func(role.ID) bool) {
-		it := s.rdb.Query(rebac.Select().
-			Where().Source().IsNamespace(role.Namespace).
-			// instance==?
-			Where().Relation().Has(rebac.Member).
-			Where().Target().Set(s.source()),
-		)
-
-		for triple, err := range it {
+		for rid, err := range role.Of(s.rdb, s.source()) {
 			if err != nil {
 				slog.Error("cannot iterate roles", "err", err)
 				return
 			}
 
-			if !yield(role.ID(triple.Source.Instance)) {
+			if !yield(rid) {
 				return
 			}
 		}
@@ -194,15 +188,7 @@ func (s *subject) Roles() iter.Seq[role.ID] {
 
 func (s *subject) HasRole(id role.ID) bool {
 	s.load()
-	ok, err := s.rdb.Contains(rebac.Triple{
-		Source: rebac.Entity{
-			Namespace: role.Namespace,
-			Instance:  rebac.Instance(id),
-		},
-		Relation: rebac.Member,
-		Target:   s.source(),
-	})
-
+	ok, err := role.HasMember(s.rdb, id, s.source())
 	if err != nil {
 		slog.Error("cannot check role membership", "err", err)
 		return false

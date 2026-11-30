@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"go.wdy.de/nago/application/permission"
+	"go.wdy.de/nago/application/rebac"
 	"go.wdy.de/nago/pkg/events"
 )
 
-func NewDelete(eventBus events.Bus, repository Repository) Delete {
+func NewDelete(eventBus events.Bus, repository Repository, rdb *rebac.DB) Delete {
 	return func(subject permission.Auditable, id ID) error {
 		if err := subject.Audit(PermDelete); err != nil {
 			return err
@@ -27,6 +28,18 @@ func NewDelete(eventBus events.Bus, repository Repository) Delete {
 
 		if err := repository.DeleteByID(id); err != nil {
 			return err
+		}
+
+		// a deleted account must not leave memberships, permissions or ownerships behind, also not for a new
+		// account with the same id
+		if rdb != nil {
+			if err := rdb.DeleteByQuery(rebac.Select().Where().Source().Is(Namespace, rebac.Instance(id))); err != nil {
+				return err
+			}
+
+			if err := rdb.DeleteByQuery(rebac.Select().Where().Target().Is(Namespace, rebac.Instance(id))); err != nil {
+				return err
+			}
 		}
 
 		// deleting is idempotent, but only an actual deletion is announced

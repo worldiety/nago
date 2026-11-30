@@ -12,6 +12,7 @@ import (
 	"go.wdy.de/nago/application/permission"
 	"go.wdy.de/nago/pkg/std"
 	"sync"
+	"time"
 )
 
 func NewUpdateAccountStatus(mutex *sync.Mutex, repo Repository) UpdateAccountStatus {
@@ -38,7 +39,14 @@ func NewUpdateAccountStatus(mutex *sync.Mutex, repo Repository) UpdateAccountSta
 		}
 
 		usr := optUsr.Unwrap()
+		wasEnabled := usr.Enabled()
 		usr.Status = status
+
+		// an administrator, who enables a disabled account, wants to keep it
+		if !wasEnabled && usr.Enabled() {
+			usr.DeleteAt = time.Time{}
+		}
+
 		return repo.Save(usr)
 	}
 }

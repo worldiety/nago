@@ -18,6 +18,7 @@ import (
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/data/json"
 	"go.wdy.de/nago/presentation/core"
+	"go.wdy.de/nago/presentation/ui/alert"
 	"go.wdy.de/nago/presentation/ui/form"
 	"go.wdy.de/nago/presentation/ui/layout"
 )
@@ -26,7 +27,8 @@ import (
 // It provides UseCases for creating and managing user groups.
 // Groups are used to bundle users together and control access to certain pages or resources.
 // They can be created, edited, and deleted via UI or code.
-// Group membership is managed through UserManagement.
+// Group membership is managed through UserManagement. A group may also be a member of roles, so that its members
+// inherit these roles, see [UserManagement] and [RoleManagement].
 // A special "System" group is created automatically for internal services
 // and is not intended for real users.
 type GroupManagement struct {
@@ -55,9 +57,10 @@ func (c *Configurator) GroupManagement() (GroupManagement, error) {
 		})
 
 		c.groupManagement = &GroupManagement{
-			UseCases: group.NewUseCases(c.EventBus(), groupRepo),
+			UseCases: group.NewUseCases(c.EventBus(), groupRepo, rdb),
 			Pages: uigroup.Pages{
 				Groups: "admin/groups",
+				Group:  "admin/groups/group",
 			},
 		}
 
@@ -72,7 +75,23 @@ func (c *Configurator) GroupManagement() (GroupManagement, error) {
 		}
 
 		c.RootView(c.groupManagement.Pages.Groups, c.DecorateRootView(func(wnd core.Window) core.View {
-			return layout.WithBackButton(wnd, uigroup.Groups(wnd, c.groupManagement.UseCases))
+			return layout.WithBackButton(wnd, uigroup.PageGroups(wnd, c.groupManagement.Pages, c.groupManagement.UseCases))
+		}))
+
+		c.RootView(c.groupManagement.Pages.Group, c.DecorateRootView(func(wnd core.Window) core.View {
+			// resolved lazily, because the user management depends on the group management and the role
+			// management, thus both are available as soon as the application runs
+			users, err := c.UserManagement()
+			if err != nil {
+				return alert.BannerError(err)
+			}
+
+			roles, err := c.RoleManagement()
+			if err != nil {
+				return alert.BannerError(err)
+			}
+
+			return layout.WithBackButton(wnd, uigroup.PageGroup(wnd, c.groupManagement.Pages, c.groupManagement.UseCases, users.UseCases, roles.UseCases.FindAll))
 		}))
 
 		c.AddContextValue(core.ContextValue("nago.groups", form.AnyUseCaseList[group.Group, group.ID](func(subject auth.Subject) iter.Seq2[group.Group, error] {
