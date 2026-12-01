@@ -34,8 +34,11 @@ import (
 //     - default roles and groups for new and anonymous users
 //
 //  2. Provide an extension mechanism for other systems to define and persist
-//     their own settings. Any type implementing settings.GlobalSettings or settings.UserSettings
-//     is automatically integrated into the Admin Center UI with generated forms.
+//     their own settings. Each type implementing settings.GlobalSettings, which is declared as its
+//     enum variant, gets a card and a generated form in the Admin Center. Types implementing
+//     settings.UserSettings are kept per account and only read and written through
+//     UseCases.LoadMySettings and UseCases.StoreMySettings: they get no generated form, so an
+//     application shows them in its own views.
 //
 // Examples:
 //   - User Management: GDPR consent texts

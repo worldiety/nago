@@ -291,7 +291,9 @@ func (t TDataView[E, ID]) Action(fn func(e E)) TDataView[E, ID] {
 }
 
 // NextActionIndicator sets a flag if another column should be appended to indicate
-// that an entry has an attached next-action.
+// that an entry has an attached next-action. In the card style, the indicator is a button and
+// the only control of the action; without it, the fields of a card trigger the action. Table
+// rows and list entries trigger the action either way.
 // Deactivating this despite having an action is bad practice and bad for accessibility.
 func (t TDataView[E, ID]) NextActionIndicator(b bool) TDataView[E, ID] {
 	t.addChevronRight = b

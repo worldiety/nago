@@ -119,7 +119,7 @@ func (t TDataView[E, ID]) renderCards(ctx core.RenderContext) core.RenderNode {
 				).
 					// actual fields
 					Append(
-						ui.HStack(
+						t.cardFields(wnd, u, ui.HStack(
 							// field values
 							ui.VStack(
 								ui.ForEach(t.data.Fields, func(f Field[E]) core.View {
@@ -172,7 +172,7 @@ func (t TDataView[E, ID]) renderCards(ctx core.RenderContext) core.RenderNode {
 										PreIcon(icons.ChevronRight),
 								).Padding(ui.Padding{}.All(ui.L8))
 							}),
-						).Alignment(ui.Stretch).FullWidth().Key(t.itemKey("item", u.Identity())),
+						).Alignment(ui.Stretch).FullWidth().Key(t.itemKey("item", u.Identity()))),
 					).
 					Append(ui.Space(ui.L4)).
 					FullWidth().
@@ -199,6 +199,22 @@ func (t TDataView[E, ID]) renderCards(ctx core.RenderContext) core.RenderNode {
 		FullWidth().
 		Gap(ui.L16).
 		Render(ctx)
+}
+
+// cardFields makes the fields of a card the action of its entry, if the card has no chevron button, see
+// [TDataView.NextActionIndicator]: otherwise, the entry could not be opened at all. With the chevron button, the
+// fields have no action, so that a card contains no nested interactive elements.
+func (t TDataView[E, ID]) cardFields(wnd core.Window, u E, fields ui.TStack) core.View {
+	if t.action == nil || t.addChevronRight {
+		return fields
+	}
+
+	button := accessibility.Accessible(fields.Action(t.wrappedAction(u))).Role(accessibility.RoleButton)
+	if t.data.AccessibilityLabel != nil {
+		button = button.Label(StrInteractWithX.Get(wnd, i18n.String("entry", t.data.AccessibilityLabel(u))))
+	}
+
+	return button
 }
 
 func (t TDataView[E, ID]) cardActionBar(wnd core.Window, model pager.Model[E, ID]) core.View {

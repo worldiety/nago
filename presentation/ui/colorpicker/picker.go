@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/worldiety/i18n"
 	"go.wdy.de/nago/presentation/core"
 	heroOutline "go.wdy.de/nago/presentation/icons/hero/outline"
 	heroSolid "go.wdy.de/nago/presentation/icons/hero/solid"
@@ -155,13 +156,17 @@ func (c TPalettePicker) Render(ctx core.RenderContext) core.RenderNode {
 		value = c.currentState.Get()
 	}
 
-	accessibilityLabel := c.label
-	if value != "" {
-		accessibilityLabel += fmt.Sprintf(", aktuell %s", c.colorName(ctx.Window(), value))
-	} else {
-		accessibilityLabel += ", nichts ausgewählt"
+	labelParts := make([]string, 0, 3)
+	if c.label != "" {
+		labelParts = append(labelParts, c.label)
 	}
-	accessibilityLabel += ", Farbauswahl öffnen"
+	if value != "" {
+		labelParts = append(labelParts, strCurrentX.Get(ctx.Window(), i18n.String("name", c.colorName(ctx.Window(), value))))
+	} else {
+		labelParts = append(labelParts, strNothingSelected.Get(ctx.Window()))
+	}
+	labelParts = append(labelParts, strOpenColorSelection.Get(ctx.Window()))
+	accessibilityLabel := strings.Join(labelParts, ", ")
 
 	inner := accessibility.Accessible(
 		ui.HStack(
@@ -286,7 +291,7 @@ func (c TPalettePicker) Dialog(wnd core.Window, pickerPresented *core.State[bool
 		c.title,
 		ui.VStack(
 			c.pickerTable(wnd),
-			c.customColorView(),
+			c.customColorView(wnd),
 		).Gap(ui.L12).FullWidth(),
 		pickerPresented,
 		alert.Cancel(func() {
@@ -316,15 +321,15 @@ func (c TPalettePicker) Dialog(wnd core.Window, pickerPresented *core.State[bool
 				c.customColorState.Notify()
 				close(true)
 			}).
-				Title(fmt.Sprintf("Farbe wählen")).
-				AccessibilityLabel("Farbe wählen").
+				Title(strSelectColor.Get(wnd)).
+				AccessibilityLabel(strSelectColor.Get(wnd)).
 				Enabled(primaryEnabled)
 		}),
 	)
 }
 
 // customColorView returns the view where the user can define a custom color with hexcode
-func (c TPalettePicker) customColorView() core.View {
+func (c TPalettePicker) customColorView(wnd core.Window) core.View {
 	raw := strings.TrimSpace(c.customColorState.Get())
 	var valid bool
 	if raw != "" && IsValidHexColor(raw) {
@@ -333,7 +338,7 @@ func (c TPalettePicker) customColorView() core.View {
 
 	var errorText string
 	if !valid && raw != "" {
-		errorText = "Ungültiger Hexcode (z.B. #FF0000)"
+		errorText = strInvalidHexCode.Get(wnd)
 	}
 
 	var preview core.View
@@ -352,9 +357,9 @@ func (c TPalettePicker) customColorView() core.View {
 
 	return ui.HStack(
 		ui.HStack(preview).Alignment(ui.Leading).Frame(ui.Frame{MaxWidth: ui.L40}.FullWidth()),
-		ui.TextField("Eigene Farbe", c.customColorState.Get()).
+		ui.TextField(strCustomColor.Get(wnd), c.customColorState.Get()).
 			InputValue(c.customColorState).
-			SupportingText("Hexcode (z. B. #FF0000)").
+			SupportingText(strHexCodeHint.Get(wnd)).
 			ErrorText(errorText).
 			FullWidth(),
 	).Gap(ui.L12).FullWidth().Padding(ui.Padding{}.Horizontal(ui.L40))

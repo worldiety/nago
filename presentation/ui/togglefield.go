@@ -157,7 +157,7 @@ func (c TToggleField) Render(context core.RenderContext) core.RenderNode {
 				),
 			).Alignment(Leading).Opacity(opacity),
 		).Hidden(true),
-	).Alignment(Leading).
+	).Alignment(TopLeading).
 		Gap(L8).
 		Border(c.border).
 		Visible(!c.invisible).

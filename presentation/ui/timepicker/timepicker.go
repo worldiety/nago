@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worldiety/i18n"
 	"go.wdy.de/nago/application/localization/rstring"
 	"go.wdy.de/nago/presentation/core"
 	heroSolid "go.wdy.de/nago/presentation/icons/hero/solid"
@@ -412,7 +413,7 @@ func (c TPicker) round(d time.Duration) time.Duration {
 // enabled unit (days, hours, minutes, seconds). If no units are explicitly
 // enabled, the picker automatically decides which units to display based on
 // the current duration.
-func (c TPicker) renderPicker() core.View {
+func (c TPicker) renderPicker(wnd core.Window) core.View {
 	days, hours, minutes, seconds := FromDuration(c.currentSelectedState.Get())
 
 	if auto(c.showDays, c.showHours, c.showMinutes, c.showSeconds) {
@@ -425,13 +426,13 @@ func (c TPicker) renderPicker() core.View {
 		inputId := fmt.Sprintf("%s-day", c.id)
 		segments = append(segments,
 			ui.VStack(
-				ui.TertiaryButton(c.dayUp).PreIcon(heroSolid.ChevronUp).AccessibilityLabel(fmt.Sprintf("Tage erhöhen, aktuell %d", days)).Key(keyUp(unitDay), c.id),
+				ui.TertiaryButton(c.dayUp).PreIcon(heroSolid.ChevronUp).AccessibilityLabel(strIncrease[unitDay].Get(wnd, i18n.Int("value", days))).Key(keyUp(unitDay), c.id),
 				editInt(c.currentSelectedState, inputId, unitDay, days, func(v int) {
 					c.setDay(v)
 				}),
-				ui.TertiaryButton(c.dayDown).PreIcon(heroSolid.ChevronDown).AccessibilityLabel(fmt.Sprintf("Tage verringern, aktuell %d", days)).Key(keyDown(unitDay), c.id),
+				ui.TertiaryButton(c.dayDown).PreIcon(heroSolid.ChevronDown).AccessibilityLabel(strDecrease[unitDay].Get(wnd, i18n.Int("value", days))).Key(keyDown(unitDay), c.id),
 			),
-			ui.Text("Tage").LabelFor(inputId),
+			ui.Text(strUnit[unitDay].Get(wnd)).LabelFor(inputId),
 		)
 	}
 
@@ -439,13 +440,13 @@ func (c TPicker) renderPicker() core.View {
 		inputId := fmt.Sprintf("%s-hour", c.id)
 		segments = append(segments,
 			ui.VStack(
-				ui.TertiaryButton(c.hourUp).PreIcon(heroSolid.ChevronUp).AccessibilityLabel(fmt.Sprintf("Stunden erhöhen, aktuell %d", hours)).Key(keyUp(unitHour), c.id),
+				ui.TertiaryButton(c.hourUp).PreIcon(heroSolid.ChevronUp).AccessibilityLabel(strIncrease[unitHour].Get(wnd, i18n.Int("value", hours))).Key(keyUp(unitHour), c.id),
 				editInt(c.currentSelectedState, inputId, unitHour, hours, func(v int) {
 					c.setHour(v)
 				}),
-				ui.TertiaryButton(c.hourDown).PreIcon(heroSolid.ChevronDown).AccessibilityLabel(fmt.Sprintf("Stunden verringern, aktuell %d", hours)).Key(keyDown(unitHour), c.id),
+				ui.TertiaryButton(c.hourDown).PreIcon(heroSolid.ChevronDown).AccessibilityLabel(strDecrease[unitHour].Get(wnd, i18n.Int("value", hours))).Key(keyDown(unitHour), c.id),
 			),
-			ui.Text("Std.").LabelFor(inputId),
+			ui.Text(strUnit[unitHour].Get(wnd)).LabelFor(inputId),
 		)
 	}
 
@@ -453,13 +454,13 @@ func (c TPicker) renderPicker() core.View {
 		inputId := fmt.Sprintf("%s-min", c.id)
 		segments = append(segments,
 			ui.VStack(
-				ui.TertiaryButton(c.minUp).PreIcon(heroSolid.ChevronUp).AccessibilityLabel(fmt.Sprintf("Minuten erhöhen, aktuell %d", minutes)).Key(keyUp(unitMin), c.id),
+				ui.TertiaryButton(c.minUp).PreIcon(heroSolid.ChevronUp).AccessibilityLabel(strIncrease[unitMin].Get(wnd, i18n.Int("value", minutes))).Key(keyUp(unitMin), c.id),
 				editInt(c.currentSelectedState, inputId, unitMin, minutes, func(v int) {
 					c.setMin(v)
 				}),
-				ui.TertiaryButton(c.minDown).PreIcon(heroSolid.ChevronDown).AccessibilityLabel(fmt.Sprintf("Minuten verringern, aktuell %d", minutes)).Key(keyDown(unitMin), c.id),
+				ui.TertiaryButton(c.minDown).PreIcon(heroSolid.ChevronDown).AccessibilityLabel(strDecrease[unitMin].Get(wnd, i18n.Int("value", minutes))).Key(keyDown(unitMin), c.id),
 			),
-			ui.Text("Min.").LabelFor(inputId),
+			ui.Text(strUnit[unitMin].Get(wnd)).LabelFor(inputId),
 		)
 	}
 
@@ -467,13 +468,13 @@ func (c TPicker) renderPicker() core.View {
 		inputId := fmt.Sprintf("%s-sec", c.id)
 		segments = append(segments,
 			ui.VStack(
-				ui.TertiaryButton(c.secUp).PreIcon(heroSolid.ChevronUp).AccessibilityLabel(fmt.Sprintf("Sekunden erhöhen, aktuell %d", seconds)).Key(keyUp(unitSec), c.id),
+				ui.TertiaryButton(c.secUp).PreIcon(heroSolid.ChevronUp).AccessibilityLabel(strIncrease[unitSec].Get(wnd, i18n.Int("value", seconds))).Key(keyUp(unitSec), c.id),
 				editInt(c.currentSelectedState, inputId, unitSec, seconds, func(v int) {
 					c.setSec(v)
 				}),
-				ui.TertiaryButton(c.secDown).PreIcon(heroSolid.ChevronDown).AccessibilityLabel(fmt.Sprintf("Sekunden verringern, aktuell %d", seconds)).Key(keyDown(unitSec), c.id),
+				ui.TertiaryButton(c.secDown).PreIcon(heroSolid.ChevronDown).AccessibilityLabel(strDecrease[unitSec].Get(wnd, i18n.Int("value", seconds))).Key(keyDown(unitSec), c.id),
 			),
-			ui.Text("Sek.").LabelFor(inputId),
+			ui.Text(strUnit[unitSec].Get(wnd)).LabelFor(inputId),
 		)
 	}
 
@@ -568,7 +569,7 @@ func (c TPicker) Render(ctx core.RenderContext) core.RenderNode {
 
 			// cancel, escape and a click beside the dialog only close it: the working copy is set again on the next
 			// open, so they write nothing
-			alert.Dialog(c.title, c.renderPicker(), c.pickerPresented, alert.Cancel(nil), alert.Custom(func(close func(closeDlg bool)) core.View {
+			alert.Dialog(c.title, c.renderPicker(wnd), c.pickerPresented, alert.Cancel(nil), alert.Custom(func(close func(closeDlg bool)) core.View {
 				// positive case
 				return ui.PrimaryButton(func() {
 					c.targetSelectedState.Set(c.currentSelectedState.Get())

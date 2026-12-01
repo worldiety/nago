@@ -8,11 +8,12 @@
 // Package svgchart renders bar, line and pie charts as static SVG images on the server.
 //
 // The charts take the same [chart.Chart] configuration and [chart.Series] data as the
-// packages barchart, linechart and piechart, but do not depend on a charting library in
-// the frontend: the Render method produces a plain SVG which is embedded through
-// [ui.Image]. The SVG becomes part of the page, so theme colors like [ui.M0] are
-// resolved by the browser and all text and lines follow the current text color, which
-// makes the charts work in light and dark mode without any extra configuration.
+// packages barchart, linechart and piechart. Those draw their SVG in the frontend and
+// add the interaction, while svgchart draws it on the server: the Render method produces
+// a plain SVG which is embedded through [ui.Image]. The SVG becomes part of the page, so
+// theme colors like [ui.M0] are resolved by the browser and all text and lines follow the
+// current text color, which makes the charts work in light and dark mode without any
+// extra configuration.
 //
 // Because the result is a static image, there is no toolbar, no animation and no
 // interactive tooltip. Bars, points and slices carry a title element, so browsers show

@@ -358,19 +358,19 @@ func (c TSheet) handleEdit(raw string, editSeq *core.State[int64], errs *core.St
 		updated = map[string]string{}
 	}
 
-	c.apply(Edit{Row: req.Row, Col: req.Col, Value: req.Value}, updated)
+	c.apply(errs.Window(), Edit{Row: req.Row, Col: req.Col, Value: req.Value}, updated)
 	errs.Set(updated)
 }
 
-// apply passes the edit to OnEdit, if the cell has an editor, and remembers its error.
-func (c TSheet) apply(e Edit, errs map[string]string) {
+// apply passes the edit to OnEdit, if the cell has an editor, and remembers its error in the language of the window.
+func (c TSheet) apply(wnd core.Window, e Edit, errs map[string]string) {
 	if c.cell(e.Row, e.Col).Editor == EditorNone {
 		return
 	}
 
 	key := cellKey(e.Row, e.Col)
 	if err := c.onEdit(e); err != nil {
-		errs[key] = errorText(err)
+		errs[key] = errorText(wnd, err)
 	} else {
 		delete(errs, key)
 	}

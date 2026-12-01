@@ -14,7 +14,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/worldiety/i18n"
 	"go.wdy.de/nago/pkg/std"
+	"go.wdy.de/nago/presentation/core"
 	"go.wdy.de/nago/presentation/proto"
 	"golang.org/x/text/language"
 )
@@ -90,8 +92,18 @@ func decimalSeparator(locale language.Tag) string {
 	return "."
 }
 
+// strEditRejected is the error text of a cell, whose edit has been rejected by an error, which is not localized.
+var strEditRejected = i18n.MustString(
+	"nago.sheet.edit_rejected",
+	i18n.Values{
+		language.English: "The input could not be applied.",
+		language.German:  "Die Eingabe konnte nicht übernommen werden.",
+	},
+	i18n.LocalizationHint("Shown at a cell of a spreadsheet like table, if the application rejected the typed value without telling why."),
+)
+
 // errorText is shown at a cell, whose edit has been rejected.
-func errorText(err error) string {
+func errorText(wnd core.Window, err error) string {
 	var localized std.LocalizedError
 	if errors.As(err, &localized) {
 		if localized.Description() != "" {
@@ -101,7 +113,7 @@ func errorText(err error) string {
 	}
 
 	slog.Error("cannot apply the edit of a sheet cell", "err", err)
-	return "Die Eingabe konnte nicht übernommen werden."
+	return strEditRejected.Get(wnd)
 }
 
 func sortInts(v proto.Ints) {

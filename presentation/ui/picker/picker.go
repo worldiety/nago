@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/worldiety/i18n"
 	"go.wdy.de/nago/pkg/data"
 	"go.wdy.de/nago/pkg/data/rquery"
 	"go.wdy.de/nago/presentation/core"
@@ -368,14 +369,14 @@ func (c TPicker[T]) pickerTable(wnd core.Window) (table core.View, quickFilter c
 
 	var quickSearchHelpText string
 	if hiddenEntries > 0 {
-		quickSearchHelpText = fmt.Sprintf("%d/%d angezeigt", len(filtered)-hiddenEntries, len(c.values))
+		quickSearchHelpText = strXOfYShown.Get(wnd, i18n.Int("visible", len(filtered)-hiddenEntries), i18n.Int("total", len(c.values)))
 	} else {
-		quickSearchHelpText = fmt.Sprintf("%d Einträge durchsuchen", len(c.values))
+		quickSearchHelpText = strSearchXEntries.Get(wnd, i18n.Int("total", len(c.values)))
 	}
 
 	var noEntries core.View
 	if len(c.values) == 0 {
-		noEntries = ui.HStack(ui.Text("Es sind noch keine Einträge vorhanden."))
+		noEntries = ui.HStack(ui.Text(strNoEntries.Get(wnd)))
 	}
 	quickFilterVisible := c.quickFilterSupported && len(c.values) > 10
 	selectAllVisible := c.multiselect.Get() && c.selectAllSupported && quickFilterVisible
@@ -426,7 +427,7 @@ func (c TPicker[T]) pickerTable(wnd core.Window) (table core.View, quickFilter c
 	return ui.VStack(
 		accessibility.Accessible(
 			ui.VStack(
-				ui.CheckboxField("alles auswählen", c.selectAllCheckbox.Get()).InputValue(c.selectAllCheckbox).Visible(selectAllVisible),
+				ui.CheckboxField(strSelectAll.Get(wnd), c.selectAllCheckbox.Get()).InputValue(c.selectAllCheckbox).Visible(selectAllVisible),
 				ui.If(quickFilterVisible,
 					ui.Stack(
 						ui.Stack().
@@ -441,7 +442,7 @@ func (c TPicker[T]) pickerTable(wnd core.Window) (table core.View, quickFilter c
 				Alignment(ui.Leading).
 				FullWidth().
 				Padding(ui.Padding{}.Vertical(ui.L8)),
-		).Label("Optionsfelder"),
+		).Label(strOptions.Get(wnd)),
 		noEntries,
 		c.detailView,
 	).Frame(ui.Frame{}.FullWidth()), quickFilter
@@ -454,11 +455,10 @@ func (c TPicker[T]) DialogOptions(opts ...alert.Option) TPicker[T] {
 
 // Dialog returns the dialog view as if pressed on the actual button.
 func (c TPicker[T]) Dialog() core.View {
-
-	var wnd core.Window
+	// the window of the bound state, because a picker without values has no checkbox states
+	wnd := c.targetSelectedState.Window()
 	selectedCount := 0
 	for _, state := range c.checkboxStates {
-		wnd = state.Window()
 		if state.Get() {
 			selectedCount++
 		}
@@ -478,7 +478,7 @@ func (c TPicker[T]) Dialog() core.View {
 				c.targetSelectedState.Set(c.currentSelectedState.Get())
 				c.targetSelectedState.Notify() // invoke observers
 				close(true)
-			}).Title(fmt.Sprintf("%d übernehmen", selectedCount))
+			}).Title(strApplyX.Get(wnd, i18n.Int("count", selectedCount)))
 		}))
 
 	dlgOpts = append(dlgOpts, c.dlgOptions...)
@@ -486,24 +486,24 @@ func (c TPicker[T]) Dialog() core.View {
 	return alert.Dialog(c.title, table, c.pickerPresented, dlgOpts...)
 }
 
-func (c TPicker[T]) pickedStr() string {
+func (c TPicker[T]) pickedStr(wnd core.Window) string {
 	selected := c.targetSelectedState.Get()
 	switch len(selected) {
 	case 0:
-		return "nichts gewählt"
+		return strNothingSelected.Get(wnd)
 	case 1:
 		return c.stringer(selected[0])
 	default:
-		return fmt.Sprintf("%d gewählt", len(selected))
+		return strXSelected.Get(wnd, i18n.Int("count", len(selected)))
 	}
 }
 
-func (c TPicker[T]) triggerAccessibleLabel() string {
+func (c TPicker[T]) triggerAccessibleLabel(wnd core.Window) string {
 	if c.label == "" {
-		return c.pickedStr()
+		return c.pickedStr(wnd)
 	}
 
-	return c.label + ", " + c.pickedStr()
+	return c.label + ", " + c.pickedStr(wnd)
 }
 
 func (c TPicker[T]) triggerAccessibleDescription() string {
@@ -523,7 +523,7 @@ func (c TPicker[T]) Render(ctx core.RenderContext) core.RenderNode {
 					// the nested textbox would turn the button into a group for VoiceOver, thus the
 					// button gets its own accessible name and description and the visuals are hidden
 					accessibility.Accessible(
-						ui.TextField(c.label, c.pickedStr()).
+						ui.TextField(c.label, c.pickedStr(ctx.Window())).
 							ID(c.id).
 							Disabled(c.disabled).
 							ReadOnly(true).
@@ -542,7 +542,7 @@ func (c TPicker[T]) Render(ctx core.RenderContext) core.RenderNode {
 					FullWidth(),
 			).
 				Role(accessibility.RoleButton).
-				Label(c.triggerAccessibleLabel()).
+				Label(c.triggerAccessibleLabel(ctx.Window())).
 				Description(c.triggerAccessibleDescription()).
 				Invalid(c.errorText != "").
 				Disabled(c.disabled),

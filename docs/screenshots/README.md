@@ -13,7 +13,8 @@ go run . -f shots/systems.yaml               # a single manifest
 go run . -only tutorial-11-buttons -headful  # watch the browser, useful to debug steps
 ```
 
-Requires Go and a local Chrome or Chromium.
+Requires Go and a local Chrome or Chromium. The examples inherit the environment, but the Nago Mail Service is
+off (`NAGO_MAIL_SERVICE=off`) unless set, so that rendering does not depend on the network.
 
 Each area of the site has its own manifests, e.g. `examples-*.yaml`, `components-*.yaml` and `systems.yaml`.
 

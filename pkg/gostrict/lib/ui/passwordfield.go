@@ -58,8 +58,8 @@ func (c TPasswordField) Border(border Border) TPasswordField {
 	return TPasswordField{ref: wrap(get[nui.TPasswordField](c.ref).Border(border.nago()).(nui.TPasswordField))}
 }
 
-// AccessibilityLabel sets an accessibility label for screen readers. It is a placeholder, which does not change the
-// field yet.
+// AccessibilityLabel has no effect yet: the protocol has no accessibility label for a password field. Screen
+// readers announce the visible label of the field.
 //
 //gostrict:host
 func (c TPasswordField) AccessibilityLabel(label string) TPasswordField {
