@@ -83,6 +83,10 @@ func WebResearchTools() []ServerTool {
 // together with a client [Tool]. The result then opens the next answer of the model.
 type ServerBlock struct {
 	Raw json.RawMessage `json:"raw"`
+	// Provider is the identity of the provider, which produced the block. Only that provider gets it replayed,
+	// another one gets its [ServerBlock.Summary], see [ForProvider]. Empty means unknown, which counts as the
+	// provider of the request, as it did before the field existed.
+	Provider string `json:"provider,omitzero"`
 }
 
 func (ServerBlock) isContent() {}

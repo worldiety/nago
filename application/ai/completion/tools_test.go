@@ -622,7 +622,7 @@ func TestExecuteOpenFileCall_TextTruncated(t *testing.T) {
 	})
 
 	call := ToolCall{ID: "1", Name: "open_drive_file", Arguments: json.RawMessage(`{"fid":"abc"}`)}
-	tr, media := executeOpenFileCall(nil, call, tool, nil)
+	tr, media := executeOpenFileCall(nil, call, tool, openFileTarget{})
 
 	if media != nil {
 		t.Fatalf("text injection must not produce media, got %#v", media)
@@ -671,7 +671,7 @@ func TestExecuteOpenFileCall_ImageStillUploads(t *testing.T) {
 	}
 
 	call := ToolCall{ID: "1", Name: "open_drive_file", Arguments: json.RawMessage(`{"fid":"abc"}`)}
-	tr, media := executeOpenFileCall(nil, call, tool, uploader)
+	tr, media := executeOpenFileCall(nil, call, tool, openFileTarget{uploader: uploader})
 
 	if !uploaderCalled {
 		t.Fatal("expected the uploader to be called for an image")

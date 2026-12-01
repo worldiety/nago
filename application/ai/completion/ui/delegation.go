@@ -17,6 +17,7 @@ import (
 
 	"go.wdy.de/nago/application/ai/completion"
 	"go.wdy.de/nago/application/ai/model"
+	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/ai/session"
 	"go.wdy.de/nago/presentation/core"
 	icons "go.wdy.de/nago/presentation/icons/flowbite/outline"
@@ -115,6 +116,7 @@ func delegationTools(r delegationRun) ([]completion.Tool, func(ctx context.Conte
 		ConfirmMutating: r.confirm || r.opts.ConfirmMutations,
 		ConfirmMarked:   r.confirmMarked || r.opts.ConfirmMarked,
 		FileUploader:    r.fileUploader,
+		Provider:        providerID(r.opts.Provider),
 		MaxDepth:        d.MaxDepth,
 		MaxParallel:     d.MaxParallel,
 		MaxTasksPerCall: d.MaxTasksPerCall,
@@ -667,4 +669,14 @@ func childDialog(wnd core.Window, sessions session.UseCases, childID *core.State
 	})
 
 	return alert.Dialog(title, body, present, alert.Closeable(), alert.Larger())
+}
+
+// providerID returns the identity of the provider as it marks files, see [completion.RunOptions.Provider], or
+// nothing without a provider.
+func providerID(p provider.Provider) string {
+	if p == nil {
+		return ""
+	}
+
+	return string(p.Identity())
 }

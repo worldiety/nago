@@ -14,6 +14,7 @@ import (
 
 	"github.com/worldiety/option"
 	"go.wdy.de/nago/application/ai/completion"
+	"go.wdy.de/nago/application/ai/file"
 	"go.wdy.de/nago/application/ai/model"
 	"go.wdy.de/nago/application/ai/provider"
 )
@@ -35,6 +36,11 @@ type anthropicProvider struct {
 	// serverToolKey), e.g. because the organisation disabled web search, a gateway does not offer it or has no
 	// search configured, so they are not sent to it again.
 	noServerTools sync.Map
+
+	// media are the media types every model reads as an attachment, see [model.Model.Media]. Only Anthropic itself
+	// declares them; a gateway like the Nago AI Service may route to models which read less, thus it declares
+	// nothing and the defaults of the chat apply.
+	media []file.Type
 }
 
 type serverToolKey struct {
@@ -52,9 +58,10 @@ func (p *anthropicProvider) refusedServerTool(m model.ID, kind completion.Server
 // unavailable because Anthropic's Messages API is stateless.
 func NewProvider(id provider.ID, cfg Settings) provider.Provider {
 	p := &anthropicProvider{
-		id:  id,
-		cfg: cfg,
-		cl:  NewClient(cfg.Token, cfg.Version, cfg.RPS, cfg.Debug),
+		id:    id,
+		cfg:   cfg,
+		cl:    NewClient(cfg.Token, cfg.Version, cfg.RPS, cfg.Debug),
+		media: []file.Type{file.PNG, file.JPEG, file.GIF, file.WEBP, file.PDF},
 	}
 
 	p.completions = &anthropicCompletions{parent: p}
@@ -101,6 +108,7 @@ type Endpoint struct {
 // NewProviderAt creates a provider like [NewProvider], which speaks to the endpoint instead of Anthropic.
 func NewProviderAt(id provider.ID, cfg Settings, ep Endpoint) provider.Provider {
 	p := NewProvider(id, cfg).(*anthropicProvider)
+	p.media = nil
 	if ep.BaseURL != "" {
 		p.cl.base = strings.TrimRight(ep.BaseURL, "/") + "/"
 	}

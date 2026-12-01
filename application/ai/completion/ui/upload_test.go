@@ -18,13 +18,14 @@ import (
 	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/auth"
+	"go.wdy.de/nago/pkg/std"
 )
 
 // A text attachment is inlined like the text of a file-providing tool: capped, with a note, and never split
 // within a character.
 func TestTextAttachmentIsCapped(t *testing.T) {
 	big := strings.Repeat("ä", maxInlineUploadTextBytes) // two bytes each
-	content, err := buildUploadContent(user.SU(), nil, file.TransientOwner, []stagedFile{{Name: "big.txt", Mime: file.Type("text/plain"), Data: []byte(big)}}, nil)
+	content, err := buildUploadContent(user.SU(), uploadTarget{}, file.TransientOwner, []stagedFile{{Name: "big.txt", Mime: file.Type("text/plain"), Data: []byte(big)}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +35,7 @@ func TestTextAttachmentIsCapped(t *testing.T) {
 		t.Fatalf("expected a capped text of valid UTF-8 with a note, got %d bytes", len(text))
 	}
 
-	small, err := buildUploadContent(user.SU(), nil, file.TransientOwner, []stagedFile{{Name: "a.txt", Mime: file.Type("text/plain"), Data: []byte("hello")}}, nil)
+	small, err := buildUploadContent(user.SU(), uploadTarget{}, file.TransientOwner, []stagedFile{{Name: "a.txt", Mime: file.Type("text/plain"), Data: []byte("hello")}}, nil)
 	if err != nil || strings.Contains(small[0].(completion.Text).Text, "gekürzt") {
 		t.Fatalf("a small text must stay complete: %v %v", small, err)
 	}
@@ -55,7 +56,7 @@ func TestOnAttachTakesOverAttachments(t *testing.T) {
 		}
 	}
 
-	content, err := buildUploadContent(user.SU(), nil, file.TransientOwner, []stagedFile{
+	content, err := buildUploadContent(user.SU(), uploadTarget{}, file.TransientOwner, []stagedFile{
 		{Name: "inventory.xlsx", Mime: xlsx, Data: []byte{0x50, 0x4b, 0x03, 0x04, 0x00}},
 		{Name: "notes.txt", Mime: file.Type("text/plain"), Data: []byte("hello")},
 	}, onAttach)
@@ -67,12 +68,12 @@ func TestOnAttachTakesOverAttachments(t *testing.T) {
 		t.Fatalf("unexpected content %#v", content)
 	}
 
-	if _, err := buildUploadContent(user.SU(), nil, file.TransientOwner, []stagedFile{{Name: "virus.exe", Mime: file.Type("application/octet-stream"), Data: []byte{0}}}, onAttach); err == nil || err.Error() != "not allowed" {
+	if _, err := buildUploadContent(user.SU(), uploadTarget{}, file.TransientOwner, []stagedFile{{Name: "virus.exe", Mime: file.Type("application/octet-stream"), Data: []byte{0}}}, onAttach); err == nil || err.Error() != "not allowed" {
 		t.Fatalf("expected the error of the application, got %v", err)
 	}
 
 	// without OnAttach, a workbook is still rejected
-	if _, err := buildUploadContent(user.SU(), nil, file.TransientOwner, []stagedFile{{Name: "inventory.xlsx", Mime: xlsx, Data: []byte{0x50, 0x4b, 0x03, 0x04, 0x00}}}, nil); err == nil {
+	if _, err := buildUploadContent(user.SU(), uploadTarget{}, file.TransientOwner, []stagedFile{{Name: "inventory.xlsx", Mime: xlsx, Data: []byte{0x50, 0x4b, 0x03, 0x04, 0x00}}}, nil); err == nil {
 		t.Fatal("expected an unsupported workbook to be rejected without OnAttach")
 	}
 }
@@ -94,11 +95,11 @@ func TestAttachmentsAreOwnedByTheSession(t *testing.T) {
 	files := &capturingFiles{}
 	pdf := []stagedFile{{Name: "a.pdf", Mime: file.PDF, Data: []byte("%PDF")}}
 
-	if _, err := buildUploadContent(user.SU(), files, uploadOwner("session-1"), pdf, nil); err != nil {
+	if _, err := buildUploadContent(user.SU(), uploadTarget{files: files, provider: "p1", accepted: completion.DefaultMedia()}, uploadOwner("session-1"), pdf, nil); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := buildUploadContent(user.SU(), files, uploadOwner(""), pdf, nil); err != nil {
+	if _, err := buildUploadContent(user.SU(), uploadTarget{files: files, provider: "p1", accepted: completion.DefaultMedia()}, uploadOwner(""), pdf, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -112,7 +113,7 @@ func TestAttachmentsAreOwnedByTheSession(t *testing.T) {
 		owner = att.Owner
 		return []completion.Content{completion.Text{Text: "taken"}}, true, nil
 	}
-	if _, err := buildUploadContent(user.SU(), nil, uploadOwner("session-1"), pdf, onAttach); err != nil || owner != "session-1" {
+	if _, err := buildUploadContent(user.SU(), uploadTarget{}, uploadOwner("session-1"), pdf, onAttach); err != nil || owner != "session-1" {
 		t.Fatalf("expected the session as owner of the taken attachment, got %q %v", owner, err)
 	}
 }
@@ -140,5 +141,57 @@ func TestReadableArguments(t *testing.T) {
 
 	if got := readableArguments([]byte(`[1,2]`)); got != "[\n  1,\n  2\n]" {
 		t.Fatalf("a non-object must fall back to the indented json, got %q", got)
+	}
+}
+
+// The chat attaches only what the model reads: an accepted file is uploaded and carries its name and provider,
+// another type is refused with a message the user can read, and text is inlined for every model.
+func TestUploadHonorsTheMediaOfTheModel(t *testing.T) {
+	files := &capturingFiles{}
+	target := uploadTarget{files: files, provider: "p1", accepted: []file.Type{file.PNG, file.WEBP}}
+
+	content, err := buildUploadContent(user.SU(), target, file.TransientOwner, []stagedFile{{Name: "photo.webp", Mime: file.WEBP, Data: []byte("RIFF")}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := content[0].(completion.Media); m.Name != "photo.webp" || m.Source.Provider != "p1" || len(files.puts) != 1 {
+		t.Fatalf("an accepted file must be uploaded with its name and provider, got %+v", m)
+	}
+
+	_, err = buildUploadContent(user.SU(), target, file.TransientOwner, []stagedFile{{Name: "offer.docx", Mime: file.DOCX, Data: []byte{0x50, 0x4b, 0x03, 0x04, 0x00}}}, nil)
+	var localized std.LocalizedError
+	if !errors.As(err, &localized) || !strings.Contains(localized.Description(), "Word") || !strings.Contains(localized.Description(), "PNG oder WEBP") {
+		t.Fatalf("a type the model cannot read must be refused readably, got %v", err)
+	}
+	if len(files.puts) != 1 {
+		t.Fatal("a refused file must not be uploaded")
+	}
+
+	noFiles := uploadTarget{provider: "p1", accepted: []file.Type{file.PDF}}
+	if err := noFiles.checkUpload(stagedFile{Name: "a.pdf", Mime: file.PDF, Data: []byte("%PDF")}); !errors.As(err, &localized) {
+		t.Fatalf("a provider without files must refuse readably, got %v", err)
+	}
+
+	textOnly := uploadTarget{accepted: []file.Type{}}
+	if err := textOnly.checkUpload(stagedFile{Name: "a.txt", Mime: file.Text, Data: []byte("hello")}); err != nil {
+		t.Fatalf("text must be accepted by every model, got %v", err)
+	}
+}
+
+// The chat recognizes the media types, which a model may read, by the browser's type or the extension.
+func TestDetectUploadMime(t *testing.T) {
+	cases := map[[2]string]file.Type{
+		{"photo.webp", ""}:               file.WEBP,
+		{"photo", "image/webp"}:          file.WEBP,
+		{"offer.docx", ""}:               file.DOCX,
+		{"sheet.xlsx", ""}:               file.XLSX,
+		{"slides.pptx", ""}:              file.PPTX,
+		{"offer.pdf", "application/pdf"}: file.PDF,
+	}
+
+	for in, want := range cases {
+		if got := detectUploadMime(in[0], in[1]); got != want {
+			t.Errorf("%v: got %s, want %s", in, got, want)
+		}
 	}
 }

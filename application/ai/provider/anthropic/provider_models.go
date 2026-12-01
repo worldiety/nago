@@ -9,6 +9,7 @@ package anthropic
 
 import (
 	"iter"
+	"slices"
 
 	"go.wdy.de/nago/application/ai/model"
 	"go.wdy.de/nago/auth"
@@ -29,7 +30,7 @@ func (p *anthropicProvider) listModels(subject auth.Subject) iter.Seq2[model.Mod
 				name = m.ID
 			}
 
-			if !yield(model.Model{ID: model.ID(m.ID), Name: name}, nil) {
+			if !yield(model.Model{ID: model.ID(m.ID), Name: name, Media: slices.Clone(p.media)}, nil) {
 				return
 			}
 		}

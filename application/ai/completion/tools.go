@@ -583,6 +583,11 @@ type RunOptions struct {
 	// nil uploader makes such calls fail (reported to the model as an error). Wire it to provider.Files().Put.
 	FileUploader FileUploader
 
+	// Provider is the identity of the provider of the [Completions], which FileUploader uploads to. It marks the
+	// uploaded files, see [Source.Provider], so that another provider never gets their ids. Optional; without, the
+	// files are of an unknown provider.
+	Provider string
+
 	// OnBeforeToolCall is consulted before each tool execution and may refuse it. Optional; see
 	// [BeforeToolCallFunc].
 	OnBeforeToolCall BeforeToolCallFunc
@@ -1275,7 +1280,13 @@ func executeToolCall(env toolEnv, tools map[string]Tool, call ToolCall) (ToolRes
 
 	// File-providing tool: inject text files inline or upload binary files and attach them as a Media block.
 	if tool.OpenFile != nil {
-		return executeOpenFileCall(subject, call, tool, uploader)
+		target := openFileTarget{uploader: uploader}
+		if env.opts != nil {
+			target.provider = env.opts.Provider
+			target.accepted = func() []file.Type { return MediaOf(subject, env.completions, env.opts.Model) }
+		}
+
+		return executeOpenFileCall(subject, call, tool, target)
 	}
 
 	if tool.InvokeContent != nil {
@@ -1364,14 +1375,23 @@ func toolErrorText(err error) string {
 	return sb.String()
 }
 
+// openFileTarget is where [executeOpenFileCall] attaches a binary file: the uploader, the provider, which marks
+// the uploaded file, and the media types, which the model reads, asked for only when a binary file is opened.
+// Without accepted, every type is tried.
+type openFileTarget struct {
+	uploader FileUploader
+	provider string
+	accepted func() []file.Type
+}
+
 // executeOpenFileCall handles a [Tool.OpenFile] tool call. Text files (see [file.IsText]) are read and
 // injected inline as the textual tool_result, so the model can read them directly without an upload - this
 // works with every provider and needs no [FileUploader]. Binary files (images, PDFs, office documents) are
 // uploaded via uploader and produce (a) a short textual tool_result confirming the attachment and (b) a
-// [Media] block referencing the uploaded file by id, to be added to the user turn. Any failure (no uploader
-// for a binary file, tool error, open/upload error) is reported back to the model as an error tool_result
-// with no attachment.
-func executeOpenFileCall(subject auth.Subject, call ToolCall, tool Tool, uploader FileUploader) (ToolResult, []Content) {
+// [Media] block referencing the uploaded file by id, to be added to the user turn. Any failure (a type the model
+// cannot read, no uploader for a binary file, tool error, open/upload error) is reported back to the model as an
+// error tool_result with no attachment.
+func executeOpenFileCall(subject auth.Subject, call ToolCall, tool Tool, target openFileTarget) (ToolResult, []Content) {
 	toolErr := func(msg string) (ToolResult, []Content) {
 		return ToolResult{
 			ToolCallID: call.ID,
@@ -1390,16 +1410,22 @@ func executeOpenFileCall(subject auth.Subject, call ToolCall, tool Tool, uploade
 		return injectFileAsText(call, opened)
 	}
 
-	if uploader == nil {
+	if target.accepted != nil {
+		if accepted := target.accepted(); !slices.Contains(accepted, opened.MimeType) {
+			return toolErr(fmt.Sprintf("cannot attach file %q: the model cannot read files of type %s, it reads %s as attachments", opened.Name, opened.MimeType, typeList(accepted)))
+		}
+	}
+
+	if target.uploader == nil {
 		return toolErr("cannot attach file: no file uploader configured for this run")
 	}
 
-	fileID, err := uploader(subject, opened)
+	fileID, err := target.uploader(subject, opened)
 	if err != nil {
 		return toolErr(fmt.Sprintf("cannot attach file %q: %v", opened.Name, err))
 	}
 
-	media := Media{MimeType: opened.MimeType, Source: Source{FileID: option.Some(fileID)}}
+	media := Media{MimeType: opened.MimeType, Name: opened.Name, Source: Source{FileID: option.Some(fileID), Provider: target.provider}}
 	confirm := ToolResult{
 		ToolCallID: call.ID,
 		Content: []Content{Text{Text: fmt.Sprintf(

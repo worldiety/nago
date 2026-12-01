@@ -47,6 +47,8 @@ func NewResolve(locks *locker, repo Repository, ledger *usageLedger) Resolve {
 		}
 
 		history, conversation := session.forModel()
+		history = completion.WithProvider(history, session.ProviderHint)
+		conversation = completion.WithProvider(conversation, session.ProviderHint)
 		base := completion.Options{
 			Model:       session.Model,
 			System:      system,

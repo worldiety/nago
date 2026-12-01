@@ -43,7 +43,8 @@ type contentEnvelope struct {
 	Display   string          `json:"display,omitempty"`
 
 	// server
-	Raw json.RawMessage `json:"raw,omitempty"`
+	Raw      json.RawMessage `json:"raw,omitempty"`
+	Provider string          `json:"provider,omitempty"`
 
 	// redacted_thinking
 	Data string `json:"data,omitempty"`
@@ -64,7 +65,7 @@ func marshalContent(c Content) (contentEnvelope, error) {
 	case Text:
 		return contentEnvelope{Type: contentTypeText, Text: v.Text, Citations: v.Citations, Display: v.Display}, nil
 	case ServerBlock:
-		return contentEnvelope{Type: contentTypeServer, Raw: v.Raw}, nil
+		return contentEnvelope{Type: contentTypeServer, Raw: v.Raw, Provider: v.Provider}, nil
 	case Thinking:
 		return contentEnvelope{Type: contentTypeThinking, Text: v.Text, Signature: v.Signature}, nil
 	case RedactedThinking:
@@ -92,7 +93,7 @@ func (e contentEnvelope) toContent() (Content, error) {
 	case contentTypeText:
 		return Text{Text: e.Text, Citations: e.Citations, Display: e.Display}, nil
 	case contentTypeServer:
-		return ServerBlock{Raw: e.Raw}, nil
+		return ServerBlock{Raw: e.Raw, Provider: e.Provider}, nil
 	case contentTypeThinking:
 		return Thinking{Text: e.Text, Signature: e.Signature}, nil
 	case contentTypeRedacted:

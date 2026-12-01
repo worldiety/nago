@@ -30,6 +30,9 @@ import (
 //   - [completion.Thinking] and [completion.RedactedThinking] are dropped, because the API has no way to send
 //     reasoning back (and some servers, e.g. DeepSeek, reject it).
 func (p *openaiProvider) buildRequest(opts completion.Options) (apiRequest, error) {
+	// files and server blocks of another provider are not valid here
+	opts.Messages = completion.ForProvider(opts.Messages, string(p.id))
+
 	req := apiRequest{
 		Model: string(opts.Model),
 		Stop:  opts.StopSequences,
@@ -261,7 +264,12 @@ func toAPIMediaPart(m completion.Media) apiPart {
 		return apiPart{Type: "image_url", ImageURL: &apiImageURL{URL: string(m.Source.URL.Unwrap())}}
 
 	case m.MimeType == file.PDF && len(m.Source.Data) > 0:
-		return apiPart{Type: "file", File: &apiFile{FileName: "document.pdf", FileData: dataURL(m.MimeType, m.Source.Data)}}
+		name := m.Name
+		if name == "" {
+			name = "document.pdf"
+		}
+
+		return apiPart{Type: "file", File: &apiFile{FileName: name, FileData: dataURL(m.MimeType, m.Source.Data)}}
 
 	default:
 		return apiPart{Type: "text", Text: mediaPlaceholder(m)}

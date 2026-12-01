@@ -81,7 +81,11 @@ func (c *anthropicCompletions) Complete(ctx context.Context, subject auth.Subjec
 		return completion.Result{}, err
 	}
 
-	return fromAPIResponse(resp), nil
+	// the server blocks are valid only here, see completion.ForProvider
+	res := fromAPIResponse(resp)
+	res.Message = completion.WithProvider([]completion.Message{res.Message}, string(c.parent.id))[0]
+
+	return res, nil
 }
 
 // isThinkingRejected reports whether err is a 400 invalid_request_error complaining about adaptive thinking,

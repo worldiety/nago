@@ -34,6 +34,8 @@ func (t Type) Ext() string {
 		return ".jpg"
 	case GIF:
 		return ".gif"
+	case WEBP:
+		return ".webp"
 	case PDF:
 		return ".pdf"
 	case DOCX:
@@ -61,6 +63,7 @@ const (
 	PNG      Type = "image/png"
 	JPEG     Type = "image/jpeg"
 	GIF      Type = "image/gif"
+	WEBP     Type = "image/webp"
 	PDF      Type = "application/pdf"
 	DOCX     Type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 	PPTX     Type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"

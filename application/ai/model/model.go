@@ -7,12 +7,20 @@
 
 package model
 
+import "go.wdy.de/nago/application/ai/file"
+
 type ID string
 type Model struct {
 	ID                 ID      `json:"id,omitempty"`
 	Name               string  `json:"name,omitempty"`
 	Description        string  `json:"description,omitempty"`
 	DefaultTemperature float64 `json:"default_temperature,omitempty"`
+
+	// Media are the media types, which the model reads as an attachment, e.g. images and PDFs. Text is always
+	// given to a model as text and needs no entry. Nil means, that the provider declares nothing, then the images
+	// and PDFs apply, which every provider with files took before the declaration existed, see
+	// completion.MediaOf. An empty, non-nil list means no attachments at all.
+	Media []file.Type `json:"media,omitzero"`
 }
 
 func (m Model) Identity() ID {

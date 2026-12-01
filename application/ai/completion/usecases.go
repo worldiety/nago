@@ -147,12 +147,19 @@ type Source struct {
 	URL option.Opt[core.URI] `json:"url,omitzero"`
 	// FileID references a file previously uploaded via provider.Files() (Anthropic Files API / OpenAI files).
 	FileID option.Opt[file.ID] `json:"fileId,omitzero"`
+	// Provider is the identity of the provider, whose files hold FileID. A file id is valid only there: another
+	// provider gets a text instead, see [ForProvider]. Empty means unknown, which counts as the provider of the
+	// request, as it did before the field existed. Optional.
+	Provider string `json:"provider,omitzero"`
 }
 
 // Media is an image or document content block. We keep the existing [file.Type] mime enumeration.
 type Media struct {
 	MimeType file.Type `json:"mimeType"`
 	Source   Source    `json:"source"`
+	// Name is the file name, e.g. "offer.pdf", which a provider passes on where its API takes one and which a
+	// text names, which stands in for the media. Optional.
+	Name string `json:"name,omitzero"`
 }
 
 func (Media) isContent() {}

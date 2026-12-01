@@ -81,11 +81,11 @@ func NewAppend(locks *locker, repo Repository, ledger *usageLedger) Append {
 
 		// Build the request history: what the model reads plus the new user turn, which the whole conversation
 		// gets as well.
-		userMsg := completion.Message{Role: completion.User, Content: opts.Input}
+		userMsg := completion.WithProvider([]completion.Message{{Role: completion.User, Content: opts.Input}}, opts.Provider)[0]
 		persisted, conversation := session.forModel()
-		history := append(slices.Clone(persisted), userMsg)
+		history := append(slices.Clone(completion.WithProvider(persisted, session.ProviderHint)), userMsg)
 		if conversation != nil {
-			conversation = append(slices.Clone(conversation), userMsg)
+			conversation = append(slices.Clone(completion.WithProvider(conversation, session.ProviderHint)), userMsg)
 		}
 
 		baseOpts := completion.Options{
@@ -149,6 +149,7 @@ func runOptions(base completion.Options, conversation []completion.Message, opts
 		MaxCompactions:   opts.MaxCompactions,
 		OnProgress:       opts.OnProgress,
 		FileUploader:     opts.FileUploader,
+		Provider:         opts.Provider,
 		OnBeforeToolCall: opts.OnBeforeToolCall,
 		ConfirmMutating:  opts.ConfirmMutating,
 		ConfirmMarked:    opts.ConfirmMarked,

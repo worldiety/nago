@@ -97,6 +97,7 @@ func NewSubRunner(uc UseCases, parentID ID) completion.SubRunner {
 			System:           req.Options.System,
 			Tools:            req.Tools,
 			FileUploader:     req.FileUploader,
+			Provider:         req.Provider,
 			MaxTokens:        req.Options.MaxTokens,
 			Temperature:      req.Options.Temperature,
 			ServerTools:      req.Options.ServerTools,

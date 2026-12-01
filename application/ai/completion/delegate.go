@@ -117,6 +117,8 @@ type SubRunRequest struct {
 	// FileUploader and OnBeforeToolCall are inherited from the parent run.
 	FileUploader     FileUploader
 	OnBeforeToolCall BeforeToolCallFunc
+	// Provider marks the files of FileUploader, see [RunOptions.Provider]. It is inherited with the uploader.
+	Provider string
 	// OnProgress reports the progress of the sub-agent. It is never the parent's callback.
 	OnProgress ProgressFunc
 }
@@ -133,6 +135,7 @@ func (r SubRunRequest) RunOptions(ctx context.Context) RunOptions {
 		MaxTurns:         r.MaxTurns,
 		OnProgress:       r.OnProgress,
 		FileUploader:     r.FileUploader,
+		Provider:         r.Provider,
 		OnBeforeToolCall: r.OnBeforeToolCall,
 		Context:          ctx,
 	}
@@ -362,6 +365,10 @@ type DelegateConfig struct {
 
 	// FileUploader is used by file tools of a sub-agent. Nil means the one of the calling run.
 	FileUploader FileUploader
+
+	// Provider marks the files of FileUploader, see [RunOptions.Provider]. With the uploader of the calling run, its
+	// provider applies.
+	Provider string
 
 	// MaxDepth bounds nesting: the sub-agents of a run are at depth 1, and they receive a delegate tool of their
 	// own only while their depth is below MaxDepth. Zero means [DefaultDelegateMaxDepth], so sub-agents cannot
@@ -699,8 +706,10 @@ func (d *delegator) plan(env toolEnv, in delegateTaskIn, callID string, index in
 	}
 
 	uploader := cfg.FileUploader
+	uploadProvider := cfg.Provider
 	if uploader == nil {
 		uploader = parent.FileUploader
+		uploadProvider = parent.Provider
 	}
 	before := cfg.OnBeforeToolCall
 	if before == nil {
@@ -732,6 +741,7 @@ func (d *delegator) plan(env toolEnv, in delegateTaskIn, callID string, index in
 		Tools:            tools,
 		MaxTurns:         cfg.SubMaxTurns,
 		FileUploader:     uploader,
+		Provider:         uploadProvider,
 		OnBeforeToolCall: before,
 	}
 

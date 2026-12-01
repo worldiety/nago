@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -20,6 +21,7 @@ import (
 	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/ai/session"
 	"go.wdy.de/nago/auth"
+	"go.wdy.de/nago/pkg/std"
 	"go.wdy.de/nago/presentation/core"
 	icons "go.wdy.de/nago/presentation/icons/flowbite/outline"
 	"go.wdy.de/nago/presentation/ui"
@@ -61,32 +63,47 @@ type stagedFile struct {
 
 // uploadButton renders the "attach file" button. Picked files are read into memory and appended to the staged
 // state so they can be shown as chips and attached to the next message. It is only wired when
-// [ChatOptions.FileUpload] is set and the provider exposes a Files capability.
-func uploadButton(wnd core.Window, staged *core.State[[]stagedFile], disabled bool) core.View {
+// [ChatOptions.FileUpload] is set and the provider exposes a Files capability. A check, if any, refuses a file
+// right when it is picked, e.g. a type the model cannot read; it runs on a goroutine of its own, because it may
+// ask the provider.
+func uploadButton(wnd core.Window, staged *core.State[[]stagedFile], disabled bool, check func(sf stagedFile) error) core.View {
 	pick := func() {
 		wnd.ImportFiles(core.ImportFilesOptions{
 			Multiple: true,
 			MaxBytes: maxUploadBytes,
 			OnCompletion: func(fs []core.File) {
+				var picked []stagedFile
 				for _, f := range fs {
 					r, err := f.Open()
 					if err != nil {
-						alert.ShowBannerError(wnd, err)
+						wnd.Post(func() { alert.ShowBannerError(wnd, err) })
 						return
 					}
 					data, err := io.ReadAll(r)
 					_ = r.Close()
 					if err != nil {
-						alert.ShowBannerError(wnd, err)
+						wnd.Post(func() { alert.ShowBannerError(wnd, err) })
 						return
 					}
 
 					mimeStr, _ := f.MimeType()
-					sf := stagedFile{Name: f.Name(), Mime: detectUploadMime(f.Name(), mimeStr), Data: data}
-					wnd.Post(func() {
-						staged.Set(append(staged.Get(), sf))
-					})
+					picked = append(picked, stagedFile{Name: f.Name(), Mime: detectUploadMime(f.Name(), mimeStr), Data: data})
 				}
+
+				go func() {
+					for _, sf := range picked {
+						if check != nil {
+							if err := check(sf); err != nil {
+								wnd.Post(func() { alert.ShowBannerError(wnd, err) })
+								continue
+							}
+						}
+
+						wnd.Post(func() {
+							staged.Set(append(staged.Get(), sf))
+						})
+					}
+				}()
 			},
 		})
 	}
@@ -127,11 +144,38 @@ func stagedChips(staged *core.State[[]stagedFile], disabled bool) core.View {
 	return ui.HStack(chips...).Gap(ui.L4).Wrap(true).FullWidth().Alignment(ui.Leading)
 }
 
-// buildUploadContent turns the staged files into leading message content blocks for the next user turn. Images
-// and PDFs are uploaded to the provider and referenced by file id (bytes travel once); text files are inlined
-// so the model can read them directly. Unsupported binary files are rejected with an error. It runs on the
+// uploadTarget is where a chat uploads the files of its user turns: the files of its provider, the identity of
+// that provider, which marks the uploaded files, see [completion.Source.Provider], and the media types, which the
+// model reads, see [completion.MediaOf].
+type uploadTarget struct {
+	files    provider.Files
+	provider provider.ID
+	accepted []file.Type
+}
+
+// checkUpload tells, whether a staged file can be attached without help of an [OnAttach]: text is always
+// inlined, media must be a type the model reads, which a provider with files must take.
+func (t uploadTarget) checkUpload(sf stagedFile) error {
+	if slices.Contains(t.accepted, sf.Mime) {
+		if t.files == nil {
+			return std.NewLocalizedError("Datei kann nicht angehängt werden", fmt.Sprintf("%q kann nicht angehängt werden, weil der KI-Anbieter keine Dateien annimmt.", sf.Name))
+		}
+
+		return nil
+	}
+
+	if file.IsText(sf.Mime) || isProbablyText(sf.Data) {
+		return nil
+	}
+
+	return std.NewLocalizedError("Dateityp wird nicht unterstützt", fmt.Sprintf("%q ist %s. Das gewählte Modell liest als Anhang nur %s.", sf.Name, mediaName(sf.Mime), mediaNames(t.accepted)))
+}
+
+// buildUploadContent turns the staged files into leading message content blocks for the next user turn. Media,
+// which the model reads, is uploaded to the provider and referenced by file id (bytes travel once); text files
+// are inlined so the model can read them directly. Other files are rejected with an error. It runs on the
 // background submit goroutine.
-func buildUploadContent(subject auth.Subject, files provider.Files, owner file.Owner, staged []stagedFile, onAttach OnAttach) ([]completion.Content, error) {
+func buildUploadContent(subject auth.Subject, target uploadTarget, owner file.Owner, staged []stagedFile, onAttach OnAttach) ([]completion.Content, error) {
 	var content []completion.Content
 	for _, sf := range staged {
 		if onAttach != nil {
@@ -146,12 +190,13 @@ func buildUploadContent(subject auth.Subject, files provider.Files, owner file.O
 			}
 		}
 
-		if isImageMime(sf.Mime) || sf.Mime == file.PDF {
-			if files == nil {
-				return nil, fmt.Errorf("Datei %q kann nicht angehängt werden: Provider unterstützt keine Datei-Uploads", sf.Name)
-			}
+		if err := target.checkUpload(sf); err != nil {
+			return nil, err
+		}
+
+		if slices.Contains(target.accepted, sf.Mime) {
 			data := sf.Data
-			uploaded, err := files.Put(subject, file.CreateOptions{
+			uploaded, err := target.files.Put(subject, file.CreateOptions{
 				Name:     sf.Name,
 				MimeType: sf.Mime,
 				Purpose:  file.PurposeUserData,
@@ -165,33 +210,73 @@ func buildUploadContent(subject auth.Subject, files provider.Files, owner file.O
 			}
 			content = append(content, completion.Media{
 				MimeType: sf.Mime,
-				Source:   completion.Source{FileID: option.Some(uploaded.ID)},
+				Name:     sf.Name,
+				Source:   completion.Source{FileID: option.Some(uploaded.ID), Provider: string(target.provider)},
 			})
 			continue
 		}
 
-		// Text files are inlined directly (no upload needed, works with every provider).
-		if file.IsText(sf.Mime) || isProbablyText(sf.Data) {
-			data := truncateUTF8(sf.Data, maxInlineUploadTextBytes)
-			var sb strings.Builder
-			sb.WriteString("--- Datei: ")
-			sb.WriteString(sf.Name)
-			sb.WriteString(" ---\n")
-			sb.Write(data)
-			if len(data) < len(sf.Data) {
-				fmt.Fprintf(&sb, "\n--- gekürzt: nur die ersten %d KB von %d KB ---", len(data)/1024, len(sf.Data)/1024)
-			}
-			content = append(content, completion.Text{Text: sb.String()})
-			continue
+		// Text files are inlined directly (no upload needed, works with every provider), checkUpload let only
+		// text pass.
+		data := truncateUTF8(sf.Data, maxInlineUploadTextBytes)
+		var sb strings.Builder
+		sb.WriteString("--- Datei: ")
+		sb.WriteString(sf.Name)
+		sb.WriteString(" ---\n")
+		sb.Write(data)
+		if len(data) < len(sf.Data) {
+			fmt.Fprintf(&sb, "\n--- gekürzt: nur die ersten %d KB von %d KB ---", len(data)/1024, len(sf.Data)/1024)
 		}
-
-		return nil, fmt.Errorf("nicht unterstützter Dateityp %q für %q – bitte Bild, PDF oder Textdatei anhängen", sf.Mime, sf.Name)
+		content = append(content, completion.Text{Text: sb.String()})
 	}
 
 	return content, nil
 }
 
-// isImageMime mirrors the provider's image classification for the supported image types.
+// mediaNames lists the media types for the user, e.g. "PNG, JPEG oder PDF", or "keine Dateien".
+func mediaNames(types []file.Type) string {
+	if len(types) == 0 {
+		return "keine Dateien"
+	}
+
+	names := make([]string, 0, len(types))
+	for _, t := range types {
+		if name := mediaName(t); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+
+	if len(names) == 1 {
+		return names[0]
+	}
+
+	return strings.Join(names[:len(names)-1], ", ") + " oder " + names[len(names)-1]
+}
+
+// mediaName names a media type for the user.
+func mediaName(t file.Type) string {
+	switch t {
+	case file.PNG:
+		return "PNG"
+	case file.JPEG:
+		return "JPEG"
+	case file.GIF:
+		return "GIF"
+	case file.WEBP:
+		return "WEBP"
+	case file.PDF:
+		return "PDF"
+	case file.DOCX:
+		return "Word"
+	case file.XLSX:
+		return "Excel"
+	case file.PPTX:
+		return "PowerPoint"
+	default:
+		return string(t)
+	}
+}
+
 // maxChipName is the number of characters of a file name, which a chip shows at most.
 const maxChipName = 32
 
@@ -230,24 +315,15 @@ func truncateUTF8(data []byte, limit int) []byte {
 	return data[:n]
 }
 
-func isImageMime(t file.Type) bool {
-	switch t {
-	case file.PNG, file.JPEG, file.GIF:
-		return true
-	default:
-		return false
-	}
-}
-
 // detectUploadMime maps a browser-reported mime string (or the filename extension as fallback) to a
-// [file.Type], preferring the canonical image/PDF types the provider can attach.
+// [file.Type], preferring the canonical media types a model may read as an attachment.
 func detectUploadMime(name, browserMime string) file.Type {
 	if i := strings.IndexByte(browserMime, ';'); i >= 0 {
 		browserMime = strings.TrimSpace(browserMime[:i])
 	}
 
 	switch file.Type(browserMime) {
-	case file.PNG, file.JPEG, file.GIF, file.PDF:
+	case file.PNG, file.JPEG, file.GIF, file.WEBP, file.PDF, file.DOCX, file.XLSX, file.PPTX:
 		return file.Type(browserMime)
 	}
 	if browserMime != "" && file.IsText(file.Type(browserMime)) {
@@ -262,8 +338,16 @@ func detectUploadMime(name, browserMime string) file.Type {
 		return file.JPEG
 	case strings.HasSuffix(lower, ".gif"):
 		return file.GIF
+	case strings.HasSuffix(lower, ".webp"):
+		return file.WEBP
 	case strings.HasSuffix(lower, ".pdf"):
 		return file.PDF
+	case strings.HasSuffix(lower, ".docx"):
+		return file.DOCX
+	case strings.HasSuffix(lower, ".xlsx"):
+		return file.XLSX
+	case strings.HasSuffix(lower, ".pptx"):
+		return file.PPTX
 	}
 
 	if browserMime != "" {

@@ -19,6 +19,9 @@ import (
 
 // buildRequest translates the stateless [completion.Options] into the Anthropic wire request.
 func (p *anthropicProvider) buildRequest(opts completion.Options) (apiRequest, error) {
+	// files and server blocks of another provider are not valid here, e.g. after a move from the Nago AI Service
+	opts.Messages = completion.ForProvider(opts.Messages, string(p.id))
+
 	maxTokens := opts.MaxTokens
 	if maxTokens <= 0 {
 		maxTokens = p.cfg.MaxTokens
@@ -378,7 +381,7 @@ func toAPISource(mime file.Type, src completion.Source) (apiSource, error) {
 
 func isImageMime(t file.Type) bool {
 	switch t {
-	case file.PNG, file.JPEG, file.GIF:
+	case file.PNG, file.JPEG, file.GIF, file.WEBP:
 		return true
 	default:
 		return false

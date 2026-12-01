@@ -422,6 +422,23 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		return agentsList[0]
 	}
 
+	// uploadTargetFor tells where the files of a user turn go and which types the model reads. It asks the
+	// provider for its models, thus it runs on a background goroutine only.
+	uploadTargetFor := func(subject auth.Subject, mdl model.ID) uploadTarget {
+		return uploadTarget{files: providerFiles, provider: prov.Identity(), accepted: completion.MediaOf(subject, comps, mdl)}
+	}
+
+	// pickCheck refuses a picked file right away, which the model cannot read. With an OnAttach, the application
+	// may take any file itself, thus only the submit decides.
+	var pickCheck func(sf stagedFile) error
+	if opts.OnAttach == nil {
+		subject := wnd.Subject()
+		agentModel := currentAgent().Model
+		pickCheck = func(sf stagedFile) error {
+			return uploadTargetFor(subject, agentModel).checkUpload(sf)
+		}
+	}
+
 	// uploaderFor uploads the files of the tools of a run on behalf of its session, so that they are deleted at
 	// the provider together with the session.
 	uploaderFor := func(sid session.ID) completion.FileUploader {
@@ -625,6 +642,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 			MaxCompactions:  opts.MaxCompactions,
 			OnProgress:      run.onProgress,
 			FileUploader:    uploaderFor(sid),
+			Provider:        string(prov.Identity()),
 			ConfirmMutating: cfg.confirm,
 			ConfirmMarked:   cfg.confirmMarked,
 			Context:         run.ctx,
@@ -656,6 +674,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 			MaxCompactions:  opts.MaxCompactions,
 			OnProgress:      run.onProgress,
 			FileUploader:    uploaderFor(""), // a chat without History has no session
+			Provider:        string(prov.Identity()),
 			ConfirmMutating: cfg.confirm,
 			ConfirmMarked:   cfg.confirmMarked,
 			Context:         run.ctx,
@@ -999,7 +1018,12 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 
 			// Build the user turn content: any attached files (uploaded/inlined here on the background
 			// goroutine) followed by the typed text.
-			input, err := buildUploadContent(subject, providerFiles, uploadOwner(sid), stagedFiles, opts.OnAttach)
+			var target uploadTarget
+			if len(stagedFiles) > 0 {
+				target = uploadTargetFor(subject, cfg.model)
+			}
+
+			input, err := buildUploadContent(subject, target, uploadOwner(sid), stagedFiles, opts.OnAttach)
 			if err != nil {
 				return turnOutcome{}, err
 			}
@@ -1237,7 +1261,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 				Disabled(busy.Get()).
 				KeydownEnter(submit),
 			ui.HStack(
-				ui.If(uploadEnabled, uploadButton(wnd, staged, busy.Get())),
+				ui.If(uploadEnabled, uploadButton(wnd, staged, busy.Get(), pickCheck)),
 				ui.Spacer(),
 				// The keys keep a click, which refers to a former tree: the field sends its value when it loses the
 				// focus right before the click on "Senden", and a running answer renders the window all the time.

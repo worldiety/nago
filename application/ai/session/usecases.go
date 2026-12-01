@@ -252,6 +252,12 @@ type AppendOptions struct {
 	// conversation by id. Wire it to provider.Files().Put. Runtime-only; not persisted. Optional.
 	FileUploader completion.FileUploader
 
+	// Provider is the identity of the provider of Completions. It marks the files of Input and of the tools, which
+	// have no provider yet, see [completion.Source.Provider], so that another provider gets a text instead of their
+	// ids, e.g. after the session moved to another provider. The history, which was held before such marks
+	// existed, counts as held with [Session.ProviderHint]. Optional.
+	Provider string
+
 	// MaxTokens caps the generated output tokens for this turn. Optional.
 	MaxTokens int
 
