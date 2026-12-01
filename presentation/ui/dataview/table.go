@@ -107,11 +107,14 @@ func (t TDataView[E, ID]) renderTable(ctx core.RenderContext) core.RenderNode {
 		cols = append(cols, ui.TableColumn(ui.Text("")).Width(ui.L64).AccessibilityLabel(StrActions.Get(wnd)))
 	}
 
+	// the header is row 1 and the rows count across all pages, so that screen readers announce e.g. "row 12 of 58"
+	rowIdx := model.Page.PageIdx*model.Page.PageSize + 1
 	table := ui.Table(cols...).Rows(
 		ui.ForEach(model.Page.Items, func(u E) ui.TTableRow {
+			rowIdx++
 			if v := u.Identity(); v == "" {
 				//panic(fmt.Errorf("an item must not have a zero identity"))
-				return ui.TableRow(ui.TableCell(ui.Text("invalid item: zero identity"))).BackgroundColor(ui.ColorSemanticError)
+				return ui.TableRow(ui.TableCell(ui.Text("invalid item: zero identity"))).BackgroundColor(ui.ColorSemanticError).RowIndex(rowIdx)
 			}
 
 			myState := model.Selections[u.Identity()]
@@ -149,7 +152,7 @@ func (t TDataView[E, ID]) renderTable(ctx core.RenderContext) core.RenderNode {
 				).Alignment(ui.Trailing))
 			}
 
-			return ui.TableRow(cells...).Key(t.itemKey("row", u.Identity())).Action(t.wrappedAction(u)).HoveredBackgroundColor(ui.ColorCardFooter)
+			return ui.TableRow(cells...).Key(t.itemKey("row", u.Identity())).Action(t.wrappedAction(u)).HoveredBackgroundColor(ui.ColorCardFooter).RowIndex(rowIdx)
 		})...,
 	)
 
@@ -160,12 +163,14 @@ func (t TDataView[E, ID]) renderTable(ctx core.RenderContext) core.RenderNode {
 	).FullWidth()
 
 	if t.tableOptions.MinWidth == "" {
+		// the footer is the last row after the header and all entries
+		footerRowIdx := model.Page.Total + 2
 		return ui.VStack(
 			t.tableActionBar(wnd, model),
 			t.entriesRegion(wnd, ui.VStack(
 				table.Rows(
-					ui.TableRow(ui.TableCell(footer).ColSpan(len(cols))).BackgroundColor(ui.ColorCardFooter),
-				).Frame(ui.Frame{}.FullWidth()),
+					ui.TableRow(ui.TableCell(footer).ColSpan(len(cols))).BackgroundColor(ui.ColorCardFooter).RowIndex(footerRowIdx),
+				).RowCount(footerRowIdx).Frame(ui.Frame{}.FullWidth()),
 			).FullWidth()),
 		).FullWidth().Render(ctx)
 	}
@@ -175,7 +180,7 @@ func (t TDataView[E, ID]) renderTable(ctx core.RenderContext) core.RenderNode {
 		t.tableActionBar(wnd, model),
 		t.entriesRegion(wnd, ui.VStack(
 			ui.ScrollView(
-				table.Border(ui.Border{}).Frame(ui.Frame{MinWidth: t.tableOptions.MinWidth, Width: ui.Full}),
+				table.RowCount(model.Page.Total+1).Border(ui.Border{}).Frame(ui.Frame{MinWidth: t.tableOptions.MinWidth, Width: ui.Full}),
 			).Axis(ui.ScrollViewAxisHorizontal).Border(ui.Border{}.TopRadius(ui.L20)).FullWidth(),
 			footer.
 				BackgroundColor(ui.ColorCardFooter).

@@ -81,6 +81,9 @@ type TAccessible[T core.View] struct {
 	pressed     string
 	disabled    string
 	description string
+	describedBy []string
+	setSize     string
+	posInSet    string
 	invalid     bool
 }
 
@@ -166,6 +169,21 @@ func (c TAccessible[T]) Description(description string) TAccessible[T] {
 	return c
 }
 
+// DescribedBy sets the aria-describedby to the ids of the components which describe this component.
+func (c TAccessible[T]) DescribedBy(ids ...string) TAccessible[T] {
+	c.describedBy = ids
+	return c
+}
+
+// Position sets the aria-posinset and aria-setsize, which tell the 1-based position of an item and the total
+// number of items in its set, e.g. a [RoleListItem] within a [RoleList]. Use this, if only a part of the items is
+// present, e.g. due to pagination, so that screen readers announce the position within all items.
+func (c TAccessible[T]) Position(pos, size int) TAccessible[T] {
+	c.posInSet = strconv.Itoa(pos)
+	c.setSize = strconv.Itoa(size)
+	return c
+}
+
 // Invalid sets the aria-invalid, which tells that the content has an error.
 func (c TAccessible[T]) Invalid(invalid bool) TAccessible[T] {
 	c.invalid = invalid
@@ -200,6 +218,9 @@ func (c TAccessible[T]) Render(ctx core.RenderContext) core.RenderNode {
 		Pressed:     proto.Str(c.pressed),
 		Disabled:    proto.Str(c.disabled),
 		Description: proto.Str(c.description),
+		DescribedBy: proto.Str(strings.Join(c.describedBy, " ")),
+		SetSize:     proto.Str(c.setSize),
+		PosInSet:    proto.Str(c.posInSet),
 		Invalid:     proto.Bool(c.invalid),
 	}
 }

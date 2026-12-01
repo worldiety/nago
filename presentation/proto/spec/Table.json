@@ -34,6 +34,11 @@
     "8": {
       "name": "HeaderDividerColor",
       "type": "Color"
+    },
+    "9": {
+      "doc": "RowCount is the aria-rowcount, which is the total number of rows including the header row, even if only a part of them is present, e.g. due to pagination. 0 means that the attribute is not set.",
+      "name": "RowCount",
+      "type": "Uint"
     }
   }
 }

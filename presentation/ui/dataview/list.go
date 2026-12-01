@@ -153,6 +153,7 @@ func (t TDataView[E, ID]) renderList(ctx core.RenderContext) core.RenderNode {
 			}).
 				Caption(t.listActionBar(wnd, model)).
 				EntriesRegion(t.entriesLabelOrDefault(wnd)).
+				Positions(model.Page.PageIdx*model.Page.PageSize, model.Page.Total).
 				Footer(
 					// page footer
 					ui.HStack(

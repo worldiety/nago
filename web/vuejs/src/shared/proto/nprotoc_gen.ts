@@ -6712,6 +6712,9 @@ export class Table implements Writeable, Readable, Component {
 
 	public headerDividerColor?: Color;
 
+	// RowCount is the aria-rowcount, which is the total number of rows including the header row, even if only a part of them is present, e.g. due to pagination. 0 means that the attribute is not set.
+	public rowCount?: Uint;
+
 	constructor(
 		header: TableHeader | undefined = undefined,
 		rows: TableRows | undefined = undefined,
@@ -6720,7 +6723,8 @@ export class Table implements Writeable, Readable, Component {
 		border: Border | undefined = undefined,
 		defaultCellPadding: Padding | undefined = undefined,
 		rowDividerColor: Color | undefined = undefined,
-		headerDividerColor: Color | undefined = undefined
+		headerDividerColor: Color | undefined = undefined,
+		rowCount: Uint | undefined = undefined
 	) {
 		this.header = header;
 		this.rows = rows;
@@ -6730,6 +6734,7 @@ export class Table implements Writeable, Readable, Component {
 		this.defaultCellPadding = defaultCellPadding;
 		this.rowDividerColor = rowDividerColor;
 		this.headerDividerColor = headerDividerColor;
+		this.rowCount = rowCount;
 	}
 
 	read(reader: BinaryReader): void {
@@ -6775,6 +6780,10 @@ export class Table implements Writeable, Readable, Component {
 					this.headerDividerColor = readString(reader);
 					break;
 				}
+				case 9: {
+					this.rowCount = readInt(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -6792,6 +6801,7 @@ export class Table implements Writeable, Readable, Component {
 			this.defaultCellPadding !== undefined && !this.defaultCellPadding.isZero(),
 			this.rowDividerColor !== undefined,
 			this.headerDividerColor !== undefined,
+			this.rowCount !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -6827,6 +6837,10 @@ export class Table implements Writeable, Readable, Component {
 			writer.writeFieldHeader(Shapes.BYTESLICE, 8);
 			writeString(writer, this.headerDividerColor!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[9]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 9);
+			writeInt(writer, this.rowCount!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -6838,7 +6852,8 @@ export class Table implements Writeable, Readable, Component {
 			(this.border === undefined || this.border.isZero()) &&
 			(this.defaultCellPadding === undefined || this.defaultCellPadding.isZero()) &&
 			this.rowDividerColor === undefined &&
-			this.headerDividerColor === undefined
+			this.headerDividerColor === undefined &&
+			this.rowCount === undefined
 		);
 	}
 
@@ -6851,6 +6866,7 @@ export class Table implements Writeable, Readable, Component {
 		this.defaultCellPadding = undefined;
 		this.rowDividerColor = undefined;
 		this.headerDividerColor = undefined;
+		this.rowCount = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {
@@ -7289,13 +7305,17 @@ export class TableRow implements Writeable, Readable {
 
 	public hovered?: Bool;
 
+	// RowIndex is the 1-based aria-rowindex of the row within all rows of the table including the header row, see Table.RowCount. 0 means that the attribute is not set.
+	public rowIndex?: Uint;
+
 	constructor(
 		cells: TableCells | undefined = undefined,
 		height: Length | undefined = undefined,
 		backgroundColor: Color | undefined = undefined,
 		hoveredBackgroundColor: Color | undefined = undefined,
 		action: Ptr | undefined = undefined,
-		hovered: Bool | undefined = undefined
+		hovered: Bool | undefined = undefined,
+		rowIndex: Uint | undefined = undefined
 	) {
 		this.cells = cells;
 		this.height = height;
@@ -7303,6 +7323,7 @@ export class TableRow implements Writeable, Readable {
 		this.hoveredBackgroundColor = hoveredBackgroundColor;
 		this.action = action;
 		this.hovered = hovered;
+		this.rowIndex = rowIndex;
 	}
 
 	read(reader: BinaryReader): void {
@@ -7336,6 +7357,10 @@ export class TableRow implements Writeable, Readable {
 					this.hovered = readBool(reader);
 					break;
 				}
+				case 7: {
+					this.rowIndex = readInt(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -7351,6 +7376,7 @@ export class TableRow implements Writeable, Readable {
 			this.hoveredBackgroundColor !== undefined,
 			this.action !== undefined,
 			this.hovered !== undefined,
+			this.rowIndex !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -7378,6 +7404,10 @@ export class TableRow implements Writeable, Readable {
 			writer.writeFieldHeader(Shapes.UVARINT, 6);
 			writeBool(writer, this.hovered!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[7]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 7);
+			writeInt(writer, this.rowIndex!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -7387,7 +7417,8 @@ export class TableRow implements Writeable, Readable {
 			this.backgroundColor === undefined &&
 			this.hoveredBackgroundColor === undefined &&
 			this.action === undefined &&
-			this.hovered === undefined
+			this.hovered === undefined &&
+			this.rowIndex === undefined
 		);
 	}
 
@@ -7398,6 +7429,7 @@ export class TableRow implements Writeable, Readable {
 		this.hoveredBackgroundColor = undefined;
 		this.action = undefined;
 		this.hovered = undefined;
+		this.rowIndex = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {
@@ -25625,6 +25657,15 @@ export class Accessible implements Writeable, Readable, Component {
 	// Pressed is the aria-pressed of a toggle button which is either true, false or mixed.
 	public pressed?: Str;
 
+	// DescribedBy is the aria-describedby which contains a space separated list of ids of the describing elements.
+	public describedBy?: Str;
+
+	// SetSize is the aria-setsize as an integer, which is the total number of items in a set like a list, even if only a part of them is present, e.g. due to pagination. -1 means that the total number is unknown.
+	public setSize?: Str;
+
+	// PosInSet is the aria-posinset as a 1-based integer, which is the position of an item within the set of SetSize.
+	public posInSet?: Str;
+
 	constructor(
 		content: Component | undefined = undefined,
 		role: Str | undefined = undefined,
@@ -25640,7 +25681,10 @@ export class Accessible implements Writeable, Readable, Component {
 		disabled: Str | undefined = undefined,
 		description: Str | undefined = undefined,
 		invalid: Bool | undefined = undefined,
-		pressed: Str | undefined = undefined
+		pressed: Str | undefined = undefined,
+		describedBy: Str | undefined = undefined,
+		setSize: Str | undefined = undefined,
+		posInSet: Str | undefined = undefined
 	) {
 		this.content = content;
 		this.role = role;
@@ -25657,6 +25701,9 @@ export class Accessible implements Writeable, Readable, Component {
 		this.description = description;
 		this.invalid = invalid;
 		this.pressed = pressed;
+		this.describedBy = describedBy;
+		this.setSize = setSize;
+		this.posInSet = posInSet;
 	}
 
 	read(reader: BinaryReader): void {
@@ -25730,6 +25777,18 @@ export class Accessible implements Writeable, Readable, Component {
 					this.pressed = readString(reader);
 					break;
 				}
+				case 16: {
+					this.describedBy = readString(reader);
+					break;
+				}
+				case 17: {
+					this.setSize = readString(reader);
+					break;
+				}
+				case 18: {
+					this.posInSet = readString(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -25754,6 +25813,9 @@ export class Accessible implements Writeable, Readable, Component {
 			this.description !== undefined,
 			this.invalid !== undefined,
 			this.pressed !== undefined,
+			this.describedBy !== undefined,
+			this.setSize !== undefined,
+			this.posInSet !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -25820,6 +25882,18 @@ export class Accessible implements Writeable, Readable, Component {
 			writer.writeFieldHeader(Shapes.BYTESLICE, 15);
 			writeString(writer, this.pressed!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[16]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 16);
+			writeString(writer, this.describedBy!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[17]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 17);
+			writeString(writer, this.setSize!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[18]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 18);
+			writeString(writer, this.posInSet!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -25838,7 +25912,10 @@ export class Accessible implements Writeable, Readable, Component {
 			this.disabled === undefined &&
 			this.description === undefined &&
 			this.invalid === undefined &&
-			this.pressed === undefined
+			this.pressed === undefined &&
+			this.describedBy === undefined &&
+			this.setSize === undefined &&
+			this.posInSet === undefined
 		);
 	}
 
@@ -25858,6 +25935,9 @@ export class Accessible implements Writeable, Readable, Component {
 		this.description = undefined;
 		this.invalid = undefined;
 		this.pressed = undefined;
+		this.describedBy = undefined;
+		this.setSize = undefined;
+		this.posInSet = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {

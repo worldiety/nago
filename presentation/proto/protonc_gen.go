@@ -6571,10 +6571,12 @@ type Table struct {
 	DefaultCellPadding Padding
 	RowDividerColor    Color
 	HeaderDividerColor Color
+	// RowCount is the aria-rowcount, which is the total number of rows including the header row, even if only a part of them is present, e.g. due to pagination. 0 means that the attribute is not set.
+	RowCount Uint
 }
 
 func (v *Table) write(w *BinaryWriter) error {
-	var fields [9]bool
+	var fields [10]bool
 	fields[1] = !v.Header.IsZero()
 	fields[2] = !v.Rows.IsZero()
 	fields[3] = !v.Frame.IsZero()
@@ -6583,6 +6585,7 @@ func (v *Table) write(w *BinaryWriter) error {
 	fields[6] = !v.DefaultCellPadding.IsZero()
 	fields[7] = !v.RowDividerColor.IsZero()
 	fields[8] = !v.HeaderDividerColor.IsZero()
+	fields[9] = !v.RowCount.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -6657,6 +6660,14 @@ func (v *Table) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[9] {
+		if err := w.writeFieldHeader(uvarint, 9); err != nil {
+			return err
+		}
+		if err := v.RowCount.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -6709,6 +6720,11 @@ func (v *Table) read(r *BinaryReader) error {
 			}
 		case 8:
 			err := v.HeaderDividerColor.read(r)
+			if err != nil {
+				return err
+			}
+		case 9:
+			err := v.RowCount.read(r)
 			if err != nil {
 				return err
 			}
@@ -7144,16 +7160,19 @@ type TableRow struct {
 	HoveredBackgroundColor Color
 	Action                 Ptr
 	Hovered                Bool
+	// RowIndex is the 1-based aria-rowindex of the row within all rows of the table including the header row, see Table.RowCount. 0 means that the attribute is not set.
+	RowIndex Uint
 }
 
 func (v *TableRow) write(w *BinaryWriter) error {
-	var fields [7]bool
+	var fields [8]bool
 	fields[1] = !v.Cells.IsZero()
 	fields[2] = !v.Height.IsZero()
 	fields[3] = !v.BackgroundColor.IsZero()
 	fields[4] = !v.HoveredBackgroundColor.IsZero()
 	fields[5] = !v.Action.IsZero()
 	fields[6] = !v.Hovered.IsZero()
+	fields[7] = !v.RowIndex.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -7212,6 +7231,14 @@ func (v *TableRow) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[7] {
+		if err := w.writeFieldHeader(uvarint, 7); err != nil {
+			return err
+		}
+		if err := v.RowIndex.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -7254,6 +7281,11 @@ func (v *TableRow) read(r *BinaryReader) error {
 			}
 		case 6:
 			err := v.Hovered.read(r)
+			if err != nil {
+				return err
+			}
+		case 7:
+			err := v.RowIndex.read(r)
 			if err != nil {
 				return err
 			}
@@ -24829,10 +24861,16 @@ type Accessible struct {
 	Invalid Bool
 	// Pressed is the aria-pressed of a toggle button which is either true, false or mixed.
 	Pressed Str
+	// DescribedBy is the aria-describedby which contains a space separated list of ids of the describing elements.
+	DescribedBy Str
+	// SetSize is the aria-setsize as an integer, which is the total number of items in a set like a list, even if only a part of them is present, e.g. due to pagination. -1 means that the total number is unknown.
+	SetSize Str
+	// PosInSet is the aria-posinset as a 1-based integer, which is the position of an item within the set of SetSize.
+	PosInSet Str
 }
 
 func (v *Accessible) write(w *BinaryWriter) error {
-	var fields [16]bool
+	var fields [19]bool
 	fields[1] = v.Content != nil && !v.Content.IsZero()
 	fields[2] = !v.Role.IsZero()
 	fields[3] = !v.Label.IsZero()
@@ -24848,6 +24886,9 @@ func (v *Accessible) write(w *BinaryWriter) error {
 	fields[13] = !v.Description.IsZero()
 	fields[14] = !v.Invalid.IsZero()
 	fields[15] = !v.Pressed.IsZero()
+	fields[16] = !v.DescribedBy.IsZero()
+	fields[17] = !v.SetSize.IsZero()
+	fields[18] = !v.PosInSet.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -24985,6 +25026,30 @@ func (v *Accessible) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[16] {
+		if err := w.writeFieldHeader(byteSlice, 16); err != nil {
+			return err
+		}
+		if err := v.DescribedBy.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[17] {
+		if err := w.writeFieldHeader(byteSlice, 17); err != nil {
+			return err
+		}
+		if err := v.SetSize.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[18] {
+		if err := w.writeFieldHeader(byteSlice, 18); err != nil {
+			return err
+		}
+		if err := v.PosInSet.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -25081,6 +25146,21 @@ func (v *Accessible) read(r *BinaryReader) error {
 			}
 		case 15:
 			err := v.Pressed.read(r)
+			if err != nil {
+				return err
+			}
+		case 16:
+			err := v.DescribedBy.read(r)
+			if err != nil {
+				return err
+			}
+		case 17:
+			err := v.SetSize.read(r)
+			if err != nil {
+				return err
+			}
+		case 18:
+			err := v.PosInSet.read(r)
 			if err != nil {
 				return err
 			}
@@ -30004,13 +30084,14 @@ func (v *Table) reset() {
 	v.DefaultCellPadding.reset()
 	v.RowDividerColor.reset()
 	v.HeaderDividerColor.reset()
+	v.RowCount.reset()
 }
 
 func (v *Table) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.Header.IsZero() && v.Rows.IsZero() && v.Frame.IsZero() && v.BackgroundColor.IsZero() && v.Border.IsZero() && v.DefaultCellPadding.IsZero() && v.RowDividerColor.IsZero() && v.HeaderDividerColor.IsZero()
+	return v.Header.IsZero() && v.Rows.IsZero() && v.Frame.IsZero() && v.BackgroundColor.IsZero() && v.Border.IsZero() && v.DefaultCellPadding.IsZero() && v.RowDividerColor.IsZero() && v.HeaderDividerColor.IsZero() && v.RowCount.IsZero()
 }
 
 func (v *TableCell) reset() {
@@ -30061,13 +30142,14 @@ func (v *TableRow) reset() {
 	v.HoveredBackgroundColor.reset()
 	v.Action.reset()
 	v.Hovered.reset()
+	v.RowIndex.reset()
 }
 
 func (v *TableRow) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.Cells.IsZero() && v.Height.IsZero() && v.BackgroundColor.IsZero() && v.HoveredBackgroundColor.IsZero() && v.Action.IsZero() && v.Hovered.IsZero()
+	return v.Cells.IsZero() && v.Height.IsZero() && v.BackgroundColor.IsZero() && v.HoveredBackgroundColor.IsZero() && v.Action.IsZero() && v.Hovered.IsZero() && v.RowIndex.IsZero()
 }
 
 func (v *TableHeader) reset() {
@@ -33510,13 +33592,16 @@ func (v *Accessible) reset() {
 	v.Description.reset()
 	v.Invalid.reset()
 	v.Pressed.reset()
+	v.DescribedBy.reset()
+	v.SetSize.reset()
+	v.PosInSet.reset()
 }
 
 func (v *Accessible) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return isZeroComponent(v.Content) && v.Role.IsZero() && v.Label.IsZero() && v.LabelledBy.IsZero() && v.Hidden.IsZero() && v.ValueText.IsZero() && v.ValueNow.IsZero() && v.ValueMin.IsZero() && v.ValueMax.IsZero() && v.Expanded.IsZero() && v.Selected.IsZero() && v.Disabled.IsZero() && v.Description.IsZero() && v.Invalid.IsZero() && v.Pressed.IsZero()
+	return isZeroComponent(v.Content) && v.Role.IsZero() && v.Label.IsZero() && v.LabelledBy.IsZero() && v.Hidden.IsZero() && v.ValueText.IsZero() && v.ValueNow.IsZero() && v.ValueMin.IsZero() && v.ValueMax.IsZero() && v.Expanded.IsZero() && v.Selected.IsZero() && v.Disabled.IsZero() && v.Description.IsZero() && v.Invalid.IsZero() && v.Pressed.IsZero() && v.DescribedBy.IsZero() && v.SetSize.IsZero() && v.PosInSet.IsZero()
 }
 
 func (v *DebounceOptions) reset() {

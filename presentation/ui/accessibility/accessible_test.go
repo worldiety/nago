@@ -35,6 +35,10 @@ func configure(cfg *application.Configurator) {
 	cfg.RootView("present", func(wnd core.Window) core.View {
 		return accessibility.Accessible(ui.Text("a")).Role(accessibility.RoleButton).Label("x")
 	})
+
+	cfg.RootView("position", func(wnd core.Window) core.View {
+		return accessibility.Accessible(ui.Text("a")).Role(accessibility.RoleListItem).Position(11, 57)
+	})
 }
 
 func TestAccessibleOfAbsentContentIsAbsent(t *testing.T) {
@@ -58,4 +62,13 @@ func TestAccessibleOfContentAppliesAttributes(t *testing.T) {
 		t.Errorf("unexpected accessible: %#v", node)
 	}
 	w.Find(nagotest.Text("a"))
+}
+
+func TestAccessiblePositionSetsPosInSetAndSetSize(t *testing.T) {
+	w := nagotest.New(t, configure).Open(t, nil, "position")
+
+	node := w.Find(nagotest.Type[*proto.Accessible]()).Node().Component.(*proto.Accessible)
+	if node.PosInSet != "11" || node.SetSize != "57" {
+		t.Errorf("unexpected position: %#v", node)
+	}
 }
