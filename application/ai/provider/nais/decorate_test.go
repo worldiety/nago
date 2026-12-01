@@ -15,7 +15,7 @@ import (
 	cfgai "go.wdy.de/nago/application/ai/cfg"
 	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/ai/provider/nais"
-	"go.wdy.de/nago/application/ai/provider/openai"
+	"go.wdy.de/nago/application/ai/provider/ollama"
 	"go.wdy.de/nago/application/group"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/nagotest"
@@ -45,7 +45,7 @@ func TestApplicationDecoratesEveryProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	id, err := secrets.UseCases.CreateSecret(user.SU(), openai.Settings{Name: "OpenAI", BaseURL: "http://localhost:1/v1"})
+	id, err := secrets.UseCases.CreateSecret(user.SU(), ollama.Settings{Name: "OpenAI", BaseURL: "http://localhost:1/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}

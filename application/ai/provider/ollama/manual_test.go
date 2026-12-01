@@ -7,7 +7,7 @@
 
 //go:build manual
 
-package openai
+package ollama
 
 import (
 	"context"
@@ -27,10 +27,10 @@ import (
 //
 // Run them against a local Ollama in Docker:
 //
-//	docker run -d --name nago-openai-test -p 11434:11434 ollama/ollama
-//	docker exec nago-openai-test ollama pull qwen2.5:0.5b
-//	go test -tags manual -run TestManual -v ./application/ai/provider/openai/
-//	docker rm -f nago-openai-test
+//	docker run -d --name nago-ollama-test -p 11434:11434 ollama/ollama
+//	docker exec nago-ollama-test ollama pull qwen2.5:0.5b
+//	go test -tags manual -run TestManual -v ./application/ai/provider/ollama/
+//	docker rm -f nago-ollama-test
 //
 // The target is configured by environment variables:
 //
@@ -38,7 +38,7 @@ import (
 //	NAGO_OPENAI_MODEL     model to use (default qwen2.5:0.5b)
 //	NAGO_OPENAI_TOKEN     optional API token, e.g. to run against https://api.openai.com/v1
 
-func manualProvider(t *testing.T) (*openaiProvider, model.ID) {
+func manualProvider(t *testing.T) (*ollamaProvider, model.ID) {
 	t.Helper()
 
 	baseURL := os.Getenv("NAGO_OPENAI_BASE_URL")

@@ -21,6 +21,7 @@ import (
 	uicompletion "go.wdy.de/nago/application/ai/completion/ui"
 	"go.wdy.de/nago/application/ai/file"
 	"go.wdy.de/nago/application/ai/filecleanup"
+	"go.wdy.de/nago/application/ai/localfiles"
 	"go.wdy.de/nago/application/ai/model"
 	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/ai/session"
@@ -152,10 +153,29 @@ func Enable(cfg *application.Configurator) (Management, error) {
 		return ucAI.FindProviderByID(cfg.SysUser(), id)
 	}, cfg.SysUser)
 
+	// A provider whose API takes files only inline, like Ollama, gets files kept by nago, see the localfiles package.
+	// It is the innermost decorator, because only the provider itself tells that capability.
+	repoLocalFiles, err := application.JSONRepository[localfiles.Entry](cfg, "nago.ai.local_file")
+	if err != nil {
+		return Management{}, err
+	}
+
+	blobsLocalFiles, err := cfg.FileStore("nago.ai.local_file.blob")
+	if err != nil {
+		return Management{}, err
+	}
+
+	localFiles := localfiles.New(repoLocalFiles, blobsLocalFiles)
+
 	// the decorators of the application wrap nago's own, see Management.DecorateProviders
 	decorators := &ai.Decorators{}
 	decorate := func(p provider.Provider) (provider.Provider, error) {
-		p, err := providerFiles.Decorate(p)
+		p, err := localFiles.Decorate(p)
+		if err != nil {
+			return nil, err
+		}
+
+		p, err = providerFiles.Decorate(p)
 		if err != nil {
 			return nil, err
 		}

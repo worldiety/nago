@@ -12,7 +12,7 @@ import (
 
 	"go.wdy.de/nago/application/ai/provider/anthropic"
 	"go.wdy.de/nago/application/ai/provider/gollama"
-	"go.wdy.de/nago/application/ai/provider/openai"
+	"go.wdy.de/nago/application/ai/provider/ollama"
 	"go.wdy.de/nago/application/chatbot/provider/mattermost"
 	"go.wdy.de/nago/application/secret"
 	"go.wdy.de/nago/application/sms/provider/spryng"
@@ -27,7 +27,7 @@ func TestWriteOnlyTypesDeclareTheirAddress(t *testing.T) {
 		want        bool
 	}{
 		{"smtp", secret.SMTP{}, true},
-		{"openai", openai.Settings{}, true},
+		{"ollama", ollama.Settings{}, true},
 		{"mattermost", mattermost.Settings{}, true},
 		{"anthropic", anthropic.Settings{}, false},
 		{"gollama", gollama.Settings{}, false},

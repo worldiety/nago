@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: Custom-License
 
-package openai
+package ollama
 
 import (
 	"context"
@@ -21,21 +21,21 @@ import (
 	"go.wdy.de/nago/auth"
 )
 
-var _ completion.Completions = (*openaiCompletions)(nil)
+var _ completion.Completions = (*ollamaCompletions)(nil)
 
-type openaiCompletions struct {
-	parent *openaiProvider
+type ollamaCompletions struct {
+	parent *ollamaProvider
 }
 
-func (c *openaiCompletions) client() *Client {
+func (c *ollamaCompletions) client() *Client {
 	return c.parent.client()
 }
 
-func (c *openaiCompletions) Models(subject auth.Subject) iter.Seq2[model.Model, error] {
+func (c *ollamaCompletions) Models(subject auth.Subject) iter.Seq2[model.Model, error] {
 	return c.parent.listModels(subject)
 }
 
-func (c *openaiCompletions) Complete(ctx context.Context, subject auth.Subject, opts completion.Options) (completion.Result, error) {
+func (c *ollamaCompletions) Complete(ctx context.Context, subject auth.Subject, opts completion.Options) (completion.Result, error) {
 	if len(opts.Messages) == 0 {
 		return completion.Result{}, fmt.Errorf("messages must not be empty")
 	}
@@ -57,7 +57,7 @@ func (c *openaiCompletions) Complete(ctx context.Context, subject auth.Subject, 
 }
 
 // maxAdjustments caps how often a rejected request is adjusted and repeated, see
-// [openaiProvider.adjustRequest].
+// [ollamaProvider.adjustRequest].
 const maxAdjustments = 2
 
 // adjustRequest adapts req to a server which rejected an optional or version dependent field and reports
@@ -65,7 +65,7 @@ const maxAdjustments = 2
 //   - max_tokens vs. max_completion_tokens: OpenAI reasoning models reject the former, older compatible servers
 //     do not know the latter,
 //   - stream_options, which not every compatible server supports.
-func (p *openaiProvider) adjustRequest(req *apiRequest, err error) bool {
+func (p *ollamaProvider) adjustRequest(req *apiRequest, err error) bool {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode < 400 || apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusTooManyRequests {
 		return false
@@ -96,7 +96,7 @@ func (p *openaiProvider) adjustRequest(req *apiRequest, err error) bool {
 	return false
 }
 
-func (c *openaiCompletions) Stream(ctx context.Context, subject auth.Subject, opts completion.Options) iter.Seq2[completion.Delta, error] {
+func (c *ollamaCompletions) Stream(ctx context.Context, subject auth.Subject, opts completion.Options) iter.Seq2[completion.Delta, error] {
 	return func(yield func(completion.Delta, error) bool) {
 		if len(opts.Messages) == 0 {
 			yield(completion.Delta{}, fmt.Errorf("messages must not be empty"))
@@ -288,5 +288,5 @@ func (t *toolAccus) drain() []*toolAccu {
 }
 
 // errStopStreaming is an internal sentinel used to unwind the SSE callback once the consumer stopped
-// iterating. It is swallowed by the [openaiCompletions.Stream] implementation.
+// iterating. It is swallowed by the [ollamaCompletions.Stream] implementation.
 var errStopStreaming = errors.New("stop streaming")

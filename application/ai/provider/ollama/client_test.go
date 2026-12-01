@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: Custom-License
 
-package openai
+package ollama
 
 import (
 	"context"
@@ -15,12 +15,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"go.wdy.de/nago/application/ai/completion"
+	"go.wdy.de/nago/application/ai/file"
 )
 
 // fakeServer is a scripted OpenAI-compatible server. handle receives the decoded request body.
@@ -55,7 +57,7 @@ func newFakeServer(t *testing.T, handle func(w http.ResponseWriter, r *http.Requ
 	return fs
 }
 
-func (fs *fakeServer) provider(token string) *openaiProvider {
+func (fs *fakeServer) provider(token string) *ollamaProvider {
 	return newProvider("test", Settings{BaseURL: fs.srv.URL + "/v1", Token: token})
 }
 
@@ -343,6 +345,16 @@ func TestStream_ConsumerBreak(t *testing.T) {
 
 func TestModels(t *testing.T) {
 	fs := newFakeServer(t, func(w http.ResponseWriter, r *http.Request, body map[string]any) {
+		// the native API tells the capabilities, a vision model reads images
+		if r.URL.Path == "/api/show" && r.Method == http.MethodPost {
+			if body["model"] == "a-local-model" {
+				writeJSON(w, 200, `{"capabilities":["completion","vision"]}`)
+				return
+			}
+			writeJSON(w, 200, `{"capabilities":["completion","tools"]}`)
+			return
+		}
+
 		if r.URL.Path != "/v1/models" || r.Method != http.MethodGet {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
@@ -362,6 +374,14 @@ func TestModels(t *testing.T) {
 		ids = append(ids, string(m.ID))
 		if m.Name != string(m.ID) {
 			t.Errorf("unexpected name %q", m.Name)
+		}
+
+		want := []file.Type{}
+		if m.ID == "a-local-model" {
+			want = []file.Type{file.PNG, file.JPEG}
+		}
+		if !slices.Equal(m.Media, want) || m.Media == nil {
+			t.Errorf("model %s: unexpected media %v", m.ID, m.Media)
 		}
 	}
 
@@ -455,13 +475,13 @@ func blockingServer(t *testing.T, streamFirst bool) (*httptest.Server, <-chan st
 func TestCancellationAbortsRequest(t *testing.T) {
 	calls := map[string]struct {
 		streamFirst bool
-		call        func(ctx context.Context, p *openaiProvider) error
+		call        func(ctx context.Context, p *ollamaProvider) error
 	}{
-		"complete": {false, func(ctx context.Context, p *openaiProvider) error {
+		"complete": {false, func(ctx context.Context, p *ollamaProvider) error {
 			_, err := p.completions.Complete(ctx, nil, userOpts("hi"))
 			return err
 		}},
-		"stream": {false, func(ctx context.Context, p *openaiProvider) error {
+		"stream": {false, func(ctx context.Context, p *ollamaProvider) error {
 			for _, err := range p.completions.Stream(ctx, nil, userOpts("hi")) {
 				if err != nil {
 					return err
@@ -469,7 +489,7 @@ func TestCancellationAbortsRequest(t *testing.T) {
 			}
 			return nil
 		}},
-		"running stream": {true, func(ctx context.Context, p *openaiProvider) error {
+		"running stream": {true, func(ctx context.Context, p *ollamaProvider) error {
 			for _, err := range p.completions.Stream(ctx, nil, userOpts("hi")) {
 				if err != nil {
 					return err

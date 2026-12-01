@@ -41,7 +41,7 @@ owners need `nago.secret.owners.update`.
 
 A password or token is write-only: once stored, it is never shown in a user interface or sent to the browser
 again. The edit page says that a value is stored; leaving the field empty keeps it. The passwords and tokens of
-SMTP, OpenAI, Anthropic, gollama, Mattermost and Spryng are write-only.
+SMTP, Ollama, Anthropic, gollama, Mattermost and Spryng are write-only.
 
 If a field of the address changes, e.g. the host of an SMTP server, the stored write-only values are dropped,
 unless they are entered again. Otherwise, anyone who may edit a secret could send its token to a server of their

@@ -51,3 +51,13 @@ type Files interface {
 	Put(subject auth.Subject, opts file.CreateOptions) (file.File, error)
 	Get(subject auth.Subject, id file.ID) (option.Opt[io.ReadCloser], error)
 }
+
+// InlineFiles is an optional capability of a [Provider] without files of its own, whose API takes a file only
+// inline with every request, like Ollama. The AI management then keeps the files of the provider itself and puts
+// them into the requests, so that the chat, the file tools and the deletion with a conversation work as with a
+// provider which has files, see the package localfiles. Such a provider returns no [Provider.Files].
+type InlineFiles interface {
+	Provider
+	// InlineFiles marks the capability.
+	InlineFiles()
+}

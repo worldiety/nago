@@ -20,7 +20,7 @@ import (
 
 	"go.wdy.de/nago/application"
 	"go.wdy.de/nago/application/ai/completion"
-	"go.wdy.de/nago/application/ai/provider/openai"
+	"go.wdy.de/nago/application/ai/provider/ollama"
 	"go.wdy.de/nago/application/role"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/nagotest"
@@ -76,7 +76,7 @@ func benchAssistantWindow(b *testing.B, open bool) {
 
 	// the provider of the seeded conversations, now served by llm
 	secrets := std.Must(cfg.SecretManagement())
-	if err := secrets.UseCases.UpdateMyCredentials(user.SU(), seed.Secret, openai.Settings{Name: "Bench", BaseURL: llm.URL + "/v1"}); err != nil {
+	if err := secrets.UseCases.UpdateMyCredentials(user.SU(), seed.Secret, ollama.Settings{Name: "Bench", BaseURL: llm.URL + "/v1"}); err != nil {
 		b.Fatal(err)
 	}
 

@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: Custom-License
 
-package openai
+package ollama
 
 import (
 	"bytes"
@@ -25,8 +25,9 @@ import (
 	"go.wdy.de/nago/pkg/xhttp"
 )
 
-// DefaultBaseURL is the public OpenAI API endpoint, used whenever [Settings.BaseURL] is empty.
-const DefaultBaseURL = "https://api.openai.com/v1"
+// DefaultBaseURL is the OpenAI-compatible endpoint of a local Ollama server, used whenever [Settings.BaseURL] is
+// empty.
+const DefaultBaseURL = "http://localhost:11434/v1"
 
 // Client is a minimal, dependency-free client for the OpenAI Chat Completions API implemented directly on top
 // of [xhttp]. It intentionally does not use the official openai-go SDK, to avoid pulling in unaudited
@@ -166,6 +167,31 @@ func (c *Client) ListModels() ([]apiModel, error) {
 	return resp.Data, mapErr(err)
 }
 
+// root is the base url of the native API of Ollama: the base url without its version path /v1.
+func (c *Client) root() string {
+	return strings.TrimSuffix(strings.TrimRight(c.base, "/"), "/v1") + "/"
+}
+
+// ShowModel returns the capabilities of a model, e.g. "completion", "vision" or "thinking", from POST /api/show of
+// the native API of Ollama. Cancelling ctx aborts the request.
+func (c *Client) ShowModel(ctx context.Context, id string) ([]string, error) {
+	var resp struct {
+		Capabilities []string `json:"capabilities"`
+	}
+
+	err := c.newReq().
+		BaseURL(c.root()).
+		Context(ctx).
+		URL("api/show").
+		Assert2xx(true).
+		BodyJSON(map[string]string{"model": id}).
+		ToJSON(&resp).
+		ToLimit(4 * 1024 * 1024).
+		Post()
+
+	return resp.Capabilities, mapErr(err)
+}
+
 // ----- errors -----
 
 // APIError is an error response of the API, e.g. {"error":{"message":"...","type":"...","code":"..."}}. It is
@@ -181,7 +207,7 @@ type APIError struct {
 
 func (e *APIError) Error() string {
 	var sb strings.Builder
-	sb.WriteString("openai api error")
+	sb.WriteString("ollama api error")
 	if e.StatusCode != 0 {
 		sb.WriteString(" (status " + strconv.Itoa(e.StatusCode))
 		if e.Code != "" {
@@ -376,20 +402,13 @@ type apiMessage struct {
 
 // apiPart is a content part of a user message.
 type apiPart struct {
-	Type     string       `json:"type"` // "text" | "image_url" | "file"
+	Type     string       `json:"type"` // "text" | "image_url"
 	Text     string       `json:"text,omitempty"`
 	ImageURL *apiImageURL `json:"image_url,omitempty"`
-	File     *apiFile     `json:"file,omitempty"`
 }
 
 type apiImageURL struct {
 	URL string `json:"url"`
-}
-
-type apiFile struct {
-	FileName string `json:"filename,omitempty"`
-	FileData string `json:"file_data,omitempty"`
-	FileID   string `json:"file_id,omitempty"`
 }
 
 type apiTool struct {

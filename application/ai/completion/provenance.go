@@ -21,26 +21,21 @@ func WithProvider(messages []Message, id string) []Message {
 		return messages
 	}
 
-	return mapMessages(messages, func(m Message) (Message, bool) {
-		content, changed := mapContentList(m.Content, func(c Content) (Content, bool) {
-			switch v := c.(type) {
-			case Media:
-				if v.Source.FileID.IsSome() && v.Source.Provider == "" {
-					v.Source.Provider = id
-					return v, true
-				}
-			case ServerBlock:
-				if v.Provider == "" {
-					v.Provider = id
-					return v, true
-				}
+	return MapContent(messages, func(c Content) (Content, bool) {
+		switch v := c.(type) {
+		case Media:
+			if v.Source.FileID.IsSome() && v.Source.Provider == "" {
+				v.Source.Provider = id
+				return v, true
 			}
+		case ServerBlock:
+			if v.Provider == "" {
+				v.Provider = id
+				return v, true
+			}
+		}
 
-			return c, false
-		})
-
-		m.Content = content
-		return m, changed
+		return c, false
 	})
 }
 
@@ -98,6 +93,17 @@ func foreignMediaText(m Media) string {
 	}
 
 	return fmt.Sprintf("[an attachment of type %s was given to another AI provider and is not available here]", m.MimeType)
+}
+
+// MapContent returns the messages with fn applied to every block, also to the content of a [ToolResult]. fn returns
+// the block to keep and whether it changed. Messages without a change are shared, the input is never modified, and
+// without any change the messages are returned as they are.
+func MapContent(messages []Message, fn func(Content) (Content, bool)) []Message {
+	return mapMessages(messages, func(m Message) (Message, bool) {
+		content, changed := mapContentList(m.Content, fn)
+		m.Content = content
+		return m, changed
+	})
 }
 
 // mapMessages applies fn to every message and returns the result, if fn changed at least one message, else the

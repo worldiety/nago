@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: Custom-License
 
-package openai
+package ollama
 
 import (
 	"encoding/json"
@@ -148,7 +148,7 @@ func TestBuildRequest_MaxTokensField(t *testing.T) {
 		t.Errorf("expected no limit without settings, got %+v", req)
 	}
 
-	openai = newProvider("id", Settings{MaxTokens: 42})
+	openai = newProvider("id", Settings{BaseURL: "https://api.openai.com/v1", MaxTokens: 42})
 	req, _ = openai.buildRequest(opts)
 	if req.MaxCompletionTokens != 42 || req.MaxTokens != 0 {
 		t.Errorf("expected max_completion_tokens for api.openai.com, got %+v", req)
@@ -227,16 +227,16 @@ func TestBuildRequest_Media(t *testing.T) {
 	if part(1)["type"] != "image_url" || part(1)["image_url"].(map[string]any)["url"] != "data:image/png;base64,cG5n" {
 		t.Errorf("unexpected inline image: %v", part(1))
 	}
-	if part(2)["image_url"].(map[string]any)["url"] != "https://example.com/a.jpg" {
-		t.Errorf("unexpected url image: %v", part(2))
+	if part(2)["type"] != "text" || !strings.Contains(part(2)["text"].(string), "https://example.com/a.jpg") {
+		t.Errorf("Ollama reads no image by url, expected a placeholder naming it, got %v", part(2))
 	}
 	if part(3)["type"] != "text" || part(3)["text"] != "# md" {
 		t.Errorf("expected textual media inline, got %v", part(3))
 	}
-	if part(4)["type"] != "file" || part(4)["file"].(map[string]any)["file_data"] != "data:application/pdf;base64,JVBERg==" {
-		t.Errorf("unexpected pdf part: %v", part(4))
+	if part(4)["type"] != "text" || !strings.Contains(part(4)["text"].(string), "cannot be read") {
+		t.Errorf("Ollama reads no PDF, expected a placeholder, got %v", part(4))
 	}
-	if part(5)["type"] != "text" || !strings.Contains(part(5)["text"].(string), "file_1") {
+	if part(5)["type"] != "text" || !strings.Contains(part(5)["text"].(string), "not available") {
 		t.Errorf("expected a placeholder for a foreign file id, got %v", part(5))
 	}
 

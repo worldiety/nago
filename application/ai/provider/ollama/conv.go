@@ -5,7 +5,7 @@
 //
 // SPDX-License-Identifier: Custom-License
 
-package openai
+package ollama
 
 import (
 	"crypto/rand"
@@ -29,7 +29,7 @@ import (
 //   - [completion.ToolCall] blocks of an assistant turn become its tool_calls,
 //   - [completion.Thinking] and [completion.RedactedThinking] are dropped, because the API has no way to send
 //     reasoning back (and some servers, e.g. DeepSeek, reject it).
-func (p *openaiProvider) buildRequest(opts completion.Options) (apiRequest, error) {
+func (p *ollamaProvider) buildRequest(opts completion.Options) (apiRequest, error) {
 	// files and server blocks of another provider are not valid here
 	opts.Messages = completion.ForProvider(opts.Messages, string(p.id))
 
@@ -249,9 +249,9 @@ func toolResultContent(r completion.ToolResult) (string, []apiPart) {
 	return text, extra
 }
 
-// toAPIMediaPart maps a media block to a content part: images become image_url parts (inline data as data URL),
-// textual media is inlined as text, PDFs become file parts and everything else is replaced by a textual
-// placeholder, because the Chat Completions API has no generic document support.
+// toAPIMediaPart maps a media block to a content part: an inline image becomes an image_url part with a data url,
+// textual media is inlined as text, and everything else is replaced by a textual placeholder, because Ollama reads
+// neither documents nor images by url.
 func toAPIMediaPart(m completion.Media) apiPart {
 	switch {
 	case file.IsText(m.MimeType) && len(m.Source.Data) > 0:
@@ -260,32 +260,26 @@ func toAPIMediaPart(m completion.Media) apiPart {
 	case isImageMime(m.MimeType) && len(m.Source.Data) > 0:
 		return apiPart{Type: "image_url", ImageURL: &apiImageURL{URL: dataURL(m.MimeType, m.Source.Data)}}
 
-	case isImageMime(m.MimeType) && m.Source.URL.IsSome():
-		return apiPart{Type: "image_url", ImageURL: &apiImageURL{URL: string(m.Source.URL.Unwrap())}}
-
-	case m.MimeType == file.PDF && len(m.Source.Data) > 0:
-		name := m.Name
-		if name == "" {
-			name = "document.pdf"
-		}
-
-		return apiPart{Type: "file", File: &apiFile{FileName: name, FileData: dataURL(m.MimeType, m.Source.Data)}}
-
 	default:
 		return apiPart{Type: "text", Text: mediaPlaceholder(m)}
 	}
 }
 
-// mediaPlaceholder describes media which cannot be transferred. A file id is never sent, because this provider
-// has no Files API and such ids always stem from another provider.
+// mediaPlaceholder describes media which cannot be transferred. A file id of this provider has already been
+// replaced by the content of the file, see [provider.InlineFiles], thus a remaining one stems from elsewhere.
 func mediaPlaceholder(m completion.Media) string {
+	name := ""
+	if m.Name != "" {
+		name = fmt.Sprintf(" %q", m.Name)
+	}
+
 	switch {
 	case m.Source.URL.IsSome():
-		return fmt.Sprintf("[attachment of type %s: %s]", m.MimeType, m.Source.URL.Unwrap())
+		return fmt.Sprintf("[attachment%s of type %s: %s]", name, m.MimeType, m.Source.URL.Unwrap())
 	case m.Source.FileID.IsSome():
-		return fmt.Sprintf("[attachment of type %s (file %s) is not available for this model]", m.MimeType, m.Source.FileID.Unwrap())
+		return fmt.Sprintf("[attachment%s of type %s is not available for this model]", name, m.MimeType)
 	default:
-		return fmt.Sprintf("[attachment of type %s cannot be sent to this model]", m.MimeType)
+		return fmt.Sprintf("[attachment%s of type %s cannot be read by this model]", name, m.MimeType)
 	}
 }
 
@@ -300,7 +294,7 @@ func isImageMime(t file.Type) bool {
 // fromAPIResponse translates the first choice of a response into a [completion.Result].
 func fromAPIResponse(resp apiResponse, requested model.ID) (completion.Result, error) {
 	if len(resp.Choices) == 0 {
-		return completion.Result{}, fmt.Errorf("openai: response contains no choices")
+		return completion.Result{}, fmt.Errorf("ollama: response contains no choices")
 	}
 
 	choice := resp.Choices[0]

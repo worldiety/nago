@@ -22,7 +22,7 @@ import (
 
 	"go.wdy.de/nago/application"
 	"go.wdy.de/nago/application/ai/completion"
-	"go.wdy.de/nago/application/ai/provider/openai"
+	"go.wdy.de/nago/application/ai/provider/ollama"
 	"go.wdy.de/nago/application/ai/session"
 	"go.wdy.de/nago/application/group"
 	"go.wdy.de/nago/application/rebac"
@@ -129,7 +129,7 @@ func (s benchStock) seed(b *testing.B, dir string) benchSeed {
 
 	// the provider of the conversations, which BenchmarkAssistantWindow points to its own server
 	secrets := std.Must(cfg.SecretManagement())
-	sid := std.Must(secrets.UseCases.CreateSecret(user.SU(), openai.Settings{Name: "Bench", BaseURL: "http://127.0.0.1:9/v1"}))
+	sid := std.Must(secrets.UseCases.CreateSecret(user.SU(), ollama.Settings{Name: "Bench", BaseURL: "http://127.0.0.1:9/v1"}))
 	if err := secrets.UseCases.UpdateMySecretGroups(user.SU(), sid, []group.ID{group.System}); err != nil {
 		b.Fatal(err)
 	}

@@ -4,8 +4,8 @@ title: AI Management
 
 AI Management connects your application to large language models. It provides provider-independent chat
 sessions with a persisted history, agentic runs with tools, and a ready-made assistant: a floating chat button
-on every page which acts with the permissions of the current user. Providers for Anthropic, OpenAI-compatible
-servers (including Ollama), a local llama.cpp runtime and the Nago AI Service are included.
+on every page which acts with the permissions of the current user. Providers for Anthropic, Ollama, a local
+llama.cpp runtime and the Nago AI Service are included.
 
 ![Assistant settings](settings.webp)
 
@@ -21,7 +21,7 @@ ai := std.Must(cfgai.Enable(cfg)) // cfgai.Management
 ```
 
 Providers register themselves when their package is linked: blank-import
-`go.wdy.de/nago/application/ai/provider/anthropic`, `.../openai`, `.../gollama` or `.../nais`. AI Management
+`go.wdy.de/nago/application/ai/provider/anthropic`, `.../ollama`, `.../gollama` or `.../nais`. AI Management
 enables [Secret](../secret_management/) and [Settings](../settings_management/) Management and declares the
 system role *AI Assistant User*.
 

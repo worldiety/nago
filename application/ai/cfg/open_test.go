@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"go.wdy.de/nago/application"
-	"go.wdy.de/nago/application/ai/provider/openai"
+	"go.wdy.de/nago/application/ai/provider/ollama"
 	"go.wdy.de/nago/application/group"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/nagotest"
@@ -45,7 +45,7 @@ func TestOpenWithDraft(t *testing.T) {
 
 	cfg := app.Configurator()
 	secrets := std.Must(cfg.SecretManagement())
-	id := std.Must(secrets.UseCases.CreateSecret(user.SU(), openai.Settings{Name: "Alpha", BaseURL: llm.URL + "/v1"}))
+	id := std.Must(secrets.UseCases.CreateSecret(user.SU(), ollama.Settings{Name: "Alpha", BaseURL: llm.URL + "/v1"}))
 	if err := secrets.UseCases.UpdateMySecretGroups(user.SU(), id, []group.ID{group.System}); err != nil {
 		t.Fatal(err)
 	}

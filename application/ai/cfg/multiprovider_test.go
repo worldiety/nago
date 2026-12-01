@@ -19,7 +19,7 @@ import (
 
 	"go.wdy.de/nago/application"
 	"go.wdy.de/nago/application/ai/completion"
-	"go.wdy.de/nago/application/ai/provider/openai"
+	"go.wdy.de/nago/application/ai/provider/ollama"
 	"go.wdy.de/nago/application/group"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/nagotest"
@@ -94,7 +94,7 @@ func TestTwoProviders(t *testing.T) {
 	}
 
 	addProvider := func(name, url string) {
-		id, err := secrets.UseCases.CreateSecret(user.SU(), openai.Settings{Name: name, BaseURL: url + "/v1"})
+		id, err := secrets.UseCases.CreateSecret(user.SU(), ollama.Settings{Name: name, BaseURL: url + "/v1"})
 		if err != nil {
 			t.Fatal(err)
 		}
