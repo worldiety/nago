@@ -261,16 +261,15 @@ func (c TPalettePicker) pickerTable(wnd core.Window) core.View {
 							Border(ui.Border{}.Circle().Color(borderColor).Width(ui.L2)).
 							Padding(ui.Padding{}.All(ui.L2)),
 					).
-						Role(accessibility.RoleOption).
 						Label(names[slices.Index(c.palette, t)]).
-						Selected(isSelected),
+						Pressed(isSelected),
 					)
 				})...,
 			).
 				Columns(c.paletteCols).
 				Gap(ui.L12),
 		).FullWidth(),
-	).Role(accessibility.RoleListBox)
+	).Role(accessibility.RoleGroup)
 }
 
 // Dialog returns the dialog view as if pressed on the actual button.
