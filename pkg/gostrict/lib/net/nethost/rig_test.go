@@ -53,6 +53,18 @@ func Header(path, name, value string) task.ID {
 	return net.Send("api", r, report)
 }
 
+func Query(path, key, value string) task.ID {
+	r := net.NewTextRequest("GET", path, "")
+	r.Query.Set(key, value)
+	return net.Send("api", r, report)
+}
+
+func GetForm(path, value string) task.ID {
+	r := net.NewTextRequest("GET", path, "")
+	r.Parts.Append(net.Part{Name: "field", Value: value})
+	return net.Send("api", r, report)
+}
+
 func Timed(path string, timeout int32) task.ID {
 	r := net.NewTextRequest("GET", path, "")
 	r.Timeout = timeout

@@ -47,6 +47,9 @@ const (
 	reasonSourceBody  = "a request can not have a source and a body"
 	reasonPartsBody   = "a request with parts can not have a body or a source"
 	reasonInvalid     = "the request is not valid"
+	reasonMethod      = "the method is not allowed"
+	reasonOpenAddress = "the address is not valid"
+	reasonOpenContent = "an open connection sends no content"
 
 	// the failures of a job, which ended without its function done
 	reasonDropped   = "the request was not sent"
@@ -146,18 +149,32 @@ func (h *Host) prepare(b Binding, name string, req net.Request) (res prepared) {
 		return res
 	}
 	res.conn = conn
-	if conn.BaseURL == nil || conn.BaseURL.Host == "" || (conn.BaseURL.Scheme != "http" && conn.BaseURL.Scheme != "https") {
+	if (conn.Open && conn.BaseURL != nil) || (!conn.Open && !validBase(conn.BaseURL)) {
 		slog.Error("a connection has no valid address", "connection", name)
 		res.refuse(reasonConnection)
 		return res
 	}
-	if !methods[req.Method] {
-		res.refuse("the method is not allowed")
-		return res
-	}
-	if reason := checkPath(req.Path); reason != "" {
-		res.refuse(reason)
-		return res
+	var target *url.URL
+	if conn.Open {
+		// an open connection only reads, and its path is the whole address
+		if req.Method != http.MethodGet && req.Method != http.MethodHead {
+			res.refuse(reasonMethod)
+			return res
+		}
+		var ok bool
+		if target, ok = OpenAddress(req.Path); !ok {
+			res.refuse(reasonOpenAddress)
+			return res
+		}
+	} else {
+		if !methods[req.Method] {
+			res.refuse(reasonMethod)
+			return res
+		}
+		if reason := checkPath(req.Path); reason != "" {
+			res.refuse(reason)
+			return res
+		}
 	}
 	if conn.Match != nil {
 		route, ok := conn.Match(req.Method, req.Path)
@@ -166,6 +183,10 @@ func (h *Host) prepare(b Binding, name string, req net.Request) (res prepared) {
 			return res
 		}
 		res.route = route
+	}
+	if conn.Open && (req.Body.Len() > 0 || req.Source != "" || req.Parts.Len() > 0) {
+		res.refuse(reasonOpenContent)
+		return res
 	}
 	if header, ok := forbiddenHeader(req.Header); ok {
 		res.refuse("the header " + header + " is not allowed")
@@ -176,17 +197,23 @@ func (h *Host) prepare(b Binding, name string, req net.Request) (res prepared) {
 		return res
 	}
 
-	// the fields are set directly, so that the path is never parsed as an address and can not change the host
-	u := *conn.BaseURL
-	u.Path = strings.TrimSuffix(u.Path, "/") + req.Path
-	u.RawPath = ""
-	u.Fragment = ""
-	u.User = nil
-	query := u.Query()
-	for k, v := range req.Query.All() {
-		query.Set(k, v)
+	var u url.URL
+	if conn.Open {
+		u = *target
+		u.RawQuery = appendQuery(u.RawQuery, req.Query)
+	} else {
+		// the fields are set directly, so that the path is never parsed as an address and can not change the host
+		u = *conn.BaseURL
+		u.Path = strings.TrimSuffix(u.Path, "/") + req.Path
+		u.RawPath = ""
+		u.Fragment = ""
+		u.User = nil
+		query := u.Query()
+		for k, v := range req.Query.All() {
+			query.Set(k, v)
+		}
+		u.RawQuery = query.Encode()
 	}
-	u.RawQuery = query.Encode()
 
 	timeout := h.opts.DefaultTimeout
 	if req.Timeout > 0 {
@@ -428,7 +455,17 @@ func (h *Host) do(r *prepared) (e ending) {
 		transport = r.conn.Decorate(transport)
 	}
 	client := http.Client{Transport: transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
-		if len(via) >= 5 || next.URL.Scheme != r.target.Scheme || next.URL.Host != r.target.Host {
+		switch {
+		case len(via) >= 5:
+			return http.ErrUseLastResponse
+		case r.conn.Open:
+			// another origin, but no other scheme and no credentials of the address; Go has set the header before
+			if (next.URL.Scheme != "http" && next.URL.Scheme != "https") || next.URL.User != nil || next.URL.Hostname() == "" {
+				return http.ErrUseLastResponse
+			}
+			next.Header.Del("Referer")
+			return nil
+		case next.URL.Scheme != r.target.Scheme || next.URL.Host != r.target.Host:
 			return http.ErrUseLastResponse
 		}
 		return nil

@@ -5,11 +5,16 @@
 //
 // SPDX-License-Identifier: Custom-License
 
-// Package net sends HTTP requests of a program on a server. A program never sees an address or a credential: it names
-// a connection, which an administrator has set up, and a path of it. The host adds the credentials outside of the
+// Package net sends HTTP requests of a program on a server. A program never sees a credential: it names a connection,
+// which an administrator has set up, and a path of it. The host adds the address and the credentials outside of the
 // program, so a defect or an injected instruction can not send them elsewhere. A connection to a public API simply has
 // no credentials. A connection may offer further values, e.g. the number of a tenant, which the program builds into a
 // request, see [Value].
+//
+// A host may also offer an open connection, which has no address of its own and never credentials, e.g. to read the
+// pages of a sitemap on many servers. The path of each of its requests is then an absolute address, which the program
+// chooses, e.g. "https://example.com/sitemap.xml", and it only reads: GET and HEAD without content, while
+// [Request.Sink] stays allowed. Its redirects may lead to another server.
 //
 // Send returns at once, and the function of its last parameter runs later as a call of its own with its own
 // transaction, e.g. to save the result. It runs on another goroutine, so it can only use what can not change:
@@ -60,12 +65,16 @@ const (
 
 // Request is a request of a connection, see [NewRequest].
 type Request struct {
-	// Method is the HTTP method: GET if empty, or HEAD, POST, PUT, PATCH or DELETE.
+	// Method is the HTTP method: GET if empty, or HEAD, POST, PUT, PATCH or DELETE; an open connection only takes GET
+	// and HEAD.
 	Method string
 	// Path is the path relative to the address of the connection, e.g. "/customers/17". It is a plain text, not an
-	// encoded URL, and must begin with / and contain no .. and no //.
+	// encoded URL, and must begin with / and contain no .. and no //. Of an open connection it is an absolute address
+	// with http or https, a host and no user, e.g. "https://example.com/a%2Fb?page=2", which is sent as it is written:
+	// an encoding with % stays, a character, which an address must encode, is encoded, and a fragment is dropped.
 	Path string
-	// Query are the parameters, which the host encodes.
+	// Query are the parameters, which the host encodes. Of an open connection they come behind the query of the
+	// address, also if a key is already there.
 	Query dict.Map[string, string]
 	// Header are additional headers, which must not be credentials: Authorization, Cookie and Host are rejected.
 	Header dict.Map[string, string]

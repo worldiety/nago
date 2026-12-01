@@ -42,8 +42,15 @@ const (
 // Connection is what the name of a connection stands for. It never reaches the program.
 type Connection struct {
 	// BaseURL is the address of the connection, which the path of each request extends. A request and its redirects
-	// never leave its origin.
+	// never leave its origin. It is nil for an open connection.
 	BaseURL *url.URL
+	// Open marks a connection without an address of its own, e.g. to read public pages of many servers: the path of each
+	// of its requests is an absolute address, see [OpenAddress]. It only reads: a method other than GET and HEAD, a body
+	// with at least one byte, a source and a part are refused before a connection exists, while a sink stays allowed.
+	// Its redirects may lead to another origin, but only to http or https without a user, and they never carry the
+	// header Referer. The rules of the networks apply to the address and to each redirect like for any connection. The
+	// program chooses the address, so a host gives such a connection no credentials.
+	Open bool
 	// Decorate wraps the safe transport of the [Host], e.g. to set the credentials, to renew a token or to write a
 	// protocol. It sees each request after the program, so the program can not overwrite what it sets. Nil adds nothing.
 	Decorate func(next http.RoundTripper) http.RoundTripper
@@ -52,6 +59,7 @@ type Connection struct {
 	// Match finds the declared endpoint of a request. It gets the method, which is GET for an empty one, and the plain
 	// path before its encoding, and returns the name of the endpoint for [Observation.Route] or false, if the request
 	// must not be sent. Nil allows every request without a name. It runs before a connection exists and before Decorate.
+	// Of an open connection it only sees a request with GET or HEAD and a valid address, as it is written.
 	Match func(method, path string) (route string, ok bool)
 	// PrivateOnly allows this connection only the addresses of the local machine and of private networks, e.g. to send
 	// credentials without TLS. It is checked after the name was resolved and does not widen
