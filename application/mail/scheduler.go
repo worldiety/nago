@@ -175,6 +175,8 @@ type dueEntry struct {
 	nextAt    time.Time
 	smtpHint  string
 	attempted int
+	// testRecipient is true, if a recipient can never be delivered, see [testRecipientReason]
+	testRecipient bool
 }
 
 // transport is either an SMTP server or the mail service.
@@ -202,6 +204,9 @@ func (s *scheduler) runOnce(ctx context.Context) (more bool) {
 		slog.Error("mail scheduler failed to iterate on outgoing mail repository", "err", err)
 		return false
 	}
+
+	// before picking a transport, so that test mails fail also without any smtp server or the mail service
+	due = s.failTestRecipients(due)
 
 	if len(due) == 0 {
 		setSchedulerStatus(func(st *SchedulerStatus) { st.RateLimited = nil })
@@ -310,6 +315,51 @@ func (s *scheduler) runOnce(ctx context.Context) (more bool) {
 	return false
 }
 
+// failTestRecipients marks the due mails to test addresses as [StatusFailed] without sending them, see
+// [testRecipientReason], and returns the other due mails. Such mails fail again, if they are retried, see
+// [RetryOutgoing].
+func (s *scheduler) failTestRecipients(due []dueEntry) []dueEntry {
+	res := due[:0]
+	for _, entry := range due {
+		if !entry.testRecipient {
+			res = append(res, entry)
+			continue
+		}
+
+		// reload the current state, it may have been deleted or changed in the meantime
+		optOut, err := s.mails.FindByID(entry.id)
+		if err != nil {
+			slog.Error("mail scheduler failed to load outgoing mail", "id", entry.id, "err", err)
+			continue
+		}
+
+		if optOut.IsNone() {
+			continue
+		}
+
+		outgoing := optOut.Unwrap()
+		if outgoing.done() {
+			continue
+		}
+
+		reason := testRecipientReason(outgoing.Mail)
+		if reason == "" {
+			res = append(res, entry)
+			continue
+		}
+
+		slog.Warn("mail scheduler does not send mail to test address", "id", outgoing.ID, "subject", outgoing.Mail.Subject, "receiver", outgoing.Receiver, "reason", reason)
+		outgoing.Status = StatusFailed
+		outgoing.LastError = reason
+		outgoing.NextAttemptAt = time.Time{}
+		if err := s.mails.Save(outgoing); err != nil {
+			slog.Error("failed to save outgoing mail state", "id", outgoing.ID, "err", err)
+		}
+	}
+
+	return res
+}
+
 func (s *scheduler) wakeupPending() bool {
 	select {
 	case <-s.opts.Wakeup:
@@ -389,12 +439,13 @@ func (s *scheduler) collectDue(now time.Time) ([]dueEntry, error) {
 		}
 
 		due = append(due, dueEntry{
-			id:        o.ID,
-			fresh:     o.Attempted() == 0,
-			queuedAt:  o.QueuedAt,
-			nextAt:    o.NextAttemptAt,
-			smtpHint:  o.Mail.SmtpHint,
-			attempted: o.Attempted(),
+			id:            o.ID,
+			fresh:         o.Attempted() == 0,
+			queuedAt:      o.QueuedAt,
+			nextAt:        o.NextAttemptAt,
+			smtpHint:      o.Mail.SmtpHint,
+			attempted:     o.Attempted(),
+			testRecipient: testRecipientReason(o.Mail) != "",
 		})
 	}
 

@@ -307,6 +307,8 @@ func TestDeliveryByTheMailService(t *testing.T) {
 // of the system group, and the code step shows the status of the mail.
 func TestNoCodeMailWithoutDelivery(t *testing.T) {
 	t.Setenv(application.EnvMailService, "off")
+	// the scheduler fails a mail to a test address like the one of the other tests right away, without the server
+	const address = "torben@worldiety.de"
 	sid := strings.Repeat("c", 32)
 	app, management := pageApp(t, cfgonboarding.Options{Email: address}, nil)
 	mails := std.Must(app.Configurator().MailManagement())

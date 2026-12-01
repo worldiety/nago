@@ -43,9 +43,11 @@ const (
 	StatusSendSuccess Status = "send_success"
 	StatusError       Status = "send_error"
 
-	// StatusFailed denotes, that the scheduler gave up after [ScheduleOptions.MaxAttempts]. Such mails are only
-	// retried if explicitly requested, see [RetryOutgoing]. Older framework versions do not know this state
-	// and will just retry it like [StatusError].
+	// StatusFailed denotes, that the scheduler gave up after [ScheduleOptions.MaxAttempts], or that it did not
+	// even try, because a recipient is a test address, which can never be delivered, e.g. admin@localhost or
+	// erika@example.com. Such mails are only retried if explicitly requested, see [RetryOutgoing], and mails to
+	// test addresses fail again. Older framework versions do not know this state and will just retry it like
+	// [StatusError].
 	StatusFailed Status = "send_failed"
 
 	// StatusSuppressed denotes, that the spam guard of the scheduler held back the mail, e.g. because the same
