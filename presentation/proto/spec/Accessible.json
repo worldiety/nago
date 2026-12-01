@@ -71,6 +71,11 @@
       "doc": "Invalid is the aria-invalid which is either true or false.",
       "name": "Invalid",
       "type": "Bool"
+    },
+    "15": {
+      "doc": "Pressed is the aria-pressed of a toggle button which is either true, false or mixed.",
+      "name": "Pressed",
+      "type": "Str"
     }
   }
 }

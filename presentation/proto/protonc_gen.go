@@ -24827,10 +24827,12 @@ type Accessible struct {
 	Description Str
 	// Invalid is the aria-invalid which is either true or false.
 	Invalid Bool
+	// Pressed is the aria-pressed of a toggle button which is either true, false or mixed.
+	Pressed Str
 }
 
 func (v *Accessible) write(w *BinaryWriter) error {
-	var fields [15]bool
+	var fields [16]bool
 	fields[1] = v.Content != nil && !v.Content.IsZero()
 	fields[2] = !v.Role.IsZero()
 	fields[3] = !v.Label.IsZero()
@@ -24845,6 +24847,7 @@ func (v *Accessible) write(w *BinaryWriter) error {
 	fields[12] = !v.Disabled.IsZero()
 	fields[13] = !v.Description.IsZero()
 	fields[14] = !v.Invalid.IsZero()
+	fields[15] = !v.Pressed.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -24974,6 +24977,14 @@ func (v *Accessible) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[15] {
+		if err := w.writeFieldHeader(byteSlice, 15); err != nil {
+			return err
+		}
+		if err := v.Pressed.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -25065,6 +25076,11 @@ func (v *Accessible) read(r *BinaryReader) error {
 			}
 		case 14:
 			err := v.Invalid.read(r)
+			if err != nil {
+				return err
+			}
+		case 15:
+			err := v.Pressed.read(r)
 			if err != nil {
 				return err
 			}
@@ -33493,13 +33509,14 @@ func (v *Accessible) reset() {
 	v.Disabled.reset()
 	v.Description.reset()
 	v.Invalid.reset()
+	v.Pressed.reset()
 }
 
 func (v *Accessible) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return isZeroComponent(v.Content) && v.Role.IsZero() && v.Label.IsZero() && v.LabelledBy.IsZero() && v.Hidden.IsZero() && v.ValueText.IsZero() && v.ValueNow.IsZero() && v.ValueMin.IsZero() && v.ValueMax.IsZero() && v.Expanded.IsZero() && v.Selected.IsZero() && v.Disabled.IsZero() && v.Description.IsZero() && v.Invalid.IsZero()
+	return isZeroComponent(v.Content) && v.Role.IsZero() && v.Label.IsZero() && v.LabelledBy.IsZero() && v.Hidden.IsZero() && v.ValueText.IsZero() && v.ValueNow.IsZero() && v.ValueMin.IsZero() && v.ValueMax.IsZero() && v.Expanded.IsZero() && v.Selected.IsZero() && v.Disabled.IsZero() && v.Description.IsZero() && v.Invalid.IsZero() && v.Pressed.IsZero()
 }
 
 func (v *DebounceOptions) reset() {

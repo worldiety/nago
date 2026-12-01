@@ -28,6 +28,7 @@ const attrs = computed<Record<string, string | undefined>>(() => ({
 	'aria-valuemax': props.ui.valueMax || undefined,
 	'aria-expanded': props.ui.expanded || undefined,
 	'aria-selected': props.ui.selected || undefined,
+	'aria-pressed': props.ui.pressed || undefined,
 	'aria-disabled': props.ui.disabled || undefined,
 	'aria-description': props.ui.description || undefined,
 	'aria-invalid': props.ui.invalid ? 'true' : undefined,

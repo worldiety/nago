@@ -78,6 +78,7 @@ type TAccessible[T core.View] struct {
 	valueMax    string
 	expanded    string
 	selected    string
+	pressed     string
 	disabled    string
 	description string
 	invalid     bool
@@ -145,6 +146,14 @@ func (c TAccessible[T]) Selected(selected bool) TAccessible[T] {
 	return c
 }
 
+// Pressed sets the aria-pressed, which turns a button into a toggle button and tells whether it is pressed,
+// e.g. the currently chosen entry of a group of buttons. Keep the native button role, because the aria-selected
+// of a [RoleOption] is only operable with the arrow keys of a [RoleListBox].
+func (c TAccessible[T]) Pressed(pressed bool) TAccessible[T] {
+	c.pressed = strconv.FormatBool(pressed)
+	return c
+}
+
 // Disabled sets the aria-disabled, which tells that the content is perceivable but not operable.
 func (c TAccessible[T]) Disabled(disabled bool) TAccessible[T] {
 	c.disabled = strconv.FormatBool(disabled)
@@ -188,6 +197,7 @@ func (c TAccessible[T]) Render(ctx core.RenderContext) core.RenderNode {
 		ValueMax:    proto.Str(c.valueMax),
 		Expanded:    proto.Str(c.expanded),
 		Selected:    proto.Str(c.selected),
+		Pressed:     proto.Str(c.pressed),
 		Disabled:    proto.Str(c.disabled),
 		Description: proto.Str(c.description),
 		Invalid:     proto.Bool(c.invalid),
