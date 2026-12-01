@@ -342,3 +342,66 @@ func TestOpenNetworks(t *testing.T) {
 		})
 	}
 }
+
+// TestOpenRedirectDropsOwnReferer shows that a header Referer, which the program has set itself, reaches the first
+// server of an open connection, but not the server of its redirect, next to a connection with an address, whose
+// redirect in its origin keeps it, because Go keeps such a header when it follows.
+func TestOpenRedirectDropsOwnReferer(t *testing.T) {
+	var atTarget atomic.Value
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atTarget.Store(r.Header.Get("Referer"))
+		fmt.Fprint(w, "target")
+	}))
+	t.Cleanup(target.Close)
+	for _, tt := range []struct {
+		name string
+		open bool
+		// first and next are the header Referer at the first server and at the server of the redirect
+		first, next string
+	}{
+		{name: "open, to another server", open: true, first: "own", next: ""},
+		{name: "with an address, in its origin", open: false, first: "own", next: "own"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			atTarget.Store("")
+			var atFirst, atEnd atomic.Value
+			atFirst.Store("")
+			atEnd.Store("")
+			mux := http.NewServeMux()
+			mux.HandleFunc("/api/start", func(w http.ResponseWriter, r *http.Request) {
+				atFirst.Store(r.Header.Get("Referer"))
+				to := "/api/end"
+				if tt.open {
+					to = target.URL + "/x"
+				}
+				http.Redirect(w, r, to, http.StatusFound)
+			})
+			mux.HandleFunc("/api/end", func(w http.ResponseWriter, r *http.Request) {
+				atEnd.Store(r.Header.Get("Referer"))
+				fmt.Fprint(w, "end")
+			})
+			srv := httptest.NewServer(mux)
+			t.Cleanup(srv.Close)
+			cfg := rigConfig{url: srv.URL, opts: nethost.Options{AllowPrivateNetworks: true}}
+			path := "/start"
+			if tt.open {
+				cfg.conn, path = openConn, srv.URL+"/api/start"
+			}
+			r := newRig(t, cfg)
+			r.send("Header", path, "Referer", "own")
+			if got := r.end(); !strings.HasPrefix(got, "ok|200|") {
+				t.Fatalf("end: %q", got)
+			}
+			next := atEnd.Load().(string)
+			if tt.open {
+				next = atTarget.Load().(string)
+			}
+			if got := atFirst.Load().(string); got != tt.first {
+				t.Errorf("first server: referer %q, want %q", got, tt.first)
+			}
+			if next != tt.next {
+				t.Errorf("server of the redirect: referer %q, want %q", next, tt.next)
+			}
+		})
+	}
+}
