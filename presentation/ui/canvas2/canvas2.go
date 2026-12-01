@@ -23,9 +23,9 @@ import (
 
 // TCanvas is a basic component (Canvas2).
 // It runs a program of the gostrict subset in the frontend, which draws with go.wdy.de/nago/pkg/gostrict/lib/canvas
-// into the context, which canvas.Show hands to the host. The component scales the canvas to the device pixels and
-// calls the function of [TCanvas.Animate] in each animation frame. The program exchanges messages with its
-// backend, see [TCanvas.OnMessage].
+// into the context of the canvas of the component, which canvas.Get returns. The component scales the canvas to the
+// device pixels and calls the function of [TCanvas.Animate] in each animation frame. The program exchanges messages
+// with its backend, see [TCanvas.OnMessage].
 type TCanvas struct {
 	id        string
 	spec      program.Spec

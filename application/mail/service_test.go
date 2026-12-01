@@ -41,7 +41,7 @@ func newServiceScheduler(t *testing.T, origin string, servers ...secret.SMTP) (*
 
 func TestSchedulerUsesMailServiceWithoutSmtp(t *testing.T) {
 	s, repo, srv, _ := newServiceScheduler(t, "https://wokoda.apps.example.com")
-	o := queue(t, repo, "hello", "torben@example.com", time.Now())
+	o := queue(t, repo, "hello", "torben@worldiety.de", time.Now())
 	o.Mail.From = mail.Address{Name: "Wokoda", Address: "info@wokoda.de"}
 	if err := repo.Save(o); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestSchedulerUsesMailServiceWithoutSmtp(t *testing.T) {
 		t.Fatalf("the sender has not been replaced: from=%+v replyTo=%+v", msg.From, msg.ReplyTo)
 	}
 
-	if msg.CustomID != string(o.ID) || msg.TextPart != "body hello" || msg.To[0].Email != "torben@example.com" {
+	if msg.CustomID != string(o.ID) || msg.TextPart != "body hello" || msg.To[0].Email != "torben@worldiety.de" {
 		t.Fatalf("unexpected message %+v", msg)
 	}
 
@@ -79,8 +79,8 @@ func TestSchedulerUsesMailServiceWithoutSmtp(t *testing.T) {
 
 func TestSchedulerPrefersSmtp(t *testing.T) {
 	s, repo, srv, log := newServiceScheduler(t, "https://wokoda.apps.example.com", secret.SMTP{Name: "a", Host: "localhost", Port: 25})
-	queue(t, repo, "by smtp", "torben@example.com", time.Now())
-	hinted := queue(t, repo, "by service", "torben@example.com", time.Now().Add(time.Second))
+	queue(t, repo, "by smtp", "torben@worldiety.de", time.Now())
+	hinted := queue(t, repo, "by service", "torben@worldiety.de", time.Now().Add(time.Second))
 	hinted.Mail.SmtpHint = MailServiceID
 	if err := repo.Save(hinted); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestSchedulerPrefersSmtp(t *testing.T) {
 func TestSchedulerWithLocalInstanceTheServiceRefuses(t *testing.T) {
 	s, repo, srv, _ := newServiceScheduler(t, "http://localhost:3000")
 	srv.VerifyOrigin = func(origin, nonce string) bool { return false }
-	o := queue(t, repo, "hello", "torben@example.com", time.Now())
+	o := queue(t, repo, "hello", "torben@worldiety.de", time.Now())
 
 	s.runOnce(context.Background())
 	s.runOnce(context.Background())
@@ -124,7 +124,7 @@ func TestSchedulerWithLocalInstanceTheServiceRefuses(t *testing.T) {
 // A local instance the service knows by its address sends like any other.
 func TestSchedulerWithLocalInstanceTheServiceAdmits(t *testing.T) {
 	s, repo, srv, _ := newServiceScheduler(t, "http://localhost:3000")
-	queue(t, repo, "hello", "torben@example.com", time.Now())
+	queue(t, repo, "hello", "torben@worldiety.de", time.Now())
 
 	s.runOnce(context.Background())
 

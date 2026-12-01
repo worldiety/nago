@@ -81,9 +81,10 @@ func (c TPasswordField) Border(border Border) DecoredView {
 	return c // TODO
 }
 
-// AccessibilityLabel sets an accessibility label for screen readers.
+// AccessibilityLabel has no effect yet and only satisfies [DecoredView]: the protocol has no accessibility label
+// for a password field. Screen readers announce the visible label of the field, see [PasswordField].
 func (c TPasswordField) AccessibilityLabel(label string) DecoredView {
-	return c // TODO
+	return c
 }
 
 // SupportingText sets helper text displayed below the field.

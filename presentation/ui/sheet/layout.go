@@ -197,7 +197,7 @@ func (c TSheet) handlePaste(raw string, editSeq *core.State[int64], errs *core.S
 			continue
 		}
 
-		c.apply(Edit{Row: e.Row, Col: e.Col, Value: e.Value}, updated)
+		c.apply(errs.Window(), Edit{Row: e.Row, Col: e.Col, Value: e.Value}, updated)
 	}
 
 	errs.Set(updated)

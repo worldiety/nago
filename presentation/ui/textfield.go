@@ -95,7 +95,8 @@ func (c TTextField) Border(border Border) DecoredView {
 	return c
 }
 
-// AccessibilityLabel is a placeholder implementation.
+// AccessibilityLabel sets the accessible name of the input, which screen readers announce instead of the visible
+// label, e.g. if the label is empty or ambiguous. If empty, screen readers announce the label.
 func (c TTextField) AccessibilityLabel(label string) DecoredView {
 	c.accessibilityLabel = label
 	return c

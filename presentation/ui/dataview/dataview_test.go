@@ -8,6 +8,7 @@
 package dataview_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -229,5 +230,46 @@ func TestEntriesAreNamedRegion(t *testing.T) {
 				region.FindAll(nagotest.Type[*proto.TextField]()).None()
 			})
 		}
+	}
+}
+
+// TestCardActionWithoutIndicator: a card without the chevron button still opens its entry, because its fields
+// trigger the action then. With the chevron button, the button is the only control of the action.
+func TestCardActionWithoutIndicator(t *testing.T) {
+	var opened []personID
+	app := nagotest.New(t, func(cfg *application.Configurator) {
+		cfg.SetApplicationID("de.worldiety.dataview")
+		for _, indicator := range []bool{false, true} {
+			cfg.RootView(core.NavigationPath(fmt.Sprintf("cards-indicator-%v", indicator)), func(wnd core.Window) core.View {
+				return peopleView(wnd).Style(dataview.Card).Action(func(p person) {
+					opened = append(opened, p.ID)
+				}).NextActionIndicator(indicator)
+			})
+		}
+	})
+
+	w := app.Open(t, nil, "cards-indicator-false", nagotest.Locale("en"))
+	w.FindAll(nagotest.Label("Interact with entry")).None()
+
+	// the fields of a card are a button for assistive technologies, the first field is the title of the card
+	w.Find(nagotest.And(
+		nagotest.Where("button", func(n nagotest.Node) bool {
+			c, ok := n.Component.(*proto.Accessible)
+			return ok && c.Role == "button"
+		}),
+		nagotest.Containing(nagotest.Text("Anna")),
+	))
+
+	w.Click(w.Find(nagotest.Text("Anna")))
+	if !slices.Equal(opened, []personID{"c"}) {
+		t.Fatalf("opened %v, want [c]", opened)
+	}
+
+	opened = nil
+	w = app.Open(t, nil, "cards-indicator-true", nagotest.Locale("en"))
+	w.FindAll(nagotest.Label("Interact with entry")).Exactly(len(people))
+	w.Click(w.FindAll(nagotest.Label("Interact with entry")).At(2))
+	if !slices.Equal(opened, []personID{"c"}) {
+		t.Fatalf("opened %v, want [c]", opened)
 	}
 }

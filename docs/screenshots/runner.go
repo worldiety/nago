@@ -35,6 +35,9 @@ import (
 //go:embed page.js
 var pageJS string
 
+// envMailService is application.EnvMailService, which is not imported to keep the runner free of the application.
+const envMailService = "NAGO_MAIL_SERVICE"
+
 type runner struct {
 	root     string
 	site     string
@@ -93,6 +96,11 @@ func (r *runner) renderExample(ctx context.Context, example string, shots []Shot
 	app := exec.CommandContext(ctx, bin)
 	app.Dir = tmp
 	app.Env = append(os.Environ(), fmt.Sprintf("PORT=%d", port), "STATE_DIRECTORY="+stateDir)
+	// rendering must not depend on the network: by default, an example enrolls at the Nago Mail Service, see
+	// application.EnvMailService, which the shots of the mail pages would then show
+	if _, ok := os.LookupEnv(envMailService); !ok {
+		app.Env = append(app.Env, envMailService+"=off")
+	}
 	app.Stdout = logFile
 	app.Stderr = logFile
 	if err := app.Start(); err != nil {

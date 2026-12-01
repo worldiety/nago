@@ -8,6 +8,7 @@
 package sheet_test
 
 import (
+	"errors"
 	"strconv"
 	"sync"
 	"testing"
@@ -124,5 +125,32 @@ func TestSheetEdit(t *testing.T) {
 	w.SheetEdit(s, 3, 1, "999")
 	if m.v[3] != 5 {
 		t.Fatalf("expected a read-only cell to be ignored, got %d", m.v[3])
+	}
+}
+
+// A rejected edit, whose error is not localized, shows a generic error text in the language of the window.
+func TestSheetEditRejectedWithoutLocalizedError(t *testing.T) {
+	for _, tc := range []struct{ locale, want string }{
+		{"de", "Die Eingabe konnte nicht übernommen werden."},
+		{"en", "The input could not be applied."},
+	} {
+		t.Run(tc.locale, func(t *testing.T) {
+			app := nagotest.New(t, func(cfg *application.Configurator) {
+				cfg.SetApplicationID("de.worldiety.sheettest")
+				cfg.RootView("sheet", func(wnd core.Window) core.View {
+					return sheet.Sheet("values", 1, 1, func(row, col int) sheet.Cell {
+						return sheet.Cell{Text: "1", Type: sheet.ValueNumber, Editor: sheet.EditorNumber}
+					}).OnEdit(func(e sheet.Edit) error {
+						return errors.New("rejected")
+					})
+				})
+			})
+
+			w := app.Open(t, nil, "sheet", nagotest.Locale(tc.locale))
+			w.SheetEdit(w.Find(nagotest.Type[*proto.Sheet]()), 0, 0, "2")
+			if _, errText, _ := cellText(sheetOf(t, w), 0, 0); errText != tc.want {
+				t.Fatalf("expected %q, got %q", tc.want, errText)
+			}
+		})
 	}
 }

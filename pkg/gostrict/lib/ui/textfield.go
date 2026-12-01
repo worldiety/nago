@@ -71,7 +71,8 @@ func (c TTextField) Border(border Border) TTextField {
 	return TTextField{ref: wrap(get[nui.TTextField](c.ref).Border(border.nago()).(nui.TTextField))}
 }
 
-// AccessibilityLabel is a placeholder, which does not change the field yet.
+// AccessibilityLabel sets the accessible name of the input, which screen readers announce instead of the visible
+// label, e.g. if the label is empty or ambiguous. If empty, screen readers announce the label.
 //
 //gostrict:host
 func (c TTextField) AccessibilityLabel(label string) TTextField {

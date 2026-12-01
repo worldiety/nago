@@ -99,7 +99,7 @@ func TestSchedulerWakeupSendsImmediately(t *testing.T) {
 
 	time.Sleep(50 * time.Millisecond) // the initial run finds nothing and waits for an hour
 	start := time.Now()
-	queue(t, repo, "hello", "a@example.com", start)
+	queue(t, repo, "hello", "a@worldiety.de", start)
 	notify()
 
 	for time.Since(start) < 2*time.Second {
@@ -118,14 +118,14 @@ func TestSchedulerFreshMailsFirstAndBrokenServer(t *testing.T) {
 
 	// two old retries, one new mail
 	for i := 0; i < 2; i++ {
-		o := queue(t, repo, fmt.Sprintf("retry-%d", i), "r@example.com", now.Add(-time.Hour))
+		o := queue(t, repo, fmt.Sprintf("retry-%d", i), "r@worldiety.de", now.Add(-time.Hour))
 		o.Status = StatusError
 		o.addAttempt(Attempt{At: now.Add(-time.Minute), Server: "a", Phase: PhaseAuth})
 		if err := repo.Save(o); err != nil {
 			t.Fatal(err)
 		}
 	}
-	queue(t, repo, "fresh", "f@example.com", now)
+	queue(t, repo, "fresh", "f@worldiety.de", now)
 
 	s.send = func(credentials secret.SMTP, m Mail) error {
 		log.add(m)
@@ -144,8 +144,8 @@ func TestSchedulerMissingSenderIsVisibleError(t *testing.T) {
 	s, repo, _ := newTestScheduler(t, ScheduleOptions{SendInterval: time.Minute}, secret.SMTP{Name: "mj", Host: "invalid.invalid", Port: 587, Username: "apikey"})
 	s.send = send
 	now := time.Now()
-	fresh := queue(t, repo, "fresh", "a@example.com", now)
-	retry := queue(t, repo, "retry", "b@example.com", now.Add(-time.Hour))
+	fresh := queue(t, repo, "fresh", "a@worldiety.de", now)
+	retry := queue(t, repo, "retry", "b@worldiety.de", now.Add(-time.Hour))
 	retry.Status = StatusError
 	retry.addAttempt(Attempt{At: now.Add(-time.Minute), Server: "mj", Phase: PhaseConfig})
 	if err := repo.Save(retry); err != nil {
@@ -177,7 +177,7 @@ func TestSchedulerRateLimit(t *testing.T) {
 	s, repo, log := newTestScheduler(t, ScheduleOptions{}, secret.SMTP{Name: "a", Host: "h", RateLimitPerHour: 2})
 	now := time.Now()
 	for i := 0; i < 5; i++ {
-		queue(t, repo, fmt.Sprintf("m%d", i), fmt.Sprintf("u%d@example.com", i), now.Add(time.Duration(i)*time.Second))
+		queue(t, repo, fmt.Sprintf("m%d", i), fmt.Sprintf("u%d@worldiety.de", i), now.Add(time.Duration(i)*time.Second))
 	}
 
 	s.runOnce(context.Background())
@@ -208,7 +208,7 @@ func TestSchedulerSpamGuard(t *testing.T) {
 	s, repo, log := newTestScheduler(t, ScheduleOptions{})
 	now := time.Now()
 	for i := 0; i < 8; i++ {
-		queue(t, repo, "runaway", "victim@example.com", now.Add(time.Duration(i)*time.Millisecond))
+		queue(t, repo, "runaway", "victim@worldiety.de", now.Add(time.Duration(i)*time.Millisecond))
 	}
 
 	s.runOnce(context.Background())
