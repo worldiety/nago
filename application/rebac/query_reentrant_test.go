@@ -25,8 +25,8 @@ func membership(group, user string) rebac.Triple {
 }
 
 // TestQueryIsReentrant covers, that a caller may query and write the database, while it iterates the result of a
-// query, also with a concurrent writer. The index is locked while it is scanned, thus a nested query or a write
-// within the scan would deadlock.
+// query, also with a concurrent writer. A query, which locked the index while scanning it, would deadlock with a
+// nested query or a write within the scan.
 func TestQueryIsReentrant(t *testing.T) {
 	db := newRuleTestDB(t)
 	for i := range 20 {

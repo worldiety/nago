@@ -66,14 +66,14 @@ func (db *DB) Relations(source Entity, target Entity) RelationSet {
 		return RelationSet{db: db}
 	}
 
-	ids := db.appendRelations(make([]uint32, 0, 128), p, 0)
+	ids := db.appendRelations(db.read(), make([]uint32, 0, 128), p, 0)
 	slices.Sort(ids)
 	return RelationSet{db: db, ids: slices.Compact(ids)}
 }
 
 // appendRelations appends the relations of the probe, directly and through the rules, see also [DB.check].
-func (db *DB) appendRelations(dst []uint32, p probe, depth int) []uint32 {
-	dst = db.appendStoredRelations(dst, p)
+func (db *DB) appendRelations(idx *index, dst []uint32, p probe, depth int) []uint32 {
+	dst = idx.appendStoredRelations(dst, p)
 
 	if depth >= MaxRuleDepth {
 		return dst
@@ -85,8 +85,8 @@ func (db *DB) appendRelations(dst []uint32, p probe, depth int) []uint32 {
 		}
 
 		var buf [16]bInstance
-		for _, inst := range db.appendMemberships(buf[:0], p.src, rule) {
-			dst = db.appendRelations(dst, p.via(rule.via, inst), depth+1)
+		for _, inst := range idx.appendMemberships(buf[:0], p.src, rule) {
+			dst = db.appendRelations(idx, dst, p.via(rule.via, inst), depth+1)
 		}
 	}
 
@@ -98,7 +98,7 @@ func (db *DB) appendRelations(dst []uint32, p probe, depth int) []uint32 {
 // target, thus a single triple per relation is visited: if it is not one of the two targets, both are probed by
 // seeking. A group with more triples, e.g. the thousands of members of a role, is skipped by seeking to the next
 // relation.
-func (db *DB) appendStoredRelations(dst []uint32, p probe) []uint32 {
+func (idx *index) appendStoredRelations(dst []uint32, p probe) []uint32 {
 	exact := binaryTriple{A: p.src, B: p.tgt}.Binary()
 	wild := p.wildcard()
 	wildKey := binaryTriple{A: wild.src, B: wild.tgt}.Binary()
@@ -107,7 +107,7 @@ func (db *DB) appendStoredRelations(dst []uint32, p probe) []uint32 {
 	exactTarget := [8]byte(exact[12:20])
 	wildTarget := [8]byte(wildKey[12:20])
 
-	it := db.forward.Iter()
+	it := idx.forward.Iter()
 	defer it.Release()
 
 	ok := it.Seek(exact)

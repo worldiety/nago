@@ -63,14 +63,15 @@ func TestScanMatchesFullScan(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(3, 4))
 	id := func(n int) uint32 { return uint32(rnd.IntN(n) + 1) }
 
-	// few distinct ids, so that patterns match a lot
+	// few distinct ids, so that patterns match a lot. The test writes the working index directly and publishes it.
 	var all []binaryTriple
 	for range 2000 {
 		bt := binaryTriple{A: bEntity{bNamespace(id(3)), bInstance(id(20))}, Relation: bRelation(id(5)), B: bEntity{bNamespace(id(3)), bInstance(id(20))}}
-		db.forward.Set(bt.Binary())
-		db.backward.Set(bt.reverse().Binary())
+		db.working.set(bt)
 		all = append(all, bt)
 	}
+
+	db.dirty.Store(true)
 
 	less := func(a, b binaryTriple) int {
 		x, y := a.Binary(), b.Binary()
@@ -100,7 +101,7 @@ func TestScanMatchesFullScan(t *testing.T) {
 		}
 
 		var got []binaryTriple
-		db.scan(pattern, func(bt binaryTriple) bool {
+		db.scan(db.read(), pattern, func(bt binaryTriple) bool {
 			got = append(got, bt)
 			return true
 		})
@@ -116,7 +117,7 @@ func TestScanMatchesFullScan(t *testing.T) {
 
 	// the scan stops when the consumer is done
 	n := 0
-	db.scan(binaryTriple{}, func(binaryTriple) bool {
+	db.scan(db.read(), binaryTriple{}, func(binaryTriple) bool {
 		n++
 		return n < 3
 	})

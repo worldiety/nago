@@ -109,22 +109,20 @@ type probe struct {
 	wild bInstance
 }
 
-// newProbe looks up all strings with a single lock. It returns false, if the question cannot have a positive
-// answer, because a string has never been interned or an entity is incomplete.
+// newProbe looks up all strings in a single snapshot of the string table without any lock. It returns false, if the
+// question cannot have a positive answer, because a string has never been interned or an entity is incomplete.
 func (db *DB) newProbe(src Entity, rel Relation, tgt Entity) (probe, bool) {
 	if src.Namespace == "" || src.Instance == "" || tgt.Namespace == "" || tgt.Instance == "" {
 		return probe{}, false
 	}
 
-	t := db.strTable
-	t.mutex.RLock()
-	srcNs, ok1 := t.lookupLocked(string(src.Namespace))
-	srcInst, ok2 := t.lookupLocked(string(src.Instance))
-	relID, ok3 := t.lookupLocked(string(rel))
-	tgtNs, ok4 := t.lookupLocked(string(tgt.Namespace))
-	tgtInst, hasTgtInst := t.lookupLocked(string(tgt.Instance))
-	wild, hasWild := t.lookupLocked(string(AllInstances))
-	t.mutex.RUnlock()
+	ix := db.strTable.snapshot()
+	srcNs, ok1 := ix.pointer(string(src.Namespace))
+	srcInst, ok2 := ix.pointer(string(src.Instance))
+	relID, ok3 := ix.pointer(string(rel))
+	tgtNs, ok4 := ix.pointer(string(tgt.Namespace))
+	tgtInst, hasTgtInst := ix.pointer(string(tgt.Instance))
+	wild, hasWild := ix.pointer(string(AllInstances))
 
 	if !(ok1 && ok2 && ok3 && ok4) || !(hasTgtInst || hasWild) {
 		return probe{}, false
@@ -164,19 +162,19 @@ func (p probe) via(ns bNamespace, inst bInstance) probe {
 }
 
 // contains is the exact lookup of the probe.
-func (db *DB) contains(p probe) bool {
-	_, ok := db.forward.Get(binaryTriple{A: p.src, Relation: p.rel, B: p.tgt}.Binary())
-	return ok
+func (idx *index) contains(p probe) bool {
+	return idx.has(binaryTriple{A: p.src, Relation: p.rel, B: p.tgt})
 }
 
 // check decides the probe: the triple is stored as is, or for the wildcard target, or a rule derives it from a
-// membership of the source. It never allocates for the usual case of a few memberships.
-func (db *DB) check(p probe, depth int) bool {
-	if db.contains(p) {
+// membership of the source. It never allocates for the usual case of a few memberships. All steps use the same
+// snapshot of the index, thus the decision is consistent.
+func (db *DB) check(idx *index, p probe, depth int) bool {
+	if idx.contains(p) {
 		return true
 	}
 
-	if p.hasWildcard() && db.contains(p.wildcard()) {
+	if p.hasWildcard() && idx.contains(p.wildcard()) {
 		return true
 	}
 
@@ -189,10 +187,9 @@ func (db *DB) check(p probe, depth int) bool {
 			continue
 		}
 
-		// collect first: the btree must not be entered recursively while it is scanned
 		var buf [16]bInstance
-		for _, inst := range db.appendMemberships(buf[:0], p.src, rule) {
-			if db.check(p.via(rule.via, inst), depth+1) {
+		for _, inst := range idx.appendMemberships(buf[:0], p.src, rule) {
+			if db.check(idx, p.via(rule.via, inst), depth+1) {
 				return true
 			}
 		}
@@ -203,9 +200,9 @@ func (db *DB) check(p probe, depth int) bool {
 
 // appendMemberships appends the instances of the rule's Via namespace, which the source is a member of. The
 // backward index stores target, relation and source, thus they are a single contiguous range.
-func (db *DB) appendMemberships(dst []bInstance, src bEntity, rule bRule) []bInstance {
+func (idx *index) appendMemberships(dst []bInstance, src bEntity, rule bRule) []bInstance {
 	pivot := binaryTriple{A: src, Relation: rule.membership, B: bEntity{Namespace: rule.via}}.Binary()
-	db.backward.Ascend(pivot, func(item fixedBinaryTriple) bool {
+	idx.backward.Ascend(pivot, func(item fixedBinaryTriple) bool {
 		if [16]byte(item[:16]) != [16]byte(pivot[:16]) {
 			return false
 		}

@@ -18,18 +18,34 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/tidwall/btree"
 	"go.wdy.de/nago/pkg/blob"
 	"go.wdy.de/nago/pkg/std/concurrent"
-	"go.wdy.de/nago/pkg/xslices"
 )
 
 const debug = false
 
+// DB is the ReBAC database. Reading never locks and never waits for a writer: readers use an immutable snapshot of
+// the index, see [DB.read]. Writers are serialized and change a private working index, which shares its nodes with
+// the published snapshot and copies them on the first change after a publication. Publishing is an O(1)
+// copy-on-write snapshot, which only a reader triggers and only if something has been written since the last
+// publication. Thus, a lot of writes without reads in between copy every node at most once, and reads without writes
+// in between copy nothing.
 type DB struct {
-	store               blob.Store
-	forward             *btree.BTreeG[fixedBinaryTriple]
-	backward            *btree.BTreeG[fixedBinaryTriple]
+	store blob.Store
+
+	// published is the latest snapshot of the index, which readers use without any lock.
+	published atomic.Pointer[index]
+	// dirty tells, that the working index has changes, which have not been published yet.
+	dirty atomic.Bool
+	// indexMutex guards the working index and the publication. It is held only for in-memory work, never while the
+	// blob store is accessed, so that a reader, which publishes, never waits for I/O.
+	indexMutex sync.Mutex
+	// working is the index, which the writers change.
+	working index
+	// writeMutex serializes the writers including their access to the blob store, so that checking for a triple
+	// and changing the blob store and the index happen atomically.
+	writeMutex sync.Mutex
+
 	strTable            *strTable
 	mutex               sync.RWMutex
 	rules               atomic.Pointer[[]bRule] // copy on write, see AddRule
@@ -44,8 +60,7 @@ type DB struct {
 func NewDB(store blob.Store) (*DB, error) {
 	db := &DB{
 		strTable: newStrTable(),
-		forward:  btree.NewBTreeG[fixedBinaryTriple](lessFixedBinaryTriple),
-		backward: btree.NewBTreeG[fixedBinaryTriple](lessFixedBinaryTriple),
+		working:  newIndex(),
 		store:    store,
 
 		staticRules: make(map[bNamespace][]bStaticRelationRule),
@@ -66,11 +81,12 @@ func NewDB(store blob.Store) (*DB, error) {
 			return nil, err
 		}
 
-		bTriple := db.intoBinary(triple)
-		db.forward.Set(bTriple.Binary())
-		db.backward.Set(bTriple.reverse().Binary())
+		db.working.set(db.intoBinary(triple))
 		count++
 	}
+
+	db.dirty.Store(true)
+	db.publish()
 
 	slog.Info("indexing of ReBAC database completed", "entries", count)
 
@@ -97,7 +113,7 @@ func (db *DB) Resolve(triple Triple) (bool, error) {
 		return false, nil
 	}
 
-	return db.check(p, 0), nil
+	return db.check(db.read(), p, 0), nil
 }
 
 // Contains checks if the database has the given exact triple.
@@ -109,8 +125,7 @@ func (db *DB) Contains(tuple Triple) (bool, error) {
 		return false, nil
 	}
 
-	_, ok = db.forward.Get(b.Binary())
-	return ok, nil
+	return db.read().has(b), nil
 }
 
 // Query retrieves all triples that match the given query. This does not involve any resolving. Leaving
@@ -118,9 +133,8 @@ func (db *DB) Contains(tuple Triple) (bool, error) {
 // bound prefix, see [DB.scan]. At worst, a full table scan is performed if nothing is specified, which is
 // performed internally as a fixed vector comparison and will be faster than conventional string Triple equivalence.
 //
-// The matches are collected before the first one is yielded. Thus, the caller may query and write the database
-// within the loop: the index is locked while it is scanned, and a nested query or a write within the scan would
-// deadlock with a concurrent writer or with itself.
+// The query iterates an immutable snapshot of the index without any lock, see [DB.read]. Thus, the caller may query
+// and write the database within the loop. Writes within the loop are not visible to the loop itself.
 func (db *DB) Query(query Query) iter.Seq2[Triple, error] {
 	return func(yield func(Triple, error) bool) {
 		pattern, ok := db.tryIntoBinary(query.triple)
@@ -129,25 +143,18 @@ func (db *DB) Query(query Query) iter.Seq2[Triple, error] {
 			return
 		}
 
+		idx := db.read()
 		if !query.hasGroupBy() {
-			var matches []binaryTriple
-			db.scan(pattern, func(t binaryTriple) bool {
-				matches = append(matches, t)
-				return true
+			db.scan(idx, pattern, func(t binaryTriple) bool {
+				return yield(db.fromBinary(t), nil)
 			})
-
-			for _, t := range matches {
-				if !yield(db.fromBinary(t), nil) {
-					return
-				}
-			}
 
 			return
 		}
 
 		// group by must iterate over all to collect
 		relations := make(map[bRelation]struct{})
-		db.scan(pattern, func(t binaryTriple) bool {
+		db.scan(idx, pattern, func(t binaryTriple) bool {
 			relations[t.Relation] = struct{}{}
 			return true
 		})
@@ -176,11 +183,11 @@ func plan(pattern binaryTriple) (pivot fixedBinaryTriple, prefix int, reverse bo
 
 // scan yields all stored triples, which match the pattern, where a zero component matches anything. This is the
 // binary core of [DB.Query]: no string is touched. The order of the yielded triples depends on the chosen index.
-func (db *DB) scan(pattern binaryTriple, yield func(binaryTriple) bool) {
+func (db *DB) scan(idx *index, pattern binaryTriple, yield func(binaryTriple) bool) {
 	pivot, prefix, reverse := plan(pattern)
-	tree := db.forward
+	tree := idx.forward
 	if reverse {
-		tree = db.backward
+		tree = idx.backward
 	}
 
 	if debug {
@@ -209,16 +216,23 @@ func (db *DB) scan(pattern binaryTriple, yield func(binaryTriple) bool) {
 
 // Delete removes the exact indexed tuple.
 func (db *DB) Delete(tuple Triple) error {
-
 	bTriple, ok := db.tryIntoBinary(tuple)
 	if !ok {
 		// not indexed
 		return nil
 	}
 
-	_, has := db.forward.Get(bTriple.Binary())
+	db.writeMutex.Lock()
+	defer db.writeMutex.Unlock()
+
+	return db.deleteLocked(tuple, bTriple)
+}
+
+// deleteLocked removes the triple from the blob store and from the working index. The caller must hold the
+// writeMutex.
+func (db *DB) deleteLocked(tuple Triple, bTriple binaryTriple) error {
 	// do not issue blind deletes which may accumulate in current persistent storage in WAL
-	if !has {
+	if !db.workingHas(bTriple) {
 		return nil
 	}
 
@@ -226,27 +240,34 @@ func (db *DB) Delete(tuple Triple) error {
 		return err
 	}
 
-	db.forward.Delete(bTriple.Binary())
-	db.backward.Delete(bTriple.reverse().Binary())
+	db.indexMutex.Lock()
+	db.working.delete(bTriple)
+	db.dirty.Store(true)
+	db.indexMutex.Unlock()
 
 	return nil
 }
 
-// DeleteByQuery deletes all tuples that matches the given query. See also [DB.Query] for the query rules.
+// DeleteByQuery deletes all tuples that matches the given query. See also [DB.Query] for the query rules. The
+// deletion is atomic for other writers, but not for readers, which may see a part of the deletions.
 func (db *DB) DeleteByQuery(query Query) error {
-	// our current btree implementation cannot mutate while iterating, so we need to collect all tuples first
-	tmp, err := xslices.Collect2(db.Query(query))
-	if err != nil {
-		return err
+	pattern, ok := db.tryIntoBinary(query.triple)
+	if !ok {
+		// some string is not interned; therefore, nothing matches
+		return nil
 	}
 
-	for _, triple := range tmp {
-		if err := db.Delete(triple); err != nil {
-			return err
-		}
-	}
+	db.writeMutex.Lock()
+	defer db.writeMutex.Unlock()
 
-	return nil
+	// the snapshot is immutable, thus the working index can be changed while it is scanned
+	var err error
+	db.scan(db.read(), pattern, func(t binaryTriple) bool {
+		err = db.deleteLocked(db.fromBinary(t), t)
+		return err == nil
+	})
+
+	return err
 }
 
 // Put just inserts the given tuple in an idempotent fashion.
@@ -261,20 +282,27 @@ func (db *DB) Put(tuple Triple) error {
 		return fmt.Errorf("cannot insert triple: no such rule: %s:%s:%s", tuple.Source.Namespace, tuple.Relation, tuple.Target.Namespace)
 	}
 
+	db.writeMutex.Lock()
+	defer db.writeMutex.Unlock()
+
+	return db.putLocked(tuple, b)
+}
+
+// putLocked stores the triple in the blob store and in the working index. The caller must hold the writeMutex.
+func (db *DB) putLocked(tuple Triple, b binaryTriple) error {
 	// do not issue blind inserts which may accumulate in current persistent storage
-	_, has := db.forward.Get(b.Binary())
-	if has {
+	if db.workingHas(b) {
 		return nil
 	}
 
-	encoded := encode(tuple)
-
-	if err := blob.Put(db.store, encoded, nil); err != nil {
+	if err := blob.Put(db.store, encode(tuple), nil); err != nil {
 		return err
 	}
 
-	db.forward.Set(b.Binary())
-	db.backward.Set(b.reverse().Binary())
+	db.indexMutex.Lock()
+	db.working.set(b)
+	db.dirty.Store(true)
+	db.indexMutex.Unlock()
 
 	return nil
 }
@@ -283,6 +311,9 @@ func (db *DB) Put(tuple Triple) error {
 // of Tuples may have been applied and persisted. All given tuples are applied in a batch which is more
 // efficient than applying them one by one.
 func (db *DB) PutAll(it iter.Seq2[Triple, error]) error {
+	db.writeMutex.Lock()
+	defer db.writeMutex.Unlock()
+
 	for tuple, err := range it {
 		if err != nil {
 			return err
@@ -298,19 +329,9 @@ func (db *DB) PutAll(it iter.Seq2[Triple, error]) error {
 			return fmt.Errorf("cannot insert triple: no such rule: %s:%s:%s", tuple.Source.Namespace, tuple.Relation, tuple.Target.Namespace)
 		}
 
-		_, has := db.forward.Get(b.Binary())
-		if has {
-			continue
-		}
-
-		encoded := encode(tuple)
-
-		if err := blob.Put(db.store, encoded, nil); err != nil {
+		if err := db.putLocked(tuple, b); err != nil {
 			return err
 		}
-
-		db.forward.Set(b.Binary())
-		db.backward.Set(b.reverse().Binary())
 	}
 
 	return nil
@@ -318,27 +339,16 @@ func (db *DB) PutAll(it iter.Seq2[Triple, error]) error {
 
 // Count estimates the number of triples in the database.
 func (db *DB) Count() (int64, error) {
-	db.mutex.RLock()
-	defer db.mutex.RUnlock()
-
-	return int64(db.forward.Len()), nil
+	return int64(db.read().forward.Len()), nil
 }
 
-// All yields every stored triple in the order of the forward index. Like [DB.Query], it collects the triples before
-// the first one is yielded, so that the caller may query and write the database within the loop.
+// All yields every stored triple in the order of the forward index. Like [DB.Query], it iterates an immutable
+// snapshot, so that the caller may query and write the database within the loop.
 func (db *DB) All() iter.Seq2[Triple, error] {
 	return func(yield func(Triple, error) bool) {
-		var items []binaryTriple
-		db.forward.Scan(func(item fixedBinaryTriple) bool {
-			items = append(items, item.Unwrap())
-			return true
+		db.read().forward.Scan(func(item fixedBinaryTriple) bool {
+			return yield(db.fromBinary(item.Unwrap()), nil)
 		})
-
-		for _, t := range items {
-			if !yield(db.fromBinary(t), nil) {
-				return
-			}
-		}
 	}
 }
 
@@ -367,26 +377,24 @@ func (db *DB) intoBinary(t Triple) binaryTriple {
 func (db *DB) tryIntoBinary(t Triple) (binaryTriple, bool) {
 	var b binaryTriple
 
-	db.strTable.mutex.RLock()
-	defer db.strTable.mutex.RUnlock()
-
-	srcNsID, ok := db.strTable.lookupLocked(string(t.Source.Namespace))
+	ix := db.strTable.snapshot()
+	srcNsID, ok := ix.pointer(string(t.Source.Namespace))
 	if !ok {
 		return b, false
 	}
-	srcInstID, ok := db.strTable.lookupLocked(string(t.Source.Instance))
+	srcInstID, ok := ix.pointer(string(t.Source.Instance))
 	if !ok {
 		return b, false
 	}
-	relID, ok := db.strTable.lookupLocked(string(t.Relation))
+	relID, ok := ix.pointer(string(t.Relation))
 	if !ok {
 		return b, false
 	}
-	tgtNsID, ok := db.strTable.lookupLocked(string(t.Target.Namespace))
+	tgtNsID, ok := ix.pointer(string(t.Target.Namespace))
 	if !ok {
 		return b, false
 	}
-	tgtInstID, ok := db.strTable.lookupLocked(string(t.Target.Instance))
+	tgtInstID, ok := ix.pointer(string(t.Target.Instance))
 	if !ok {
 		return b, false
 	}
@@ -400,21 +408,19 @@ func (db *DB) tryIntoBinary(t Triple) (binaryTriple, bool) {
 	return b, true
 }
 
-// fromBinary converts the interned ids back into strings, acquiring the lock of the string table only once.
+// fromBinary converts the interned ids back into strings without any lock.
 func (db *DB) fromBinary(b binaryTriple) Triple {
-	t := db.strTable
-	t.mutex.RLock()
-	defer t.mutex.RUnlock()
+	chunks := db.strTable.strings()
 
 	return Triple{
 		Source: Entity{
-			Namespace: Namespace(t.stringLocked(uint32(b.A.Namespace))),
-			Instance:  Instance(t.stringLocked(uint32(b.A.Instance))),
+			Namespace: Namespace(stringOf(chunks, uint32(b.A.Namespace))),
+			Instance:  Instance(stringOf(chunks, uint32(b.A.Instance))),
 		},
-		Relation: Relation(t.stringLocked(uint32(b.Relation))),
+		Relation: Relation(stringOf(chunks, uint32(b.Relation))),
 		Target: Entity{
-			Namespace: Namespace(t.stringLocked(uint32(b.B.Namespace))),
-			Instance:  Instance(t.stringLocked(uint32(b.B.Instance))),
+			Namespace: Namespace(stringOf(chunks, uint32(b.B.Namespace))),
+			Instance:  Instance(stringOf(chunks, uint32(b.B.Instance))),
 		},
 	}
 }
