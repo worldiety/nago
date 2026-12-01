@@ -25,6 +25,11 @@
     "6": {
       "name": "Hovered",
       "type": "Bool"
+    },
+    "7": {
+      "doc": "RowIndex is the 1-based aria-rowindex of the row within all rows of the table including the header row, see Table.RowCount. 0 means that the attribute is not set.",
+      "name": "RowIndex",
+      "type": "Uint"
     }
   }
 }

@@ -198,6 +198,7 @@ type TTableRow struct {
 	backgroundColor        Color
 	hoveredBackgroundColor Color
 	action                 func()
+	rowIndex               int
 }
 
 // TableRow creates a new table row with the given cells.
@@ -241,6 +242,13 @@ func (c TTableRow) HoveredBackgroundColor(backgroundColor Color) TTableRow {
 	return c
 }
 
+// RowIndex sets the 1-based aria-rowindex of the row within all rows of the table, where the header row is
+// row 1. Use it together with [TTable.RowCount], if only a part of the rows is present, e.g. due to pagination.
+func (c TTableRow) RowIndex(idx int) TTableRow {
+	c.rowIndex = idx
+	return c
+}
+
 // TTable is a composite component (Table).
 // It represents a full table structure with header, rows, borders,
 // background styling, and default cell paddings.
@@ -253,6 +261,7 @@ type TTable struct {
 	defaultCellPaddings proto.Padding
 	rowDividerColor     Color
 	headerDividerColor  Color
+	rowCount            int
 }
 
 // Table creates a new table with the specified columns and default styling.
@@ -314,6 +323,14 @@ func (c TTable) CellPadding(padding Padding) TTable {
 	return c
 }
 
+// RowCount sets the aria-rowcount, which is the total number of rows including the header row, even if only a
+// part of them is present, e.g. due to pagination. Set the position of each present row with [TTableRow.RowIndex],
+// so that screen readers announce e.g. "row 12 of 58".
+func (c TTable) RowCount(count int) TTable {
+	c.rowCount = count
+	return c
+}
+
 // Render builds the protocol representation of the table,
 // including headers, rows, styling, paddings, and dividers.
 func (c TTable) Render(ctx core.RenderContext) core.RenderNode {
@@ -355,6 +372,7 @@ func (c TTable) Render(ctx core.RenderContext) core.RenderNode {
 			BackgroundColor:        proto.Color(row.backgroundColor),
 			HoveredBackgroundColor: proto.Color(row.hoveredBackgroundColor),
 			Action:                 core.MountKeyedCallback(ctx, row.key, row.action),
+			RowIndex:               proto.Uint(max(row.rowIndex, 0)),
 		})
 	}
 
@@ -367,5 +385,6 @@ func (c TTable) Render(ctx core.RenderContext) core.RenderNode {
 		DefaultCellPadding: c.defaultCellPaddings,
 		RowDividerColor:    proto.Color(c.rowDividerColor),
 		HeaderDividerColor: proto.Color(c.headerDividerColor),
+		RowCount:           proto.Uint(max(c.rowCount, 0)),
 	}
 }

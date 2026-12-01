@@ -65,11 +65,14 @@ func (t TDataView[E, ID]) renderCards(ctx core.RenderContext) core.RenderNode {
 
 	t.initModel(ctx, model)
 
+	itemIdx := 0
+	// the position of an entry counts across all pages, so that screen readers announce e.g. "11 of 57"
+	firstPos := model.Page.PageIdx * model.Page.PageSize
 	return ui.VStack(
 		t.cardActionBar(wnd, model),
 	).
 		Append(
-			t.entriesRegion(wnd, ui.VStack(ui.ForEach(model.Page.Items, func(u E) core.View {
+			t.entriesRegion(wnd, ui.VStack(accessibility.Accessible(ui.VStack(ui.ForEach(model.Page.Items, func(u E) core.View {
 				if v := u.Identity(); v == "" {
 					panic(fmt.Errorf("an item must not have a zero identity"))
 				}
@@ -78,6 +81,9 @@ func (t TDataView[E, ID]) renderCards(ctx core.RenderContext) core.RenderNode {
 				if myState == nil {
 					panic(fmt.Errorf("no selection state for %q", u.Identity()))
 				}
+
+				itemIdx++
+				fieldIdx := 0
 
 				opts := t.cardOptions
 				var titleField Field[E]
@@ -94,7 +100,7 @@ func (t TDataView[E, ID]) renderCards(ctx core.RenderContext) core.RenderNode {
 				}
 
 				// card
-				return ui.VStack(
+				return accessibility.Accessible(ui.VStack(
 					// title
 					ui.HStack(
 						ui.IfFunc(!t.hideSelection, func() core.View {
@@ -114,7 +120,11 @@ func (t TDataView[E, ID]) renderCards(ctx core.RenderContext) core.RenderNode {
 						ui.Text(titleField.Name).Font(ui.TitleMedium),
 						ui.Spacer(),
 						titleField.Map(u),
-					).FullWidth().BackgroundColor(ui.ColorCardTop).Padding(ui.Padding{}.All(ui.L16)),
+					).
+						Gap(ui.L8).
+						FullWidth().
+						BackgroundColor(ui.ColorCardTop).
+						Padding(ui.Padding{}.All(ui.L16)),
 					ui.Space(ui.L4),
 				).
 					// actual fields
@@ -146,14 +156,18 @@ func (t TDataView[E, ID]) renderCards(ctx core.RenderContext) core.RenderNode {
 										).FullWidth().Padding(ui.Padding{}.Horizontal(ui.L16))
 									}
 
+									// the group is named by the field name and its value, so that screen readers announce both together
+									fieldIdx++
+									nameID := fmt.Sprintf("%s-card-%d-field-%d-name", model.SelectSubset.ID(), itemIdx, fieldIdx)
+									valueID := fmt.Sprintf("%s-card-%d-field-%d-value", model.SelectSubset.ID(), itemIdx, fieldIdx)
 									return accessibility.Accessible(
 										ui.VStack(
-											ui.Text(f.Name).Font(ui.TitleMedium),
-											f.Map(u),
+											ui.H6(f.Name).Font(ui.TitleMedium).ID(nameID),
+											ui.VStack(f.Map(u)).Alignment(ui.Leading).ID(valueID),
 										).Alignment(ui.Leading).FullWidth().Padding(ui.Padding{}.Horizontal(ui.L16)),
-									).Role("text")
+									).Role(accessibility.RoleGroup).LabelledBy(nameID, valueID)
 								})...,
-							).FullWidth(),
+							).Gap(ui.L8).FullWidth(),
 
 							// to right we have an optional chevron
 							ui.If(t.addChevronRight, ui.VLine().Frame(ui.Frame{}).Padding(ui.Padding{Left: ui.L16})),
@@ -177,7 +191,9 @@ func (t TDataView[E, ID]) renderCards(ctx core.RenderContext) core.RenderNode {
 					Append(ui.Space(ui.L4)).
 					FullWidth().
 					Gap(ui.L8).
-					Border(ui.Border{}.Radius(ui.L16).Width(ui.L1).Color(ui.ColorCardTop))
+					Border(ui.Border{}.Radius(ui.L16).Width(ui.L1).Color(ui.ColorCardTop))).
+					Role(accessibility.RoleListItem).
+					Position(firstPos+itemIdx, model.Page.Total)
 
 				/*
 					return ui.TableRow(cells...).Action(func() {
@@ -186,7 +202,7 @@ func (t TDataView[E, ID]) renderCards(ctx core.RenderContext) core.RenderNode {
 						}
 					}).HoveredBackgroundColor(ui.ColorCardFooter)*/
 
-			})...).FullWidth().Gap(ui.L16)),
+			})...).FullWidth().Gap(ui.L16)).Role(accessibility.RoleList)).FullWidth()),
 		).
 		// page footer
 		Append(

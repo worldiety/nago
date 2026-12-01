@@ -76,6 +76,21 @@
       "doc": "Pressed is the aria-pressed of a toggle button which is either true, false or mixed.",
       "name": "Pressed",
       "type": "Str"
+    },
+    "16": {
+      "doc": "DescribedBy is the aria-describedby which contains a space separated list of ids of the describing elements.",
+      "name": "DescribedBy",
+      "type": "Str"
+    },
+    "17": {
+      "doc": "SetSize is the aria-setsize as an integer, which is the total number of items in a set like a list, even if only a part of them is present, e.g. due to pagination. -1 means that the total number is unknown.",
+      "name": "SetSize",
+      "type": "Str"
+    },
+    "18": {
+      "doc": "PosInSet is the aria-posinset as a 1-based integer, which is the position of an item within the set of SetSize.",
+      "name": "PosInSet",
+      "type": "Str"
     }
   }
 }

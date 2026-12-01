@@ -31,6 +31,9 @@ const attrs = computed<Record<string, string | undefined>>(() => ({
 	'aria-pressed': props.ui.pressed || undefined,
 	'aria-disabled': props.ui.disabled || undefined,
 	'aria-description': props.ui.description || undefined,
+	'aria-describedby': props.ui.describedBy || undefined,
+	'aria-setsize': props.ui.setSize || undefined,
+	'aria-posinset': props.ui.posInSet || undefined,
 	'aria-invalid': props.ui.invalid ? 'true' : undefined,
 }));
 </script>

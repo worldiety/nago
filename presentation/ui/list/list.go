@@ -115,6 +115,8 @@ type TList struct {
 	colorHover     ui.Color
 	onHighlighted  func(idx int) bool
 	entriesLabel   string
+	posOffset      int
+	setSize        int
 }
 
 // List creates a new TList with the given entries as rows.
@@ -196,6 +198,15 @@ func (c TList) EntriesRegion(label string) TList {
 	return c
 }
 
+// Positions sets the number of entries before the first entry and the total number of entries, if only a part of
+// them is present, e.g. due to pagination. Screen readers then announce the position of an entry within all
+// entries, e.g. "11 of 57", instead of within the present ones.
+func (c TList) Positions(offset, total int) TList {
+	c.posOffset = offset
+	c.setSize = total
+	return c
+}
+
 func (c TList) With(fn func(c TList) TList) TList {
 	return fn(c)
 }
@@ -210,6 +221,7 @@ func (c TList) Render(ctx core.RenderContext) core.RenderNode {
 	}
 
 	rows := make([]core.View, 0, len(c.rows)*2+1)
+	pos := c.posOffset
 	for idx, row := range c.rows {
 		if row == nil {
 			continue
@@ -228,9 +240,18 @@ func (c TList) Render(ctx core.RenderContext) core.RenderNode {
 			}
 		}
 
-		rows = append(rows, hstack.Padding(ui.Padding{}.Vertical(ui.L8).Horizontal(ui.L16)).Frame(ui.Frame{}.FullWidth()))
+		// the list item wraps the entry, so that a clickable entry keeps its own semantics
+		pos++
+		item := accessibility.Accessible(ui.VStack(hstack.Padding(ui.Padding{}.Vertical(ui.L8).Horizontal(ui.L16)).Frame(ui.Frame{}.FullWidth())).FullWidth()).
+			Role(accessibility.RoleListItem)
+		if c.setSize > 0 {
+			item = item.Position(pos, c.setSize)
+		}
+
+		rows = append(rows, item)
 		if idx < len(c.rows)-1 {
-			rows = append(rows, ui.HStack(ui.HLine().Padding(ui.Padding{})).FullWidth().Padding(ui.Padding{}.Horizontal(ui.L16)))
+			// a list must only contain list items, thus the decorative separator is hidden
+			rows = append(rows, accessibility.Accessible(ui.HStack(ui.HLine().Padding(ui.Padding{})).FullWidth().Padding(ui.Padding{}.Horizontal(ui.L16))).Hidden(true))
 		}
 	}
 
@@ -248,10 +269,12 @@ func (c TList) Render(ctx core.RenderContext) core.RenderNode {
 		views = append(views, caption)
 	}
 
-	if c.entriesLabel != "" && len(rows) > 0 {
-		views = append(views, accessibility.Accessible(ui.VStack(rows...).FullWidth()).Role(accessibility.RoleRegion).Label(c.entriesLabel))
-	} else {
-		views = append(views, rows...)
+	if len(rows) > 0 {
+		var entries core.View = accessibility.Accessible(ui.VStack(rows...).FullWidth()).Role(accessibility.RoleList)
+		if c.entriesLabel != "" {
+			entries = accessibility.Accessible(ui.VStack(entries).FullWidth()).Role(accessibility.RoleRegion).Label(c.entriesLabel)
+		}
+		views = append(views, entries)
 	}
 	views = append(views, footer...)
 

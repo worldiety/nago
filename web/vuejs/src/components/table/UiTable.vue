@@ -308,9 +308,10 @@ function onRowMouseLeave(rowIdx: number) {
 	<table
 		class="w-full text-left rtl:text-right overflow-clip break-all md:break-normal whitespace-normal sm:whitespace-nowrap"
 		:style="frameStyles"
+		:aria-rowcount="props.ui.rowCount || undefined"
 	>
 		<thead v-if="(props.ui.header?.columns?.value?.length ?? 0) > 0" class="" :style="headStyles()">
-			<tr>
+			<tr :aria-rowindex="props.ui.rowCount ? 1 : undefined">
 				<th
 					v-for="(head, headIdx) in props.ui.header?.columns?.value"
 					class="font-normal"
@@ -331,6 +332,7 @@ function onRowMouseLeave(rowIdx: number) {
 			<tr
 				v-for="(row, rowIdx) in props.ui.rows?.value"
 				:style="rowStyles(rowIdx)"
+				:aria-rowindex="row.rowIndex || undefined"
 				@click="onClickRow(rowIdx)"
 				@mouseenter="onRowMouseEnter(rowIdx)"
 				@mouseleave="onRowMouseLeave(rowIdx)"
