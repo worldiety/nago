@@ -5,6 +5,11 @@ title: Pie Chart
 A pie chart shows the share of each part in a whole. Each data point of the series becomes a slice,
 labelled by its `X` value. `ShowAsDonut` renders a ring instead of a pie.
 
+The chart is drawn as SVG in the browser and follows the light and dark theme. Without `Colors` in the
+`chart.Chart`, it uses the palette of the [SVG Chart](../svg_chart/). Pointer, touch and keyboard inspect the
+values in a callout, which screen readers announce. A legend shows the labels of the slices. `Downloadable` adds a
+button to download the chart as SVG, PNG or CSV.
+
 ![Pie Chart](pie_chart.webp)
 
 ```go
@@ -50,4 +55,4 @@ PieChart creates a pie chart with the given chart configuration. Add the data wi
 - [Bar Chart](../bar_chart/)
 - [Line Chart](../line_chart/)
 - Tutorial [tutorial-79-pie-chart](/docs/examples/tutorial-79-pie-chart/)
-- [SVG Chart](../svg_chart/) renders the same data as a static SVG without a charting library
+- [SVG Chart](../svg_chart/) renders the same data as a static SVG on the server

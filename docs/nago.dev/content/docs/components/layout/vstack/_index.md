@@ -30,8 +30,8 @@ the stack. A VStack wraps its content; call `FullWidth()` or set a [Frame](../fr
 | `VStack(children ...core.View) TStack` | Creates a container which lays out the given children in a column. Nil children are skipped. |
 
 `VStack` returns a `TStack` (the alias `TVStack` exists for readability), the same type as [HStack](../hstack/)
-and [Stack](../stack/). The heading helpers `H1` to `H6` and `Heading(level int, title string)` of the
-[text](../../basic/text/) components return a `TVStack` as well.
+and [Stack](../stack/). The heading helpers `H1` to `H6`, `Heading(level int, title string)` and
+`ContentHeading(level int, title string)` of the [text](../../basic/text/) components return a `TVStack` as well.
 
 ## Methods
 

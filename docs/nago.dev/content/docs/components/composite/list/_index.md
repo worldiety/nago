@@ -3,7 +3,8 @@ title: List
 ---
 
 A list shows entries in a card with an optional caption and footer. `list.Entry` is the typical row
-with a leading view, a headline, a supporting text and a trailing view. Rows can be clicked.
+with a leading view, a headline, a supporting text and a trailing view. Rows can be clicked. `EntriesRegion`
+marks the entries as a landmark region, so screen reader users can jump directly to the first entry.
 
 ![List](list.webp)
 
@@ -61,6 +62,7 @@ Entry creates a new full-width entry with default frame.
 | `ColorFooter(color ui.Color) TList` | ColorFooter sets the background color of the footer. |
 | `ColorHighlight(color ui.Color) TList` | ColorHighlight sets the background color of highlighted entries. |
 | `ColorHover(color ui.Color) TList` | ColorHover sets the background color of a hovered entry. |
+| `EntriesRegion(label string) TList` | EntriesRegion marks the entries, without caption and footer, as a landmark region with the given accessible name. |
 | `Footer(s core.View) TList` | Footer sets an optional footer view below the list. |
 | `Frame(frame ui.Frame) TList` | Frame sets the layout frame of the list. |
 | `FullWidth() TList` | FullWidth expands the list to use the full available width. |

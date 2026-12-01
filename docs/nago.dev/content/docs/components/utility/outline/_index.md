@@ -4,6 +4,8 @@ title: Outline
 
 An `Outline` draws a line around a component like a [Border](../border/), but it takes no space in the layout and
 can be moved away from the edge by an offset. Stacks use it for focus, hover and pressed states.
+`FocusWithinOutline` of a stack applies while the stack or an element inside it has the focus; unlike
+`FocusedOutline`, it does not make the stack focusable.
 
 ![Outline](outline.webp)
 
@@ -37,5 +39,5 @@ return HStack(
 
 ## Related
 
-- [Border](../border/), [Stack](../../layout/stack/) (`Outline`, `FocusedOutline`, `HoveredOutline`, `PressedOutline`)
+- [Border](../border/), [Stack](../../layout/stack/) (`Outline`, `FocusedOutline`, `FocusWithinOutline`, `HoveredOutline`, `PressedOutline`)
 - Tutorials: [Icons](/docs/examples/tutorial-10-icons/), [Text field](/docs/examples/tutorial-12-textfield/)

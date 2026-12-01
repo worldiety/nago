@@ -4,7 +4,9 @@ title: Image
 
 Image shows raster or vector graphics. The source can be an embedded byte slice (small SVGs), an URI (static
 resources or external URLs) or an `image.ID` of the image system. `ImageIcon` is a shortcut for icons, e.g. from
-`presentation/icons/hero`. Adaptive variants pick a different source for the light and dark theme.
+`presentation/icons/hero`. Adaptive variants pick a different source for the light and dark theme. An embedded SVG
+becomes part of the page: the web frontend removes everything active from it, like scripts, event handlers,
+`foreignObject` and `javascript:` URLs, and keeps shapes, styles and `currentColor`.
 
 ![Image](image.webp)
 

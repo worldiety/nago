@@ -5,7 +5,9 @@ title: Custom Dialog
 `ui.Dialog` is the plain dialog box with a title, a body and a footer, which [Dialog](../dialog/) uses internally.
 Use it when the options of `alert.Dialog` are not enough, e.g. for a custom footer layout. It does not block the
 background on its own: wrap it into a [Modal](../modal/) and show it conditionally with `If`. Close it in
-`OnDismissRequest`, which is called when the user dismisses the modal, e.g. by pressing Escape.
+`OnDismissRequest`, which is called when the user dismisses the modal, e.g. by pressing Escape. The dialog box is
+an HTML `dialog` element, so screen readers announce it as a dialog. Next to a title, the `TitleX` view gets the
+accessibility label "Close dialog" in the language of the user.
 
 ![Custom Dialog](custom_dialog.webp)
 

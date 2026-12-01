@@ -56,7 +56,8 @@ details go to the log.
 `auth.Subject` (an alias of `user.Subject`) describes who acts. `wnd.Subject()` never returns nil: if nobody is
 logged in, you get an anonymous subject whose `Valid()` returns false. Besides permission checks, a subject
 provides `ID()`, `Name()`, `Email()`, `Roles()`, `Groups()`, `HasRole`, `HasGroup` and the language of the user.
-Do not keep a subject for long, it changes when the user logs in or out.
+`Roles()` and `HasRole` include the roles which the user inherits by its groups. Do not keep a subject for long, it
+changes when the user logs in or out.
 
 For code which runs without a user, e.g. during configuration or in a background job, `user.SU()` returns the
 system user, which has all permissions.

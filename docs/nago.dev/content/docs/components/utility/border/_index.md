@@ -29,6 +29,25 @@ To style single edges or corners, set the fields directly: `TopLeftRadius`, `Top
 `BottomRightRadius`, `LeftWidth`, `TopWidth`, `RightWidth`, `BottomWidth`, `LeftColor`, `TopColor`, `RightColor`,
 `BottomColor`, `BoxShadow` and `BorderStyle`.
 
+## States
+
+A [Stack](../../layout/stack/) shows another border while it is hovered (`HoveredBorder`), pressed
+(`PressedBorder`) or focused (`FocusedBorder`). `FocusWithinBorder` applies while the stack or an element inside it
+has the focus, e.g. to draw the frame of a search box around its text field. Unlike `FocusedBorder`, it does not
+make the stack focusable and adds no stop to the tab order.
+
+```go
+query := core.AutoState[string](wnd)
+
+return HStack(
+	ImageIcon(icons.MagnifyingGlass),
+	TextField("", "").InputValue(query).Style(TextFieldReduced).FullWidth(),
+).Gap(L8).
+	FocusWithinBorder(Border{}.Width(L2).Color(I0).Radius(L8)).
+	Padding(Padding{}.Horizontal(L12)).
+	Border(Border{}.Width(L2).Color(M5).Radius(L8))
+```
+
 ## Methods
 
 | Method | Description |
@@ -46,5 +65,6 @@ To style single edges or corners, set the fields directly: `TopLeftRadius`, `Top
 ## Related
 
 - [Shadow](../shadow/), [Outline](../outline/), [Color](../color/), [Length](../length/)
+- [Stack](../../layout/stack/) (`Border`, `FocusedBorder`, `FocusWithinBorder`, `HoveredBorder`, `PressedBorder`)
 - Tutorials: [Combining views](/docs/examples/tutorial-02-combining-views/),
   [Custom button](/docs/examples/tutorial-09-custom-button/)

@@ -31,10 +31,20 @@ Image Management is always enabled when the application starts. `application.Ima
 Images are delivered by `/api/nago/v1/image` with the query parameters `src` (the image ID), `fit`, `w` and
 `h`. Build the URL with `httpimage.URI(id, fit, w, h)` from `go.wdy.de/nago/application/image/http`.
 
+Images are delivered with `Cache-Control: private`, so a shared proxy does not keep them.
+
 {{< callout type="warning" >}}
-Image Management declares no permissions and the endpoint does not check any. Everyone who knows an image ID
-can load the image.
+Image Management declares no permissions. By default, the endpoint checks nothing: everyone who knows an image ID
+can load the image, even without login. `cfg.SetImageAccess` installs a check per request and image, which
+answers 404 for a denied image. It gets an invalid subject for a request without login, so it must allow the
+images of the pages before a login, like a logo or the app icon.
 {{< /callout >}}
+
+```go
+cfg.SetImageAccess(func(subject auth.Subject, id image.ID) bool {
+	return subject.Valid() || id == logoID
+})
+```
 
 ## Related
 

@@ -4,7 +4,8 @@ title: Table Column
 
 A table column defines the header cell of one column of a [Table](../../composite/table/) and the column width.
 Its alignment, background, padding and border apply to the header cell; style the body cells with
-[TableCell](../table_cell/). A column action is typically used for sorting.
+[TableCell](../table_cell/). A column action is typically used for sorting. `AccessibilityLabel` names the header
+cell for screen readers, e.g. if the header shows only an icon.
 
 ![Table](table.webp)
 
@@ -41,6 +42,7 @@ return Table(
 
 | Method | Description |
 |--------|-------------|
+| `AccessibilityLabel(label string) TTableColumn` | AccessibilityLabel sets an optional accessibility label for the column header. |
 | `Action(action func()) TTableColumn` | Sets an optional click/tap action for the column's header cell. |
 | `Alignment(alignment Alignment) TTableColumn` | Sets the content alignment within the column cell. |
 | `BackgroundColor(backgroundColor Color) TTableColumn` | Sets the background color for the column cell. |

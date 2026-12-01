@@ -4,7 +4,9 @@ title: Multi Steps
 
 `form.MultiSteps` splits a long form into steps. It shows a stepper, the body of the current step and
 back and next buttons. On the last step, the done button replaces the next button. Use `CanShow` or
-`OnStepChange` to validate before the user continues.
+`OnStepChange` to validate before the user continues. The stepper is placed above the body by default;
+`StepperPosition(form.StepperPositionLeading)` places it beside the body and the buttons, which suits a vertical
+stepper layout. Small windows always show the stepper above the body.
 
 ![Multi Steps](multi_steps.webp)
 
@@ -57,6 +59,7 @@ MultiSteps creates a new TMultiSteps with the provided steps.
 | `Layout(layout stepper.StepperLayout) TMultiSteps` | Layout sets the layout of the stepper, which is chosen automatically by default. |
 | `NextLabel(label string) TMultiSteps` | NextLabel replaces the localized default label of the next button. |
 | `OnStepChange(fn func(from, to int) bool) TMultiSteps` | OnStepChange sets a callback which is invoked when the user navigates from one step to another using the back or next button. |
+| `StepperPosition(position StepperPosition) TMultiSteps` | StepperPosition sets where the stepper is placed, see `StepperPositionTop` and `StepperPositionLeading`. |
 
 ## Related
 

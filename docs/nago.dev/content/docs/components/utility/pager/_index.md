@@ -19,9 +19,9 @@ return VStack(
 ).Gap(L8)
 ```
 
-{{< callout type="warning" >}}
-The page label ("3 von 5") is currently a fixed German text.
-{{< /callout >}}
+The page label ("3 of 5") and the accessibility labels of the buttons are translated into the language of the
+user. The buttons tell screen readers the current page. After a page change, the keyboard focus stays on the
+pressed button; if it becomes disabled on the first or last page, the focus moves to the other button.
 
 For lists of entities, `pager.NewModel` combines paging with a quick filter and a selection. Its field `PageIdx`
 is the state to pass to the pager, and `Page` contains the entities of the current page.

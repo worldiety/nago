@@ -3,8 +3,9 @@ title: Code Editor
 ---
 
 The code editor is a text area with line numbers and syntax highlighting. Use it to let users edit
-source code, templates or configuration. `Language` is a hint for the highlighting, e.g. `go`, `json` or
-`html`.
+source code, templates or configuration. `Language` is a hint for the highlighting: the web frontend highlights
+`go`, `html`, `css`, `json`, `markdown` (or `md`), `javascript` (or `js`) and `typescript` (or `ts`) and shows
+other languages as plain text.
 
 ![Code Editor](code_editor.webp)
 

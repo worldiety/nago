@@ -41,7 +41,7 @@ hapi.Post[Request](api, hapi.Operation{Path: "/api/v1/events"}).
 | Use case              | Description                                                                          |
 |-----------------------|--------------------------------------------------------------------------------------|
 | `Create`              | Creates a token. The plaintext is returned once and never stored.                    |
-| `Rotate`              | Issues a new secret for a token and keeps its settings.                              |
+| `Rotate`              | Issues a new secret for a token and keeps its settings. The old plaintext is invalid at once, also for requests which have authenticated with it before. |
 | `Delete`              | Deletes a token; a subject can always delete its own tokens.                         |
 | `FindAll`             | Lists the visible tokens.                                                            |
 | `FindByID`            | Loads a token.                                                                       |
@@ -62,8 +62,12 @@ hapi.Post[Request](api, hapi.Operation{Path: "/api/v1/events"}).
 ## UI
 
 The page `admin/iam/tokens` creates, rotates and deletes tokens. The admin center shows the card
-*Access Token* in the group *Access Tokens* to users with `nago.token.find_all`.
+*Access Token* in the group *Access Tokens* to users with `nago.token.find_all`. A button of the page opens the
+OpenAPI documentation at `/api/doc`, if the application registers `/api/doc/spec.json`, e.g. by
+[HAPI](../hapi_management/), and serves a documentation frontend with `/api/doc/index.html`.
 
 ## Related
 
 - [Tutorial: REST](/docs/examples/tutorial-56-rest/)
+- [SCIM Provisioning](../scim_management/) creates the token of a directory with the permission
+  `nago.scim.provision`.

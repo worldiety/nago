@@ -70,4 +70,5 @@ Table creates a new table with the specified columns and default styling.
 - [Table Row](../../layout/table_row/)
 - [Table Cell](../../layout/table_cell/)
 - [Data View](../data_view/)
+- [Sheet](../../basic/sheet/)
 - Tutorial [tutorial-18-table](/docs/examples/tutorial-18-table/)

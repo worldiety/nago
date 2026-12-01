@@ -25,7 +25,8 @@ always validate the input.
 | `KeyboardOptions() TKeyboardOptions` | Creates options without any hints. |
 
 The keyboard types are `KeyboardDefault`, `KeyboardAscii`, `KeyboardInteger`, `KeyboardFloat`, `KeyboardEMail`,
-`KeyboardPhone`, `KeyboardSearch` and `KeyboardURL`.
+`KeyboardPhone`, `KeyboardSearch` and `KeyboardURL`. `KeyboardInteger` formats the input as an integer, which drops
+leading zeros; use `KeyboardPhone` for digit sequences like codes or postal codes.
 
 ## Methods
 

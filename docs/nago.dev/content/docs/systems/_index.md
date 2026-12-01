@@ -54,6 +54,8 @@ A user only sees the admin cards of a system if they have the matching permissio
 | [ReBAC](rebac_management/)                   | `cfg.RDB()`, `cfgrebac.Enable` | relations database for all grants, editor for per-resource grants |
 | [User Circles](user_circle_management/)      | `cfgusercircle.Enable`       | delegated administration of subsets of users                      |
 | [Token Management](token_management/)        | `cfg.TokenManagement()`      | API access tokens                                                 |
+| [SCIM Provisioning](scim_management/)        | `cfgscim.Enable`             | accounts and groups from Microsoft Entra ID or another directory  |
+| [Onboarding](onboarding_management/)         | `cfgonboarding.Enable`       | setup of the first account of an empty instance                   |
 
 ### Administration and operations
 
@@ -73,7 +75,7 @@ A user only sees the admin cards of a system if they have the matching permissio
 
 | System                                       | Enable                       | Description                                                        |
 |----------------------------------------------|------------------------------|--------------------------------------------------------------------|
-| [Mail Management](mail_management/)          | `cfg.MailManagement()`       | outgoing mail queue via SMTP                                      |
+| [Mail Management](mail_management/)          | `cfg.MailManagement()`       | outgoing mail queue via SMTP or the Nago Mail Service             |
 | [Template Management](template_management/)  | `cfg.TemplateManagement()`   | editable text, HTML and PDF templates                             |
 | [Image Management](image_management/)        | `cfg.ImageManagement()`      | image upload and delivery in fitting sizes (always enabled)       |
 | [Drive Management](drive_management/)        | `cfgdrive.Enable`            | file storage with folders, versions and access control            |
@@ -81,6 +83,7 @@ A user only sees the admin cards of a system if they have the matching permissio
 | [Signature Management](signature_management/) | `cfgsignature.Enable`       | unqualified electronic signatures                                  |
 | [SMS Management](sms_management/)            | `cfgsms.Enable`              | send SMS                                                           |
 | [Chatbot Management](chatbot_management/)    | `cfgchatbot.Enable`          | send chat messages through a bot                                   |
+| [Web Push](push_management/)                 | `cfgpush.Enable`             | notifications to the browsers of users, groups and roles           |
 | [REST APIs (HAPI)](hapi_management/)         | `cfghapi.Enable`             | REST endpoints with OpenAPI                                        |
 | [AI Management](ai_management/)              | `cfgai.Enable`               | LLM providers, chat sessions and an assistant                      |
 | [Requirements (Speclink)](speclink_management/) | `cfgspeclink.Enable`      | browse the requirements compiled into the application             |

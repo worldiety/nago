@@ -5,6 +5,16 @@ title: Line Chart
 A line chart shows how values develop, typically over time. Each `chart.Series` becomes one line, the
 `X` labels of the data points form the x-axis. The curve can be straight, smooth or a step line.
 
+The chart is drawn as SVG in the browser and follows the light and dark theme. Without `Colors` in the
+`chart.Chart`, it uses the palette of the [SVG Chart](../svg_chart/). Pointer, touch and keyboard inspect the
+values in a callout, which screen readers announce. With two or more series, a legend shows their labels.
+`Downloadable` adds a button to download the chart as SVG, PNG or CSV.
+
+A chart with more than four categories lets the user zoom into a range of them: drag the range with the mouse,
+pinch with two fingers, double click or double tap, or turn the wheel while holding Ctrl or Cmd. A zoomed chart
+is dragged with a finger or scrolled sideways, and its value axis fits the categories in view. The button in its
+corner or the 0 key shows all categories again.
+
 ![Line Chart](line_chart.webp)
 
 ```go
@@ -54,4 +64,4 @@ LineChart returns a TLineChart initialized with the given chart.
 - [Bar Chart](../bar_chart/)
 - [Pie Chart](../pie_chart/)
 - Tutorial [tutorial-66-line-chart](/docs/examples/tutorial-66-line-chart/)
-- [SVG Chart](../svg_chart/) renders the same data as a static SVG without a charting library
+- [SVG Chart](../svg_chart/) renders the same data as a static SVG on the server

@@ -62,4 +62,5 @@ Calendar creates a new TCalendar initialized with the current year, a yearly tim
 
 - [Date Picker](../date_picker/)
 - [Time Frame Picker](../time_frame_picker/)
+- [Week Calendar](../../basic/week_calendar/)
 - Tutorial [tutorial-70-calendar](/docs/examples/tutorial-70-calendar/)

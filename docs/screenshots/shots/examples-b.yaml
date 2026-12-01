@@ -235,3 +235,178 @@ shots:
 
   - example: tutorial-112-form
     out: content/docs/examples/tutorial-112-form/screenshot.webp
+
+  - example: tutorial-114-onboarding
+    out: content/docs/examples/tutorial-114-onboarding/screenshot.webp
+    crop: viewport
+    steps:
+      # without INITIAL_USER_EMAIL, the setup explains to the operators what is missing
+      - clickText: For the operators
+      - wait: 500ms
+
+  - example: tutorial-115-colorpicker
+    out: content/docs/examples/tutorial-115-colorpicker/screenshot.webp
+    # the first of the three pickers
+    width: 600
+    height: 730
+    crop: viewport
+
+  - example: tutorial-116-sheet
+    out: content/docs/examples/tutorial-116-sheet/screenshot.webp
+    crop: viewport
+    steps:
+      - wait: 1s
+
+  - example: tutorial-117-threejs
+    out: content/docs/examples/tutorial-117-threejs/screenshot.webp
+    steps:
+      - wait: 3s # WebGL
+
+  - example: tutorial-118-canvas2-platformer
+    out: content/docs/examples/tutorial-118-canvas2-platformer/screenshot.webp
+    steps:
+      - wait: 2s
+
+  - example: tutorial-119-canvas2-photobook
+    out: content/docs/examples/tutorial-119-canvas2-photobook/screenshot.webp
+    steps:
+      - wait: 1s
+      # keep the file input of "Add photos" instead of opening the native picker of the browser
+      - js: "HTMLInputElement.prototype.showPicker = function () { window.__fileInput = this; }"
+      - clickText: Add photos
+      - wait: 500ms
+      # upload three drawn images, as if they had been chosen in the picker
+      - js: |
+          (() => {
+            const png = (w, h, draw) => {
+              const c = document.createElement('canvas');
+              c.width = w;
+              c.height = h;
+              draw(c.getContext('2d'), w, h);
+              const bin = atob(c.toDataURL('image/png').split(',')[1]);
+              const buf = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+              return buf;
+            };
+            const linear = (g, y0, y1, stops) => {
+              const gr = g.createLinearGradient(0, y0, 0, y1);
+              stops.forEach((c, i) => gr.addColorStop(i / (stops.length - 1), c));
+              return gr;
+            };
+            const sunset = png(900, 600, (g, w, h) => {
+              g.fillStyle = linear(g, 0, 360, ['#5b3a8c', '#ff6f61', '#ffb36b']);
+              g.fillRect(0, 0, w, 360);
+              g.fillStyle = '#ffe08a';
+              g.beginPath(); g.arc(450, 340, 80, 0, 2 * Math.PI); g.fill();
+              g.fillStyle = linear(g, 360, h, ['#35507f', '#132441']);
+              g.fillRect(0, 360, w, h - 360);
+              g.fillStyle = 'rgba(255, 224, 138, 0.6)';
+              for (let i = 0; i < 7; i++) g.fillRect(450 - 70 + i * 6, 380 + i * 26, 140 - i * 12, 6);
+            });
+            const mountains = png(600, 800, (g, w, h) => {
+              g.fillStyle = linear(g, 0, 500, ['#5aa9f0', '#dff1ff']);
+              g.fillRect(0, 0, w, h);
+              const peak = (x0, x1, top, base, rock) => {
+                g.fillStyle = rock;
+                g.beginPath(); g.moveTo(x0, base); g.lineTo((x0 + x1) / 2, top); g.lineTo(x1, base); g.fill();
+                g.fillStyle = '#ffffff';
+                const f = 0.28, cx = (x0 + x1) / 2;
+                g.beginPath(); g.moveTo(cx - (cx - x0) * f, top + (base - top) * f); g.lineTo(cx, top);
+                g.lineTo(cx + (x1 - cx) * f, top + (base - top) * f); g.fill();
+              };
+              peak(-120, 380, 230, 620, '#7d8a99');
+              peak(200, 720, 160, 620, '#62707f');
+              g.fillStyle = linear(g, 560, h, ['#6fb35c', '#3e7d3a']);
+              g.fillRect(0, 580, w, h - 580);
+              g.fillStyle = '#2f5d2c';
+              for (const x of [80, 140, 470, 530]) {
+                g.beginPath(); g.moveTo(x - 30, 700); g.lineTo(x, 590); g.lineTo(x + 30, 700); g.fill();
+              }
+            });
+            const meadow = png(800, 600, (g, w, h) => {
+              g.fillStyle = linear(g, 0, 380, ['#7ec3ff', '#e9f6ff']);
+              g.fillRect(0, 0, w, h);
+              g.fillStyle = '#ffd54f';
+              g.beginPath(); g.arc(640, 110, 50, 0, 2 * Math.PI); g.fill();
+              g.fillStyle = '#ffffff';
+              for (const [x, y] of [[180, 120], [260, 100], [330, 130]]) {
+                g.beginPath(); g.ellipse(x, y, 70, 32, 0, 0, 2 * Math.PI); g.fill();
+              }
+              g.fillStyle = '#8bc34a';
+              g.beginPath(); g.ellipse(200, 520, 520, 200, 0, 0, 2 * Math.PI); g.fill();
+              g.fillStyle = '#558b2f';
+              g.beginPath(); g.ellipse(650, 600, 480, 220, 0, 0, 2 * Math.PI); g.fill();
+              g.fillStyle = '#e57373';
+              for (let i = 0; i < 40; i++) {
+                g.beginPath(); g.arc((i * 97) % w, 450 + ((i * 53) % 140), 5, 0, 2 * Math.PI); g.fill();
+              }
+            });
+            const dt = new DataTransfer();
+            dt.items.add(new File([sunset], 'sunset.png', { type: 'image/png' }));
+            dt.items.add(new File([mountains], 'mountains.png', { type: 'image/png' }));
+            dt.items.add(new File([meadow], 'meadow.png', { type: 'image/png' }));
+            window.__fileInput.files = dt.files;
+            window.__fileInput.dispatchEvent(new Event('change'));
+          })()
+      - wait: 2s
+      # all photos start in the middle of the left page: drag two of them to the right page, then scale and
+      # rotate the first one. Coordinates are millimeters of the double page, see view in book.go.
+      - js: |
+          window.__pb = (() => {
+            const c = document.querySelector('canvas');
+            const r = c.getBoundingClientRect();
+            const s = Math.max(Math.min((r.width - 48) / 420, (r.height - 48) / 297), 0.01);
+            const ox = (r.width - 420 * s) / 2, oy = (r.height - 297 * s) / 2;
+            const fire = (type, x, y) => c.dispatchEvent(new PointerEvent(type, {
+              clientX: r.left + ox + x * s, clientY: r.top + oy + y * s, pointerId: 1, pointerType: 'mouse',
+              isPrimary: true, buttons: type === 'pointerup' ? 0 : 1, bubbles: true,
+            }));
+            return {
+              s,
+              drag(x0, y0, x1, y1) {
+                fire('pointerdown', x0, y0);
+                fire('pointermove', x1, y1);
+                fire('pointerup', x1, y1);
+              },
+            };
+          })()
+      - js: "__pb.drag(105, 148.5, 315, 95)"
+      - wait: 300ms
+      - js: "__pb.drag(105, 148.5, 315, 218)"
+      - wait: 300ms
+      # select the first photo, scale it by its corner and rotate it by its handle
+      - js: "__pb.drag(105, 148.5, 105, 148.5)"
+      - wait: 300ms
+      - js: "__pb.drag(165, 188.5, 190, 205.5)"
+      - wait: 300ms
+      - js: "__pb.drag(105, 148.5 - 57 - 32 / __pb.s, 105 - 80 * Math.sin(0.07), 148.5 - 80 * Math.cos(0.07))"
+      - wait: 1s
+
+  - example: tutorial-120-weekcal
+    out: content/docs/examples/tutorial-120-weekcal/screenshot.webp
+    crop: viewport
+
+  - example: tutorial-121-self-registration
+    out: content/docs/examples/tutorial-121-self-registration/screenshot.webp
+    path: /account/register
+    crop: viewport
+
+  # without a browser subscription, the card offers to enable the notifications
+  - example: tutorial-122-web-push
+    out: content/docs/examples/tutorial-122-web-push/screenshot.webp
+    admin: true
+    steps:
+      - login: true
+      - goto: /notifications
+      - wait: 1s
+
+  - example: tutorial-123-scim
+    out: content/docs/examples/tutorial-123-scim/screenshot.webp
+    admin: true
+    crop: viewport
+    steps:
+      - login: true
+      - goto: /admin
+      - wait: 800ms
+      - type: { selector: "input", text: "SCIM" }
+      - wait: 800ms

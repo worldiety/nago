@@ -7,7 +7,8 @@ Nago stores who may do what as relations between entities, so-called triples: *s
 *target*. For example *user 42* is *member* of *role librarian*, or *group finance* has the permission
 *nago.drive.put* on *drive file 7*. Global permissions are relations to the target `global` with the instance
 `*`. Roles, groups, direct permissions, token rights and drive file grants are all stored in this database.
-Members inherit the relations of their roles and groups.
+Members inherit the relations of their roles and groups, and a group which is a member of a role passes the
+relations of the role on to its members. Deleting a user, a group or a role removes all of its relations.
 
 The ReBAC database is always available. The optional ReBAC module adds an admin editor, in which
 administrators grant users, roles and groups permissions on single resources of every registered type.
@@ -25,6 +26,10 @@ err := rdb.Put(rebac.Triple{
 ```
 
 `Contains`, `Query`, `Delete` and `DeleteByQuery` read and remove triples.
+
+Reading never waits for a writer: `Contains`, `Resolve`, `Query` and `All` work on a snapshot of the database,
+which contains every write completed before. You may therefore query or write the database while you iterate the
+result of `Query` or `All`, but the loop does not see its own writes.
 
 To show your own entities in the editor, implement `rebac.Resources` (or use `rebac.NewRepositoryResources`
 for a repository) and register it with `rdb.RegisterResources`. `rdb.RegisterStaticRule` declares which

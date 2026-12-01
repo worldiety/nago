@@ -4,7 +4,11 @@ title: Time Picker
 
 `timepicker.Picker` edits a `time.Duration`, either as a clock time (`ClockFormat`, e.g. 06:45) or
 decomposed into days, hours, minutes and seconds (`DecomposedFormat`). Choose the visible units with
-`Days`, `Hours`, `Minutes` and `Seconds`.
+`Days`, `Hours`, `Minutes` and `Seconds`. A read-only [text field](../../basic/text_field/), sized by its content,
+shows the label and the value of the bound state; a click opens a dialog which starts with that value. The state
+changes only when the user applies the dialog; cancel, Escape and a click beside the dialog leave it unchanged.
+Typed values are clamped to 0–99 days, 0–23 hours and 0–59 minutes and seconds, and text which is no integer
+keeps the previous value.
 
 ![Time Picker](time_picker.webp)
 

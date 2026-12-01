@@ -3,7 +3,8 @@ title: Hero
 ---
 
 A hero is the large banner at the top of a landing page with a title, a subtitle, actions and an
-optional image at the side or in the background.
+optional image at the side or in the background. For screen readers, the hero is a region and its title is a
+first-level heading (`h1`).
 
 ![Hero](hero.webp)
 

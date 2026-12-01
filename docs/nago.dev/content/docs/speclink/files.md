@@ -84,7 +84,8 @@ The most important fields:
   `Extern` for a law or standard without a document in the repository, e.g. `"HGB §§ 383 ff."`.
 - A `spec.Decision` must have a `Rationale` **and** `Consequences`: why it was decided, and what it costs.
 - `DerivedFrom` and `Supersedes` reference other requirements by their Go variable, so moving a file breaks
-  nothing.
+  nothing. You declare them on the newer requirement only; the generated document shows both ends, the parent
+  lists its derived requirements and a superseded requirement names its successor.
 - `Disclosure` (`Public`, `Internal`, `Confidential`, `Secret`, default `Public`) states who may see the text.
   speclink does not enforce it; Nago's requirement catalogue does.
 

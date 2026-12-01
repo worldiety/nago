@@ -7,6 +7,12 @@ the base of all dialogs. `Overlay` positions the content absolutely with `Top`, 
 keeps the background usable, e.g. for popovers or hints. `NotificationsOverlay` is an overlay which stays in front
 of other overlays, see [Banner Messages](../banner_messages/). Show a modal conditionally with `If`.
 
+While a `Modal` is shown, the page behind it is inert and does not scroll, unless you call
+`AllowBackgroundScrolling(true)`. The keyboard focus stays in the topmost modal and Tab cycles through its
+elements. If the modal contains a [Custom Dialog](../custom_dialog/), the focus moves to the start of the dialog
+when it opens, so the next Tab or screen reader step begins at its top. Escape and a click which starts and ends
+on the backdrop call `OnDismissRequest`.
+
 ![Modal](modal.webp)
 
 ```go

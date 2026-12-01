@@ -70,13 +70,28 @@ original order:
 }
 ```
 
-A field without a `Name` gets no sort control.
+A field without a `Name` gets no sort control. All styles share the chosen field and direction.
 
 ## Wide tables
 
 A table with many columns may be wider than the window. With `TableOptions{MinWidth: "1800px"}` only the table
 scrolls horizontally, while the search, the options, the create button and the pager keep the width of the
 view.
+
+## Create button
+
+`CreateAction` places a primary button "New" with the accessibility label "Create new entry", both in the language
+of the user. `CreateActionWithLabel(fn, label, accessibilityLabel)` takes both texts from you, e.g. "New employee".
+For more than one way to create an entry, use `CreateOptions`.
+
+## Accessibility
+
+The entries of the current page form a landmark region named "Entries", so screen reader users can jump to the
+first entry, e.g. after switching the page. `EntriesLabel` sets another name. The selection checkbox and the
+chevron button of an entry are labelled "Select" and "Interact with entry". With `FromData`, set the function
+`AccessibilityLabel` of `Data` to name the entry in these labels, e.g. "Select Ada Lovelace". In the card style,
+only the chevron button opens an entry, while in the table and list style the whole row does, so keep
+`NextActionIndicator` enabled if you set an `Action`.
 
 ## Constructors
 
@@ -106,12 +121,14 @@ FromSlice takes the given slice of T and wraps it into an index Element box, so 
 | `ActionBarContent(content core.View) TDataView[E, ID]` | ActionBarContent allows the user to set some custom content to be shown in the action bar e.g., a short description. |
 | `CardOptions(cardOptions CardOptions) TDataView[E, ID]` | CardOptions configures the card style. |
 | `CreateAction(fn func()) TDataView[E, ID]` | CreateAction is a conventional default factory to create a new element for this data view. |
+| `CreateActionWithLabel(fn func(), label, accessibilityLabel string) TDataView[E, ID]` | CreateActionWithLabel is like CreateAction, but with a custom button label. |
 | `CreateActionView(view core.View) TDataView[E, ID]` | CreateActionView inserts the given view to idiomatic position for creating new elements. |
 | `CreateOptions(actions ...CreateOption) TDataView[E, ID]` | CreateOptions is default factory for [TDataView.NewActionView]. |
+| `EntriesLabel(label string) TDataView[E, ID]` | EntriesLabel sets the accessible name of the landmark region, which contains the entries of the current page. |
 | `ListOptions(listOptions ListOptions[ID]) TDataView[E, ID]` | ListOptions configures the list style. |
 | `ModelOptions(opts pager.ModelOptions) TDataView[E, ID]` | ModelOptions sets the internal model options used to render directly. |
 | `NextActionIndicator(b bool) TDataView[E, ID]` | NextActionIndicator sets a flag if another column should be appended to indicate that an entry has an attached next-action. |
-| `Search(visible bool) TDataView[E, ID]` | Search shows or hides the search field. |
+| `Search(visible bool) TDataView[E, ID]` | Search shows or hides the search field, which shows the placeholder "Search…". |
 | `SelectOptions(options ...SelectOption[ID]) TDataView[E, ID]` | SelectOptions adds a default options button, which is enabled if at least a single item is selected. |
 | `Selection(showSelection bool) TDataView[E, ID]` | Selection enabled the flag to show or hide data selection. |
 | `SelectionChanged(fn func([]ID)) TDataView[E, ID]` | SelectionChanged sets a callback which is triggered when the selection of this data view has changed. |
@@ -123,3 +140,4 @@ FromSlice takes the given slice of T and wraps it into an index Element box, so 
 - [Table](../table/)
 - [List](../list/)
 - [Picker](../picker/)
+- [Sheet](../../basic/sheet/)

@@ -6,6 +6,11 @@ A bar chart compares values across categories. Each `chart.Series` becomes one g
 `X` labels of its data points become the categories. Bars can be stacked, laid out horizontally and
 annotated with markers.
 
+The chart is drawn as SVG in the browser and follows the light and dark theme. Without `Colors` in the
+`chart.Chart`, it uses the palette of the [SVG Chart](../svg_chart/). Pointer, touch and keyboard inspect the
+values in a callout, which screen readers announce. With two or more series, a legend shows their labels.
+`Downloadable` adds a button to download the chart as SVG, PNG or CSV.
+
 ![Bar Chart](bar_chart.webp)
 
 ```go
@@ -56,4 +61,4 @@ BarChart creates a new bar chart with default (vertical, non-stacked) configurat
 - [Line Chart](../line_chart/)
 - [Pie Chart](../pie_chart/)
 - Tutorial [tutorial-65-bar-chart](/docs/examples/tutorial-65-bar-chart/)
-- [SVG Chart](../svg_chart/) renders the same data as a static SVG without a charting library
+- [SVG Chart](../svg_chart/) renders the same data as a static SVG on the server

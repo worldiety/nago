@@ -32,23 +32,21 @@ To read the actual values of the current scheme in Go, use `core.Colors[ui.Color
 
 ## Theme colors
 
-All variables are calculated from three base colors: main, interactive and accent. The theme system stores them
-for both schemes in the global settings and applies changes immediately:
+All variables are calculated from three base colors: main, interactive and accent. Propose the colors of your
+application with `cfg.SetThemeDefaults`; `theme.ColorsFrom` calculates both schemes from the base colors:
 
 ```go
-themes := option.Must(cfg.ThemeManagement())
-
-if !option.Must(themes.UseCases.HasColors(user.SU())) {
-	base := theme.BaseColors{Main: "#1b8c30", Interactive: "#17428c", Accent: "#f7a823"}
-
-	option.MustZero(themes.UseCases.UpdateColors(user.SU(), theme.Colors{
-		Dark:  themes.UseCases.Calculations.DarkMode(base),
-		Light: themes.UseCases.Calculations.LightMode(base),
-	}))
-}
+cfg.SetThemeDefaults(theme.ColorsFrom(theme.BaseColors{
+	Main:        "#1b8c30",
+	Interactive: "#17428c",
+	Accent:      "#f7a823",
+}))
 ```
 
-The check with `HasColors` keeps colors which were changed at runtime. See
+The proposal applies until someone stores colors, and again after a reset. It is never stored, so the choice of
+an administrator always wins, also over a changed proposal of a later release. `cfgtheme.Enable` adds a page to
+the admin center, on which administrators choose the base colors of both schemes or adjust single calculated
+colors, with a preview. A saved change reaches all open windows at once, without a reload. See
 [tutorial-55-theme](/docs/examples/tutorial-55-theme/) and [Theme management](/docs/systems/theme_management/),
 which also manages logos, app icons and legal information.
 
@@ -62,4 +60,5 @@ them with `core.Colors[MyColors](wnd)`. See [tutorial-08-colors](/docs/examples/
 
 Fonts are part of the theme settings, too. Embed font files, register them with `cfg.Resource` and add them as
 `core.FontFace` to the theme settings, see [tutorial-60-customfont](/docs/examples/tutorial-60-customfont/) and
-[tutorial-111-typography](/docs/examples/tutorial-111-typography/).
+[tutorial-111-typography](/docs/examples/tutorial-111-typography/). Like the colors, fonts stored with the use
+case `UpdateFonts` reach the open windows at once.

@@ -39,11 +39,24 @@ shots:
       - goto: /admin/permissions
       - wait: 800ms
   - example: tutorial-26-buildin-iam
+    out: content/docs/systems/secret_management/create.webp
+    steps:
+      - goto: /admin/secret/create
+      - wait: 800ms
+      - clickText: SMTP Postausgangsserver
+      - wait: 800ms
+  - example: tutorial-26-buildin-iam
     out: content/docs/systems/secret_management/vault.webp
     steps:
-      - goto: /admin/secret/vault
+      - goto: /admin/secret/create
       - wait: 800ms
-      - clickText: Secret hinzufügen
+      - clickText: SMTP Postausgangsserver
+      - wait: 800ms
+      - type: { selector: "input", text: " (Office 365)" }
+      - wait: 500ms
+      - clickText: Save
+      - wait: 1s
+      - goto: /admin/secret/vault
       - wait: 800ms
   - example: tutorial-26-buildin-iam
     out: content/docs/systems/template_management/projects.webp
@@ -96,6 +109,7 @@ shots:
       - wait: 800ms
   - example: example/cmd/tutorial-113-ai-assistant/cmd/ai-example
     out: content/docs/systems/ai_management/settings.webp
+    crop: page
     steps:
       - goto: /admin
       - wait: 800ms
@@ -115,6 +129,12 @@ shots:
       - wait: 800ms
       - clickText: Select
       - wait: 800ms
+  - example: tutorial-55-theme
+    out: content/docs/systems/theme_management/colors.webp
+    crop: page
+    steps:
+      - goto: /admin/theme/colors
+      - wait: 1s
 
   - example: tutorial-56-rest
     out: content/docs/systems/token_management/tokens.webp
@@ -202,3 +222,38 @@ shots:
       - login: true
       - goto: /admin/migration/overview
       - wait: 800ms
+
+  # tutorial-123 enables the SCIM provisioning
+  - example: tutorial-123-scim
+    out: content/docs/systems/scim_management/scim.webp
+    admin: true
+    crop: page
+    steps:
+      - login: true
+      - goto: /admin/scim
+      - wait: 1s
+  - example: tutorial-123-scim
+    out: content/docs/systems/group_management/group.webp
+    crop: page
+    steps:
+      - goto: /admin/groups
+      - wait: 800ms
+      - clickText: System
+      - wait: 1s
+
+  # tutorial-114 sets up the first user; without INITIAL_USER_EMAIL the setup explains what is missing
+  - example: tutorial-114-onboarding
+    out: content/docs/systems/onboarding_management/setup.webp
+    steps:
+      - wait: 800ms
+      - clickText: For the operators
+      - wait: 500ms
+
+  # tutorial-122 enables web push and the bootstrap admin
+  - example: tutorial-122-web-push
+    out: content/docs/systems/push_management/card.webp
+    admin: true
+    steps:
+      - login: true
+      - goto: /notifications
+      - wait: 1500ms

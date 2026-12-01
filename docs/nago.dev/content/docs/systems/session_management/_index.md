@@ -3,8 +3,8 @@ title: Session Management
 ---
 
 Session Management handles login, logout and the authentication state of a client. A session is identified by
-a cookie and survives tabs and restarts of the device. It supports login with mail and password and single
-sign-on through the Nago Login Service (NLS).
+an http-only cookie and survives tabs and restarts of the device. A login is valid for 90 days. It supports login
+with mail and password and single sign-on through the Nago Login Service (NLS).
 
 ![Login page](login.webp)
 
@@ -38,7 +38,9 @@ the paths `Login`, `Logout` and `Authentication`.
 | `StartNLSFlow`        | Starts a single sign-on flow and returns the URL of the Nago Login Service.  |
 | `ExchangeNLS`         | Completes the single sign-on flow.                                           |
 
-After a successful login the event `session.Authenticated` is published.
+After a successful login and after each successful single sign-on refresh, the event `session.Authenticated` is
+published. After a logout, also by a failed single sign-on refresh, `session.LoggedOut` is published, and the open
+windows of the session show the application as logged out at once, e.g. after a logout in another tab.
 
 ## Permissions
 
@@ -47,10 +49,42 @@ Session Management declares no permissions.
 ## Configuration
 
 - Sessions are stored encrypted with the master key, see [Backup Management](../backup_management/).
-- The session cookie is secure unless the application runs in debug mode or `NO_SSL=true` is set.
+- The session cookie is `HttpOnly` and `SameSite=Lax`. It is `Secure` and carries the prefix `__Host-` for
+  requests which come through https, directly or through a reverse proxy, see
+  [Deployment](/docs/concepts/deployment/#session-cookie); `NO_SSL` overrides this.
 - The login page offers registration and password reset depending on the user settings
   (`SelfRegistration`, `SelfPasswordReset`), see [User Management](../user_management/).
-- Single sign-on is configured in the same settings (`SSONLSServer` and related fields).
+- Single sign-on is configured in the same settings (`SSONLSServer` and related fields). It finds the account of
+  a person first by the identifier of the identity provider, then by the mail address, and creates a missing
+  account, unless *Nur bestehende Konten* (`SSOExistingOnly`) is on. Then it only signs in existing accounts,
+  for example those which a directory provisions by [SCIM](../scim_management/).
+
+## Single sign-on
+
+`StartNLSFlow` binds a nonce to the session which starts the sign-in. The nonce is valid once, for ten minutes
+(`session.NLSNonceLifetime`) and only for that session, so nobody can start a sign-in and let another person
+complete it.
+
+A single sign-on session is refreshed every five minutes in the background, so a window never waits for the login
+service. The refresh reads the current data of the person and checks the allow list (`SSOAllowList`) again, so a
+narrowed list also signs out existing sessions. If the login service rejects the token, the session is logged out.
+If the login service is not available, the session survives for an hour after its last successful refresh and is
+logged out afterward. A single sign-on session expires 90 days after the sign-in like any other session.
+
+## Security
+
+- The session of a request is read anew on every access. A login or logout, also a login as another user in the
+  same browser, is visible at once to HTTP handlers of `cfg.HandleFuncSubject`.
+- A response issues a new session cookie only for a `GET` or `HEAD` request which is not a cross-site navigation.
+  Such a request may lack the cookie only because of `SameSite`, e.g. the `POST` of an identity provider, and a
+  new cookie would replace the session of the user. The wire issues a missing cookie instead.
+- Over https, only the `__Host-` cookie counts, which an application on a sibling subdomain can neither set nor
+  overwrite. A plain cookie of an older version is taken over once, if it is the only one and its session is
+  logged in.
+- A window belongs to the session which created it. Another session cannot connect to it, even if it knows its
+  ID, and the download and share links of a window work only for its session and its user, see
+  [Deployment](/docs/concepts/deployment/#windows-links-and-uploads).
+- Session and window IDs are never logged in clear, only a short fingerprint.
 
 ## Pages in a frame of another site
 

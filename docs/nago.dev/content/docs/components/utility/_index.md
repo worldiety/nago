@@ -15,4 +15,5 @@ Utility pages describe the values and helpers you pass to components rather than
 - small building blocks: [Divider](divider/), [Tabs](tabs/) with their [Pages](page/), [Pager](pager/),
   [Content](content/), [Window Title](window_title/), [Keyboard Options](keyboard_options/) and the
   [Theme Switcher](theme_switcher/),
+- accessibility: [Accessible](accessible/) for WAI-ARIA attributes on any view,
 - drawing: [Canvas](canvas/) for free-form graphics.

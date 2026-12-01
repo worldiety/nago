@@ -4,7 +4,9 @@ title: Accordion
 
 An accordion shows a header which the user clicks to expand or collapse the body below it, e.g. for FAQs or
 optional details. It lives in package `presentation/ui/accordion`. Whether it is open is kept in a
-`*core.State[bool]`, so you can also open or close it from code.
+`*core.State[bool]`, so you can also open or close it from code. If you pass `nil` instead of a state, only
+the browser keeps whether it is open, so expanding and collapsing needs no round trip to the server; `Open`
+sets the initial state in that case.
 
 ![Accordion](accordion.webp)
 
@@ -38,7 +40,7 @@ Each accordion is independent; if only one may be open at a time, close the othe
 
 | Constructor | Description |
 |-------------|-------------|
-| `func Accordion(header, body core.View, open *core.State[bool]) TAccordion` | Creates an accordion with the given header and body, bound to the open state. |
+| `func Accordion(header, body core.View, open *core.State[bool]) TAccordion` | Creates an accordion with the given header and body, bound to the open state, or kept in the browser if `open` is `nil`. |
 
 ## Methods
 
@@ -48,6 +50,7 @@ Each accordion is independent; if only one may be open at a time, close the othe
 | `FullWidth() TAccordion` | FullWidth sets the accordion's frame to full width. |
 | `HideSeparator() TAccordion` | HideSeparator sets a flag to hide the bottom border (separator) of the accordion. |
 | `InputValue(input *core.State[bool]) TAccordion` | InputValue binds the accordion to an external boolean state, allowing it to be controlled from outside the component. |
+| `Open(isOpen bool) TAccordion` | Open sets whether the accordion is open (expanded) or closed (collapsed). |
 | `Small() TAccordion` | Small sets the small flag to enable a smaller visual appearance of the accordion. |
 
 ## Related

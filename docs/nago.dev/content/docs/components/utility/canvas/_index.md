@@ -102,4 +102,5 @@ complex scenes only once.
 ## Related
 
 - [Image](../../basic/image/), [Flow Chart](../../composite/flow_chart/)
+- [Canvas2](../../basic/canvas2/)
 - Tutorials: [Canvas](/docs/examples/tutorial-93-canvas/), [Canvas editor](/docs/examples/tutorial-94-canvas-editor/)

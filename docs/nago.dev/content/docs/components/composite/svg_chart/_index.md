@@ -4,11 +4,11 @@ title: SVG Chart
 
 The `svgchart` package renders bar, line and pie charts as static SVG images on the server. It takes the
 same `chart.Chart` configuration and `chart.Series` data as the [Bar Chart](../bar_chart/),
-[Line Chart](../line_chart/) and [Pie Chart](../pie_chart/) components, but needs no charting library in
-the browser: the SVG becomes part of the page, theme colors like `ui.M0` are resolved by the browser and all
+[Line Chart](../line_chart/) and [Pie Chart](../pie_chart/) components, which draw their SVG in the browser.
+The static SVG becomes part of the page, theme colors like `ui.M0` are resolved by the browser and all
 text and lines follow the current text color, so the charts work in light and dark mode. Use it for
-dashboards, reports and everywhere a dependable, simple chart is more important than animations and
-interactive tooltips. Bars, points and slices carry a title, so browsers show the value on hover.
+dashboards, reports and everywhere a dependable, simple chart is more important than the inspection, zoom and
+download of the interactive charts. Bars, points and slices carry a title, so browsers show the value on hover.
 
 ![SVG Bar Chart](svg_bar_chart.webp)
 

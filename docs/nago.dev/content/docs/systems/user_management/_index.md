@@ -3,8 +3,9 @@ title: User Management
 ---
 
 User Management stores the user accounts of your application. It covers the admin side (create, edit, disable
-and delete accounts, assign roles, groups and permissions) and the self-service side (registration, profile,
-contact data, password change and reset, mail verification, GDPR consents).
+and delete accounts, assign roles, groups and permissions), the self-service side (registration, profile,
+contact data, password change and reset, mail verification, GDPR consents) and the accounts which an external
+directory provisions by [SCIM](../scim_management/).
 
 ![User accounts in the admin center](users.webp)
 
@@ -35,7 +36,9 @@ with all `nago.*` permissions until the given time:
 std.Must(std.Must(cfg.UserManagement()).UseCases.EnableBootstrapAdmin(time.Now().Add(time.Hour), "%6UbRsCuM8N$auy"))
 ```
 
-Permissions of your own application are not included, assign them to the admin through a role.
+Permissions of your own application are not included, assign them to the admin through a role. For an instance
+in production, prefer the [onboarding](../onboarding_management/), which lets the owner of a configured mail
+address create the first account.
 
 ## Use cases
 
@@ -43,29 +46,36 @@ Permissions of your own application are not included, assign them to the admin t
 |--------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
 | `Create`                                                                 | Creates a user, also used at the end of the self-registration.                      |
 | `FindByID`, `FindByMail`, `FindAll`, `FindAllIdentifiers`, `CountUsers`  | Look up users.                                                                      |
-| `Delete`                                                                 | Deletes an account and publishes `user.Deleted`, so that modules can remove data.   |
+| `Delete`                                                                 | Deletes an account with all its [relations](../rebac_management/) and publishes `user.Deleted`, so that modules can remove data. |
 | `ChangeMyPassword`, `ChangeOtherPassword`, `ChangePasswordWithCode`      | Change the own password, another user's password, or reset it with a code.        |
 | `ResetPasswordRequestCode`, `RequiresPasswordChange`                     | Issue a password reset code, check whether a password change is required.          |
 | `ReadMyContact`, `UpdateMyContact`, `UpdateOtherContact`                 | Read and update contact data.                                                       |
 | `ChangeOtherEmail`                                                       | Changes the login mail of another user, the account becomes unverified.             |
-| `UpdateOtherRoles`, `UpdateOtherGroups`, `UpdateOtherPermissions`, `AddUserToGroup` | Assign roles, groups and direct permissions.                             |
+| `UpdateOtherRoles`, `UpdateOtherGroups`, `UpdateOtherPermissions`, `AddUserToGroup` | Assign roles, groups and direct permissions. `UpdateOtherGroups` keeps the memberships in provisioned groups. |
 | `ListRoles`, `ListGroups`, `ListGlobalPermissions`                       | Read the roles, groups and global permissions of a user.                            |
-| `UpdateAccountStatus`                                                    | Enables or disables an account.                                                     |
+| `ListInheritedRoles`                                                     | Lists the roles which a user inherits by its groups.                                |
+| `ListGroupMembers`, `AddGroupMembers`, `RemoveGroupMembers`              | Read and change the members of a group; provisioned groups refuse changes.          |
+| `ListRoleMembers`, `AddRoleMembers`, `RemoveRoleMembers`, `ListInheritedRoleMembers` | Read and change the direct members of a role, list the users who inherit it by a group. |
+| `ListGroupRoles`, `UpdateGroupRoles`, `ListRoleGroups`, `UpdateRoleGroups` | Read and change the roles of groups, which their members inherit.               |
+| `UpdateAccountStatus`                                                    | Enables or disables an account; enabling removes a deletion mark.                   |
+| `FindProvisionable`, `Provision`, `Unprovision`                          | Find, create or update and release accounts on behalf of an external directory, see [SCIM](../scim_management/). |
+| `ScheduleDeletion`, `DeleteDue`                                          | Set or remove the deletion mark of an account, delete all accounts whose mark has been reached. |
 | `ConfirmMail`, `ResetVerificationCode`, `UpdateVerification`, `UpdateVerificationByMail` | Mail verification.                                                  |
 | `AuthenticateByPassword`                                                 | Checks mail and password.                                                           |
 | `SubjectFromUser`, `SysUser`, `GetAnonUser`                              | Subjects for a user ID, for the system (automations, migrations) and for anonymous users. |
-| `DisplayName`                                                            | Cached display name and avatar of a user.                                           |
+| `DisplayName`                                                            | Display name and avatar of a user, cached for five minutes; a changed or deleted user is evicted at once. |
 | `EMailUsed`                                                              | Reports whether a mail address is already taken.                                    |
 | `Consent`                                                                | Approves or revokes a GDPR consent.                                                 |
 | `ExportUsers`                                                            | Exports users as CSV.                                                               |
-| `MergeSingleSignOnUser`                                                  | Creates or updates a user from a trusted SSO login.                                 |
+| `MergeSingleSignOnUser`                                                  | Creates or updates a user from a trusted SSO login, after checking the SSO allow list. |
 | `EnableBootstrapAdmin`                                                   | See above.                                                                          |
 
 `AddResourcePermissions`, `RemoveResourcePermissions`, `ListResourcePermissions`, `GrantPermissions`,
 `ListGrantedPermissions` and `ListGrantedUsers` are deprecated, use [ReBAC](../rebac_management/) instead.
 
 The system publishes the events `user.Created`, `user.Deleted`, `user.EMailChanged`, `user.ContactUpdated`,
-`user.ConsentChanged` and `user.MFACodeCreated`.
+`user.ConsentChanged` and `user.MFACodeCreated`. `user.Created` is also published when the single sign-on creates
+a new account, without a mail to the person, because the login service has informed it already.
 
 ## Permissions
 
@@ -76,7 +86,7 @@ The system publishes the events `user.Created`, `user.Deleted`, `user.EMailChang
 | `nago.user.find_by_mail`            | find a user by mail                        |
 | `nago.user.find_all`                | list all users                             |
 | `nago.user.change_other_password`   | change the password of other users         |
-| `nago.user.delete`                  | delete users                               |
+| `nago.user.delete`                  | delete users, change their deletion mark   |
 | `nago.user.update_other_contact`    | change the contact data of other users     |
 | `nago.user.update_other_roles`      | change the roles of other users            |
 | `nago.user.update_other_permissions`| change the permissions of other users      |
@@ -85,6 +95,11 @@ The system publishes the events `user.Created`, `user.Deleted`, `user.EMailChang
 | `nago.user.change_other_email`      | change the mail address of other users     |
 | `nago.user.export_users`            | export users                               |
 | `nago.user.consent_other`           | set consents of other users                |
+| `nago.user.provision`               | provision accounts on behalf of an external directory |
+
+The members of a group are changed with `nago.user.update_other_groups`. If the group has roles, adding members
+requires `nago.user.update_other_roles` as well, because the new members get these roles. The roles of a group
+and the groups of a role are changed with `nago.user.update_other_roles`.
 
 ## Settings
 
@@ -92,6 +107,27 @@ The global settings type `user.Settings` is edited in the admin center under *Ei
 self-registration, self-service password reset, allowed mail domains, default and anonymous roles and groups,
 the GDPR consents shown at registration and in the profile, required contact fields and the single sign-on
 via the Nago Login Service. See [Settings Management](../settings_management/).
+
+*Nur bestehende Konten* (`SSOExistingOnly`) keeps the single sign-on from creating accounts: it signs in existing
+accounts only and refuses everybody else. Turn it on, if an external directory provisions the accounts by
+[SCIM](../scim_management/).
+
+The allow list of the single sign-on (`SSOAllowList`) holds regular expressions for the mail addresses. An empty
+list allows everybody, an invalid expression allows nobody. It is checked at every sign-in and at every refresh of
+a single sign-on session, so narrowing the list also signs out existing users. An account which the single
+sign-on creates gets the roles and groups of `DefaultSSORoles` and `DefaultSSOGroups`, not those of a
+registration (`DefaultRoles`, `DefaultGroups`). Merging into an existing account keeps its roles and groups.
+
+## Provisioned accounts and deletion mark
+
+An account which an external directory manages by [SCIM](../scim_management/) is marked as provisioned
+(`User.Provisioned`). Its name, mail address and status can only be changed in the directory, the user dialog
+shows them read-only. Its way to sign in is not affected: a password stays, until the first single sign-on
+replaces it. Memberships in provisioned groups belong to the directory as well.
+
+An account may have a deletion mark (`User.DeleteAt`), which the directory sets when it deactivates the account.
+The user list and the user dialog show the date; users with `nago.user.delete` change it or remove the mark there.
+`DeleteDue` deletes all accounts whose mark has been reached; the SCIM module runs it once a day.
 
 ## Self-registration
 
@@ -127,8 +163,43 @@ been opened. Instances which have been created by an older version lack the temp
 
 The admin center shows the card *Konten* in the group *Nutzerverwaltung* to users with `nago.user.find_all`.
 
+The dialog of an account assigns its roles, groups and permissions and lists the roles which it inherits by its
+groups. The members of a single group or role are also edited on the page of the group or role, see
+[Group Management](../group_management/) and [Role Management](../role_management/).
+
+## Account view
+
+The scaffold opens the dialog *Nutzerkonto* by the avatar. It shows avatar and name, the section *Konto* with
+*Profil verwalten* and the switch of the color scheme, the section *Einstellungen* with the link to the admin
+center (only if the user sees any card there), the sign-out and the links to the legal texts. An application with
+a frame of its own shows the same dialog with `uiuser.AccountDialog(wnd, presented)`.
+
+The sections are data with IDs (`uiuser.SectionAccount`, `SectionSettings`, `EntryProfile`, `EntryTheme`,
+`EntryAdminCenter`). `cfg.AddAccountSections` changes them in every account view:
+
+```go
+cfg.AddAccountSections(func(wnd core.Window, sections []uiuser.AccountSectionModel) []uiuser.AccountSectionModel {
+	sections = uiuser.InsertAccountSection(sections, uiuser.SectionAccount, uiuser.AccountSectionModel{
+		ID:    "my-help",
+		Title: "Hilfe",
+		Entries: []uiuser.AccountEntryModel{
+			{ID: "my-help-manual", View: uiuser.AccountAction(flowbiteOutline.QuestionCircle, "Handbuch", func() {
+				wnd.Navigation().ForwardTo("help", nil)
+			})},
+		},
+	})
+
+	return uiuser.RemoveAccountEntry(sections, uiuser.EntryTheme)
+})
+```
+
+The function runs on every render of the view, so keep it cheap. Several registrations run in their order, each
+on the result of the former. A section without entries is not shown. [Web Push](../push_management/) uses it for
+its switch.
+
 ## Related
 
 - [Tutorial: built-in IAM](/docs/examples/tutorial-26-buildin-iam/) shows the bootstrap admin, a custom
   permission and GDPR consents.
 - [Tutorial: SSO](/docs/examples/tutorial-75-sso/)
+- [SCIM Provisioning](../scim_management/) and [Tutorial: SCIM](/docs/examples/tutorial-123-scim/)

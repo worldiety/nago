@@ -6,7 +6,8 @@ weight: 3
 
 ## The render cycle
 
-Each browser tab opens a websocket connection to your server and gets its own `core.Window`. When the tab shows a
+Each browser tab opens a websocket connection to your server, or falls back to HTTP long polling if a proxy blocks
+the websocket (see [Deployment](../deployment/)), and gets its own `core.Window`. When the tab shows a
 page, Nago calls the factory of the [root view](../navigation/) and renders the returned view tree into a
 description which the frontend displays.
 

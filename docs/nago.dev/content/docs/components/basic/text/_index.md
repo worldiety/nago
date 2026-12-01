@@ -55,9 +55,9 @@ Some setters return `DecoredView` instead of `TText`. Call them last in the chai
 | `TextAlignment(align TextAlignment) TText` | TextAlignment sets the position of the Text. |
 | `Underline(b bool) TText` | Underline underlines the Text. |
 | `Visible(visible bool) DecoredView` | Visible decides whether a text is shown. |
-| `WhiteSpace(whiteSpace WhiteSpace) TText` | Sets how white space inside the text is handled. |
+| `WhiteSpace(whiteSpace WhiteSpace) TText` | Sets how white space inside the text is handled: `WhiteSpaceNormal`, `WhiteSpaceNoWrap` or `WhiteSpacePreWrap`, which keeps line breaks and indentation and still wraps long lines. |
 | `WithFrame(fn func(Frame) Frame) DecoredView` | WithFrame sets width, minWidth, maxWidth, height, minHeight and maxHeight using a function. |
-| `WordBreak(wordBreak WordBreak) TText` | Sets where lines may break inside words. |
+| `WordBreak(wordBreak WordBreak) TText` | Sets where lines may break inside words: `WordBreakInherit`, `WordBreakNormal`, `WordBreakBreakAll`, `WordBreakKeepAll` or `WordBreakBreakWord`, which breaks a word only where a line has no other break opportunity. |
 
 ## Related
 

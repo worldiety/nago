@@ -27,12 +27,20 @@ safe place, separate from the backups.
 
 | Use case           | Description                                                                          |
 |--------------------|--------------------------------------------------------------------------------------|
-| `Backup`           | Writes a zip with all stores. Encrypted stores stay encrypted.                        |
+| `Backup`           | Writes a zip with all stores except the derived ones. Encrypted stores stay encrypted. |
 | `Restore`          | Restores the stores from a backup and overwrites existing data. Stores which are not in the backup stay unchanged. |
 | `ExportMasterKey`  | Returns the master key as hex.                                                       |
 | `ReplaceMasterKey` | Writes a new master key into `.masterkey`; it takes effect after a restart.          |
 
 `backup.AsBackupFile` wraps `Backup` into a downloadable file named `backup_<time>.zip`.
+
+## Derived stores
+
+A derived store holds data which its owner derives from other stores, e.g. an index, see
+[Persistence](/docs/concepts/persistence/#derived-stores). A backup leaves it out. Before a restore clears the
+first store, it marks every derived store as invalid and cancels a rebuild which runs through `blob.Derive`. It
+never restores a derived store. At its end, also when it failed, the restore publishes `backup.Restored` on the event bus, and the owners
+rebuild their derived stores. The AI assistant, for example, rebuilds the heads of its conversations this way.
 
 ## Permissions
 

@@ -25,7 +25,9 @@ func main() {
 2. In your function you configure everything. This happens exactly once, before the server starts, so it is the
    place to create stores, enable systems and wire your use cases.
 3. `Run` applies pending migrations, starts the web server and blocks until the process receives `SIGINT` or
-   `SIGTERM`. Then it shuts the application down and calls the functions registered with `cfg.OnDestroy`.
+   `SIGTERM`. Then it shuts the application down and calls the functions registered with `cfg.OnDestroy`. If the
+   application cannot start, because a migration fails or the server cannot open its port, `Run` logs the error,
+   cleans up and ends the process with exit code 1.
 
 Errors during configuration are usually fatal. The tutorials therefore unwrap results with `std.Must` from
 `go.wdy.de/nago/pkg/std`, or `option.Must` and `option.MustZero` from `github.com/worldiety/option`, which panic on
@@ -37,10 +39,12 @@ an error.
 |-----------------------------|-------------------------------------------------------------------------------------------|
 | identity                    | `SetApplicationID`, `SetName`, `SetVersion`, `SetSemanticVersion`, `AppIcon`              |
 | frontend                    | `Serve(vuejs.Dist())`                                                                     |
-| pages                       | `RootView`, `RootViewWithDecoration`, `SetDecorator`, `NewScaffold`, see [Navigation](../navigation/) |
+| pages                       | `RootView`, `RootViewWithDecoration`, `SetDecorator`, `NewScaffold`, see [Navigation](../navigation/); `AddRootViewInterceptor` shows another view instead of any page, e.g. the [onboarding](/docs/systems/onboarding_management/); `EmbeddablePages` for pages in a frame of another site, see [Session Management](/docs/systems/session_management/#pages-in-a-frame-of-another-site) |
+| account view                | `AddAccountSections`, see [User Management](/docs/systems/user_management/#account-view)  |
 | static resources            | `Resource`, e.g. for embedded images                                                      |
+| images                      | `SetImageAccess`, see [Image Management](/docs/systems/image_management/)                 |
 | data                        | `DataDir`, `EntityStore`, `FileStore`, `NDB`, see [Persistence](../persistence/)          |
-| theme                       | `ColorSet`, `ThemeManagement`, see [Theming](../theming/)                                 |
+| theme                       | `SetThemeDefaults`, `ColorSet`, `ThemeManagement`, see [Theming](../theming/)             |
 | systems                     | `StandardSystems`, `UserManagement`, `SessionManagement`, ..., see [Systems](/docs/systems/) |
 | services                    | `AddContextValue`, `Context`, `EventBus`                                                  |
 | server                      | `SetHost`, `SetFPS`, `SetContextPath`, `Debug`                                            |

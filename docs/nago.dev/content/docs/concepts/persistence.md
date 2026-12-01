@@ -33,7 +33,8 @@ The basic storage abstraction is the `blob.Store` from `go.wdy.de/nago/pkg/blob`
 streams. The configurator provides two kinds:
 
 - `cfg.EntityStore(bucket)` for many small values up to a few kilobytes, e.g. serialized entities. All entity
-  stores share the transactional `tdb` database.
+  stores share the transactional `tdb` database. It appends every change to a log and compacts its files in the
+  background.
 - `cfg.FileStore(bucket)` for large blobs from hundreds of kilobytes to gigabytes. Each blob is a file in the
   file system.
 
@@ -96,12 +97,62 @@ holds named engines of a kind:
 See [tutorial-103-ndb](/docs/examples/tutorial-103-ndb/) and
 [tutorial-85-eventsourcing-decide-evolve](/docs/examples/tutorial-85-eventsourcing-decide-evolve/).
 
+## Derived stores
+
+A derived store holds data which you derive from other stores, e.g. an index or a cache, and which you can
+rebuild from them at any time. Open it with `Derived: true`:
+
+```go
+stores, err := cfg.Stores()
+if err != nil {
+	return err
+}
+
+index, err := stores.Open("com.example.myapp.index", blob.OpenStoreOptions{Type: blob.EntityStore, Derived: true})
+if err != nil {
+	return err
+}
+```
+
+A backup leaves a derived store out, because it would not fit the restored data. Before a restore clears the first
+store, it writes the key `blob.InvalidKey` into every derived store. While this key exists, you must not trust the
+derived data. At the end of the restore, also of a failed one, `backup.Restored` is published on the event bus.
+Rebuild the store then, and also at the start, if a restore did not end:
+
+```go
+rebuild := func() {
+	err := blob.Derive(cfg.Context(), index, func(ctx context.Context) error {
+		// clear the index and derive it again from its sources,
+		// return context.Cause(ctx) as soon as ctx is done
+		return blob.Delete(index, blob.InvalidKey)
+	})
+	if err != nil {
+		slog.Error("cannot rebuild the index", "err", err)
+	}
+}
+
+events.SubscribeFor(cfg.EventBus(), func(backup.Restored) { go rebuild() })
+
+// a restore which did not end leaves the mark behind
+if invalid, err := index.Exists(cfg.Context(), blob.InvalidKey); err == nil && invalid {
+	go rebuild()
+}
+```
+
+`blob.Derive` runs at most one rebuild per store at a time and none while a restore invalidates the store. A
+restore which begins during a rebuild cancels its context with the cause `blob.ErrInvalidated` and waits until it
+has returned. Remove `blob.InvalidKey` only after the store has been rebuilt completely.
+
+Whether a store is derived is not persisted: the process knows it from the call of `Open`. Open a derived store
+while configuring the application, so that every backup and restore knows it. Opening it again without `Derived`
+keeps it derived. The AI assistant keeps the heads of its conversations in such a store.
+
 ## Encryption and backups
 
 Sensitive built-in data, e.g. secrets and sessions, is stored encrypted with the master key of the application,
 see [Configuration and deployment](../deployment/#master-key). The
-[backup system](/docs/systems/backup_management/) exports and restores the blob stores; encrypted stores stay
-encrypted and the master key is not part of the backup, so keep it separately.
+[backup system](/docs/systems/backup_management/) exports and restores the blob stores except the derived ones;
+encrypted stores stay encrypted and the master key is not part of the backup, so keep it separately.
 
 ## Related
 

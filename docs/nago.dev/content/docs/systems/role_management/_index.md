@@ -3,8 +3,9 @@ title: Role Management
 ---
 
 Role Management creates and maintains roles. A role bundles [permissions](../permission_management/); users
-which are members of a role get all of its permissions. Role memberships are managed in
-[User Management](../user_management/).
+which are members of a role get all of its permissions. A role can also be assigned to
+[groups](../group_management/), whose members then inherit it. The members and groups of a role are managed on
+the page of the role, the roles of a single user in [User Management](../user_management/).
 
 ![Roles](roles.webp)
 
@@ -43,11 +44,16 @@ assigned to it as usual.
 | `Create`            | Creates a role.                                                               |
 | `Update`            | Updates a role, the system flag cannot be changed.                            |
 | `Upsert`            | Creates or updates a role by its ID.                                          |
-| `Delete`            | Deletes a role, system roles are refused.                                     |
+| `Delete`            | Deletes a role with its memberships and permissions, system roles are refused. |
 | `FindMyRoles`       | Lists the roles the subject is a member of.                                   |
 | `ListPermissions`   | Lists the permissions of a role.                                              |
 | `UpdatePermissions` | Replaces the permissions of a role, refused for system roles.                 |
 | `UpsertPermissions` | Adds permissions to a role and never removes any.                             |
+
+The members and the groups of a role are read and changed by use cases of User Management: `ListRoleMembers`,
+`AddRoleMembers`, `RemoveRoleMembers`, `ListInheritedRoleMembers`, `ListRoleGroups` and `UpdateRoleGroups`.
+The functions `role.Memberships`, `role.Of` and `role.HasMember` read the roles of a member from the
+[ReBAC](../rebac_management/) database, whether assigned directly or inherited by a group.
 
 The events `role.Updated` and `role.Deleted` are published.
 
@@ -61,10 +67,14 @@ The events `role.Updated` and `role.Deleted` are published.
 | `nago.role.update`    | update roles    |
 | `nago.role.delete`    | delete roles    |
 
+Changing the members or the groups of a role requires `nago.user.update_other_roles`.
+
 ## UI
 
-`admin/iam/roles` lists the roles, `admin/iam/roles/role?role=<id>` edits a role and its permissions. The
-admin center shows the card *Rollen* in the group *Nutzerverwaltung*.
+`admin/iam/roles` lists the roles, `admin/iam/roles/role?role=<id>` edits a role and its permissions, its direct
+members and its groups, and lists the users who inherit the role by a group. Members and groups are applied
+immediately, name, description and permissions when the page is saved. The admin center shows the card *Rollen* in the
+group *Nutzerverwaltung*.
 
 ## Related
 

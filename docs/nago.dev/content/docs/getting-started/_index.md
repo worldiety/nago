@@ -11,7 +11,7 @@ REST API between your frontend and your backend.
 
 - **Server-driven UI.** Your Go code describes the user interface as a tree of views, e.g.
   `VStack(Text("hello"), PrimaryButton(save).Title("Save"))`. Nago renders this tree on the server and sends it
-  over a websocket to the browser.
+  over a websocket to the browser, or by HTTP long polling, if a proxy blocks the websocket.
 - **Embedded frontend.** A generic Vue.js frontend, shipped in the Nago module and embedded into your binary,
   displays the tree and sends user events like clicks and inputs back to the server. Your event handlers are
   plain Go functions.

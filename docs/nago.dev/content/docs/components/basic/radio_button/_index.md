@@ -4,8 +4,9 @@ title: Radio Button
 
 A radio button is one option of a group in which exactly one option is selected. Create the group with
 `AutoRadioStateGroup`, which keeps one `*core.State[bool]` per option and clears all others when one is selected,
-and bind each radio button to its state. In forms you usually want the [Radio Button Field](../radiobutton_field/),
-which adds a label.
+and bind each radio button to its state. `Label` shows a text next to the radio button, which is connected to its
+input, so a click on the text selects the option and screen readers read it. In forms you usually want the
+[Radio Button Field](../radiobutton_field/), which takes the group and the index of its option.
 
 ![Radio Button](radio_button.webp)
 
@@ -33,7 +34,8 @@ HStack(
 | `Disabled(disabled bool) TRadioButton` | Disabled disables the radio button when set to true, preventing user interaction. |
 | `ID(id string) TRadioButton` | Assigns a unique identifier to the radio button. |
 | `InputChecked(input *core.State[bool]) TRadioButton` | InputChecked binds the radio button to the given state, enabling two-way data binding so that the selected state is synchronized with external logic. |
-| `Name(name string) TRadioButton` | Name defines the name of the checkbox. |
+| `Label(label string) TRadioButton` | Label defines the label of the radio button. |
+| `Name(name string) TRadioButton` | Name defines the name of the radio button. |
 | `Value(checked bool) TRadioButton` | Value sets the initial selected state of the radio button. |
 | `Visible(v bool) TRadioButton` | Visible controls the visibility of the radio button. |
 

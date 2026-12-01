@@ -53,6 +53,33 @@ shots:
   - example: example/gallery/basic
     path: /webview
     out: content/docs/components/basic/webview/webview.webp
+  - example: example/gallery/basic
+    path: /time-field
+    out: content/docs/components/basic/time_field/time_field.webp
+  - example: example/gallery/basic
+    path: /color-picker
+    out: content/docs/components/basic/color_picker/color_picker.webp
+  - example: example/gallery/basic
+    path: /sheet
+    out: content/docs/components/basic/sheet/sheet.webp
+    # the five columns fill the full width of the sheet, the cells below the scroller are not part of the crop
+    width: 678
+    crop: .sheet
+    steps:
+      - wait: 1s
+  - example: example/gallery/basic
+    path: /week-calendar
+    out: content/docs/components/basic/week_calendar/week_calendar.webp
+  - example: example/gallery/basic
+    path: /threejs
+    out: content/docs/components/basic/threejs/threejs.webp
+    steps:
+      - wait: 1s
+  - example: example/gallery/basic
+    path: /canvas2
+    out: content/docs/components/basic/canvas2/canvas2.webp
+    steps:
+      - wait: 1s
 
   # feedback and overlay
   - example: example/gallery/basic

@@ -3,7 +3,8 @@ title: Toggle Field
 ---
 
 A toggle field combines a toggle with a label, a supporting text and an error text, like the other form
-fields. Use it for on/off settings in forms.
+fields. Use it for on/off settings in forms. In a narrow space, the toggle keeps its size, while the texts wrap and
+even break long words. Screen readers announce the field as a switch with the label as its name.
 
 ![Toggle Field](toggle_field.webp)
 

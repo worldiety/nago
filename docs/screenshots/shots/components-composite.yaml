@@ -139,3 +139,6 @@ shots:
   - example: example/gallery/composite
     path: /markdown
     out: content/docs/components/composite/markdown/markdown.webp
+  - example: example/gallery/composite
+    path: /color-picker-field
+    out: content/docs/components/composite/color_picker_field/color_picker_field.webp

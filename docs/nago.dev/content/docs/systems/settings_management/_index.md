@@ -5,6 +5,8 @@ title: Settings Management
 Settings Management stores global settings: one instance per settings type for the whole application. Other
 systems keep their configuration here, for example the user settings (registration, password reset, consents,
 single sign-on) and the theme. Every settings type gets a form in the admin center, generated from its struct.
+It also stores the settings of a person: one record per account and settings type, e.g. the preferences of a
+user.
 
 ![User settings](user-settings.webp)
 
@@ -46,14 +48,47 @@ settings.WriteGlobal(settingsMgmt.UseCases.StoreGlobal, s)
 
 Call `LoadGlobal` and `StoreGlobal` directly to check the permissions of a subject and handle errors.
 
+## Settings of a person
+
+A settings type of a person implements `settings.UserSettings` and is registered as an enum variant of it. Its
+zero value is the default:
+
+```go
+type MyPreferences struct {
+	CompactList bool   `json:"compactList"`
+	StartPage   string `json:"startPage"`
+}
+
+func (MyPreferences) UserSettings() bool { return true }
+
+var _ = enum.Variant[settings.UserSettings, MyPreferences](enum.Rename[MyPreferences]("com.example.myapp.preferences"))
+```
+
+`LoadMySettings` and `StoreMySettings` always read and write the record of the account of the subject, never the
+one of another account. They need no permission.
+
+```go
+prefs := settings.MySettings[MyPreferences](wnd.Subject(), settingsMgmt.UseCases.LoadMySettings)
+prefs.CompactList = true
+if err := settingsMgmt.UseCases.StoreMySettings(wnd.Subject(), prefs); err != nil {
+	return err
+}
+```
+
+`settings.MySettings` returns the zero value and logs the error, if the settings cannot be loaded. Without a
+record, and for a subject without an account, e.g. an anonymous one, `LoadMySettings` returns the zero value.
+`StoreMySettings` fails with `settings.ErrNoAccount` for a subject without an account and does not write
+unchanged settings again. The records of an account are deleted together with the account. There is no admin
+page for the settings of a person; your application shows its own form.
+
 ## Use cases
 
-| Use case      | Description                                                                     |
-|---------------|---------------------------------------------------------------------------------|
-| `LoadGlobal`  | Loads the global instance of a settings type, or its zero value.                |
-| `StoreGlobal` | Saves a global settings instance and publishes `settings.GlobalSettingsUpdated`. |
-
-`LoadMySettings` and `StoreMySettings` for per-user settings are declared but not implemented yet.
+| Use case          | Description                                                                          |
+|-------------------|--------------------------------------------------------------------------------------|
+| `LoadGlobal`      | Loads the global instance of a settings type, or its zero value.                     |
+| `StoreGlobal`     | Saves a global settings instance and publishes `settings.GlobalSettingsUpdated`.     |
+| `LoadMySettings`  | Loads the settings of a type of the account of the subject, or the zero value.       |
+| `StoreMySettings` | Saves the settings of a type for the account of the subject.                          |
 
 ## Permissions
 

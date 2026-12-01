@@ -24,7 +24,8 @@ Sections of `content/docs/`:
    permissions, persistence, theming, localization, deployment.
 3. `architecture/` the architecture style of the speclink profile `go_nago_ddd1`.
 4. `speclink/` what speclink is for, in plain language, and how to use it in a Nago project.
-5. `components/` one page per UI component, grouped into basic, layout, composite and feedback-and-overlay.
+5. `components/` one page per UI component, grouped into basic, layout, composite, feedback-and-overlay
+   and utility.
 6. `systems/` one page per system (user management, mail, ...).
 7. `examples/` one page per tutorial in `example/cmd`.
 

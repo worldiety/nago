@@ -31,7 +31,18 @@ them live in package `presentation/ui`; a few have their own package below it.
 - [Toggle](toggle/): a switch with immediate effect
 - [Select](select/): a single choice from a list
 - [Slider](slider/): a number or a range
+- [Time Field](time_field/): a time of day, typed as text
+- [Color Picker](color_picker/): any color, picked in an area or typed
 
 Inputs bind to a `*core.State`, see the setters `InputValue` or `InputChecked`. Also pass the current value of the
 state to the constructor, e.g. `Checkbox(checked.Get()).InputValue(checked)`: most inputs display the constructor
 value, not the state.
+
+**Data and planning**
+
+- [Sheet](sheet/): a spreadsheet like table for large data
+- [Week Calendar](week_calendar/): events on up to seven days over a time axis
+
+**Programs in the browser**
+
+- [ThreeJS](threejs/) and [Canvas2](canvas2/): 3D scenes and 2D drawings, which a Go program renders in the browser

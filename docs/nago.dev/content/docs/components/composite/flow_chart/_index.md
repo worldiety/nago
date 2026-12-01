@@ -39,6 +39,24 @@ func view(wnd core.Window) core.View {
 Bind a `*core.State[flowchart.Model]` with `InputValue` to keep the positions of dragged nodes, and a
 state with `ActionValue` to react to clicks.
 
+`Toolbar` places buttons on the canvas. `FlowChartToolbarActionZoomIn` and `FlowChartToolbarActionZoomOut` zoom one
+step within `MinZoom` and `MaxZoom`, `FlowChartToolbarActionFitView` zooms and pans so that all nodes are visible,
+and `FlowChartToolbarActionAutoLayout` arranges the nodes anew in the direction of the layout:
+
+```go
+flowchart.FlowChart(model).
+    Toolbar(flowchart.Toolbar{
+        Position:    flowchart.FlowChartToolbarPositionTopRight,
+        Orientation: flowchart.FlowChartToolbarOrientationVertical,
+        Actions: []flowchart.FlowChartToolbarAction{
+            flowchart.FlowChartToolbarActionZoomIn,
+            flowchart.FlowChartToolbarActionZoomOut,
+            flowchart.FlowChartToolbarActionFitView,
+            flowchart.FlowChartToolbarActionAutoLayout,
+        },
+    })
+```
+
 ## Constructors
 
 ```go

@@ -31,7 +31,8 @@ func view(wnd core.Window) core.View {
 ```
 
 `MenuGroup(items ...TMenuItem)` creates a group, `MenuItem(action, content)` an item. Use
-`TMenuGroup.CustomContent` to show an arbitrary view instead of the items.
+`TMenuGroup.CustomContent` to show an arbitrary view instead of the items. `TMenuItem.AccessibilityLabel` sets the
+label which screen readers read for an item, e.g. if its content is only an icon.
 
 ## Constructors
 

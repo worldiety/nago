@@ -2,9 +2,11 @@
 title: Picker
 ---
 
-The picker selects one or more values from a slice. The field shows the current selection, a click
-opens a dialog with all values. With more than 10 values, the dialog shows a quick filter. Values are
-shown by `Stringer`, by their `String` method or by `ItemRenderer2`.
+The picker selects one or more values from a slice. A read-only [text field](../../basic/text_field/) shows the
+label and the current selection, a click opens a dialog with all values. With `ItemPickedRenderer`, your view shows
+the selection instead of the text field. With more than 10 values, the dialog shows a quick filter. Values are
+shown by `Stringer`, by their `String` method or by `ItemRenderer2`. The radio buttons or checkboxes of the dialog
+share the name set by `Name`, or a generated one, so the browser and screen readers treat them as one group.
 
 ![Picker](picker.webp)
 
@@ -77,6 +79,7 @@ Picker takes the given slice and state to represent the selection.
 | `ItemRenderer(fn func(T) core.View) TPicker[T]` | Deprecated: use ItemRenderer2 ItemRenderer can be customized to return a non-text view for the given T. This is shown within the picker popup. |
 | `ItemRenderer2(fn func(wnd core.Window, item T, state *core.State[bool]) core.View) TPicker[T]` | ItemRenderer2 can be customized to return a non-text view for the given T. This is shown within the picker popup. |
 | `MultiSelect(mv bool) TPicker[T]` | MultiSelect is by default false. |
+| `Name(name string) TPicker[T]` | Name sets the picker's name, just like you would set the name of a text input. |
 | `Padding(padding ui.Padding) ui.DecoredView` | Padding sets the inner padding. |
 | `QuickFilterSupported(flag bool) TPicker[T]` | QuickFilterSupported sets the quick-filter-support and if true and values contains more than 10 items, the quick filter is shown. |
 | `SelectAllSupported(flag bool) TPicker[T]` | SelectAllSupported sets the select-all-support and if true and multiSelect is enabled, a checkbox to select all is shown. |

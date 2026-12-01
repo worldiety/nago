@@ -37,7 +37,7 @@ PasswordField represents a secret entered by the user.
 
 | Method | Description |
 |--------|-------------|
-| `AccessibilityLabel(label string) DecoredView` | AccessibilityLabel sets an accessibility label for screen readers. |
+| `AccessibilityLabel(label string) DecoredView` | AccessibilityLabel is a placeholder and has no effect yet. |
 | `AutoComplete(autoComplete bool) TPasswordField` | AutoComplete enables or disables browser autocomplete for the field. |
 | `Autocomplete(tags string) TPasswordField` | Autocomplete defines the autocomplete tags of the input |
 | `Border(border Border) DecoredView` | Border sets the border styling of the field. |

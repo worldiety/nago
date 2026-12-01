@@ -4,6 +4,8 @@ title: Palette Picker
 
 The palette picker selects a color from a predefined palette. The field shows the current color, a
 click opens a dialog with the palette. `colorpicker.DefaultPalette` contains a balanced set of colors.
+Screen readers announce the colors by name: `colorpicker.ColorNames` names each color of the palette, so that
+similar colors can still be told apart, e.g. "Red 1" and "Red 2", and `colorpicker.ColorName` names a single color.
 
 ![Palette Picker](palette_picker.webp)
 
@@ -35,7 +37,7 @@ PalettePicker creates a color picker with the given label which offers the color
 |--------|-------------|
 | `AccessibilityLabel(label string) ui.DecoredView` | AccessibilityLabel sets the label for screen readers. |
 | `Border(border ui.Border) ui.DecoredView` | Border sets the border. |
-| `Dialog(pickerPresented *core.State[bool]) core.View` | Dialog returns the dialog view as if pressed on the actual button. |
+| `Dialog(wnd core.Window, pickerPresented *core.State[bool]) core.View` | Dialog returns the dialog view as if pressed on the actual button. |
 | `Disabled(disabled bool) TPalettePicker` | Disabled disables the user interaction. |
 | `ErrorText(text string) TPalettePicker` | ErrorText sets a validation message below the field. |
 | `Frame(frame ui.Frame) ui.DecoredView` | Frame sets the layout frame. |
@@ -50,4 +52,5 @@ PalettePicker creates a color picker with the given label which offers the color
 ## Related
 
 - [Picker](../picker/)
+- [Color Picker](../../basic/color_picker/) and [Color Picker Field](../color_picker_field/)
 - Tutorial [tutorial-33-colorpicker](/docs/examples/tutorial-33-colorpicker/)

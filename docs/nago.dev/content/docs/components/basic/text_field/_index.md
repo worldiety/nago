@@ -5,7 +5,8 @@ title: Text Field
 A text field lets the user enter text. It has a label, an optional supporting text, an error text and leading or
 trailing views like icons. Bind it to a `*core.State[string]` with `InputValue`; the state is updated while the
 user types, debounced by 500ms by default. Set `Lines` for a multi-line text area. `IntField` and `FloatField`
-are text fields for numbers which bind to an `int64` or `float64` state.
+are text fields for numbers which bind to an `int64` or `float64` state. A field with `ReadOnly(true)` shows its
+value, which the user can select and copy but not change, and is skipped by the Tab key.
 
 ![Text Field](text_field.webp)
 
@@ -47,7 +48,7 @@ Some setters return `DecoredView` instead of `TTextField`. Call them last in the
 
 | Method | Description |
 |---|---|
-| `AccessibilityLabel(label string) DecoredView` | AccessibilityLabel is a placeholder implementation and has no effect yet. |
+| `AccessibilityLabel(label string) DecoredView` | Sets the label which screen readers read for the input instead of the visible label. |
 | `Autocomplete(tags string) TTextField` | Autocomplete defines the autocomplete tags of the input. |
 | `Border(border Border) DecoredView` | Border is a placeholder implementation and has no effect yet. |
 | `ClearButton(clearButton bool) TTextField` | ClearButton defines whether the text field should show a clear button. |
@@ -70,6 +71,7 @@ Some setters return `DecoredView` instead of `TTextField`. Call them last in the
 | `Optional(optional bool) TTextField` | Optional defines whether the text field is optional. |
 | `Padding(padding Padding) DecoredView` | Padding sets the input field's padding. |
 | `Placeholder(placeholder string) TTextField` | Placeholder sets the input's placeholder text. |
+| `ReadOnly(readOnly bool) TTextField` | ReadOnly sets the input field to read-only mode, preventing user edits while still allowing text selection and copying. |
 | `ShowZero(showZero bool) TTextField` | ShowZero defines wheter the '0' character should be displayed for empty/zero values in number fields. |
 | `SizeByContent(sizeByContent bool) TTextField` | SizeByContent sizes the input field (or text area) by its content, using the CSS property `field-sizing: content`. |
 | `Step(step int) TTextField` | Step defines the step size to increase/decrease number values stepwise. |
@@ -84,6 +86,7 @@ Some setters return `DecoredView` instead of `TTextField`. Call them last in the
 ## Related
 
 - [Password Field](/docs/components/composite/password_field/)
+- [Time Field](../time_field/)
 - [Select](../select/)
 - [Slider](../slider/)
 - Tutorials: [Text field](/docs/examples/tutorial-12-textfield/), [Multiline text field](/docs/examples/tutorial-84-multiline-textfield/)

@@ -5,7 +5,7 @@ weight: 1
 
 ## Requirements
 
-- **Go 1.27 or newer.** The `go` directive in Nago's
+- **Go 1.27.3 or newer.** The `go` directive in Nago's
   [go.mod](https://github.com/worldiety/nago/blob/main/go.mod) requires it. With an older but recent Go
   installation, the Go command downloads the required toolchain automatically, unless you have set
   `GOTOOLCHAIN=local`.
