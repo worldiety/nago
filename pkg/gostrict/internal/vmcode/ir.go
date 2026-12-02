@@ -150,6 +150,9 @@ type (
 		x      expr
 		method string
 		args   []expr
+		// site is the position of the call like [eHost.site], with which a method of a header package runs, see
+		// [compiler.libMethod]
+		site int32
 	}
 	// eTypeIs tells, whether the interface value x holds a value of type v.
 	eTypeIs struct {

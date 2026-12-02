@@ -888,7 +888,7 @@ func (g *gen) call(x expr) layout {
 			}
 			g.exprTo(a, at.add(off))
 		}
-		site.method, site.args, site.argsL = e.method, at, pt.l
+		site.method, site.args, site.argsL, site.site = e.method, at, pt.l, e.site
 		site.base = g.top
 		g.alloc(x.typ().l)
 		g.f.calls = append(g.f.calls, site)

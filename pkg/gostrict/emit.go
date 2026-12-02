@@ -916,6 +916,14 @@ func (e *emitter) methodTable(t types.Type) string {
 		if fn.Signature().TypeParams().Len() > 0 || named == nil || !dynamic[fn.Name()] {
 			continue
 		}
+		if isOpaque(named) {
+			// a method of a list, map, outbox or option, which is inlined at its call, like the direct call
+			// (R-SCRIPT-HOST-IFACE of wokoda)
+			if fn.Exported() && opaqueMethods[named.Obj().Name()+"."+fn.Name()] {
+				entries = append(entries, fmt.Sprintf("%s: %s", fn.Name(), e.opaqueEntry(named, fn)))
+			}
+			continue
+		}
 		if src, ok := e.decls[fn.Origin()]; ok && src.pkg.Kind == KindHeader {
 			if fn.Exported() {
 				entries = append(entries, fmt.Sprintf("%s: %s", fn.Name(), e.externName(fn.Origin(), nil, src, fn.Pos())))
@@ -932,6 +940,31 @@ func (e *emitter) methodTable(t types.Type) string {
 
 	fmt.Fprintf(&e.out, "const %s = { %s };\n", name, strings.Join(entries, ", "))
 	return name
+}
+
+// opaqueMethods are the methods of the types, which are inlined at their call, see [fnCtx.opaqueMethod], by the name
+// of the type and of the method.
+var opaqueMethods = map[string]bool{
+	"List.Len": true, "List.Get": true, "List.GetOr": true, "List.Set": true, "List.Append": true, "List.Pop": true,
+	"List.Delete": true, "List.Clone": true, "List.All": true, "List.Values": true,
+	"Frozen.Len": true, "Frozen.Get": true, "Frozen.GetOr": true, "Frozen.All": true, "Frozen.Values": true,
+	"Out.Send": true, "Out.Len": true, "Out.Values": true,
+	"Map.Len": true, "Map.Get": true, "Map.GetOr": true, "Map.Has": true, "Map.Set": true, "Map.Delete": true,
+	"Map.All": true, "Map.Keys": true,
+	"Option.Get": true, "Option.Or": true, "Option.IsSome": true,
+}
+
+// opaqueEntry returns the entry of the method fn of the type named, which is inlined at its call, in a table of
+// methods: a function, which takes the receiver and the arguments of a call of the method of an interface, the
+// variadic ones as an array, and calls it like a direct call.
+func (e *emitter) opaqueEntry(named *types.Named, fn *types.Func) string {
+	params := make([]string, fn.Signature().Params().Len())
+	for i := range params {
+		params[i] = fmt.Sprintf("$a%d", i)
+	}
+	c := &fnCtx{e: e}
+	js := c.opaqueMethod(named, fn.Name(), "$r", paramArgs(params), fn.Pos())
+	return "((" + strings.Join(append([]string{"$r"}, params...), ", ") + ") => (" + js + "))"
 }
 
 func (e *emitter) pkgPrefixOf(t types.Type) string {

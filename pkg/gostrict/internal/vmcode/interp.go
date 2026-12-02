@@ -42,6 +42,9 @@ type Machine struct {
 	fast  int
 	// site is the position of the call of the innermost function of the host, which runs, see [Machine.Site]
 	site int32
+	// ifaceSite is the position of the call of a method of an interface, which calls a method of a header package,
+	// see [ifaceSite]
+	ifaceSite int32
 }
 
 // vmError ends a call of the instance, e.g. because the context ended.
@@ -122,6 +125,10 @@ func (m *Machine) callIface(cs *callSite, v any, bn, bs, br int) {
 	}
 	at := base.add(layout{int32(len(rn)), int32(len(rs)), int32(len(rr))})
 	fn := mr.fn
+	if mr.host {
+		// the function of the host, which fn calls at once, runs with the position of this call
+		m.ifaceSite = cs.site
+	}
 	m.ensure(int(max(base.n+fn.frame.n, at.n+cs.argsL.n)), int(max(base.s+fn.frame.s, at.s+cs.argsL.s)), int(max(base.r+fn.frame.r, at.r+cs.argsL.r)))
 	args := layout{int32(bn) + cs.args.n, int32(bs) + cs.args.s, int32(br) + cs.args.r}
 	copy(m.n[at.n:at.n+cs.argsL.n], m.n[args.n:])

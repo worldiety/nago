@@ -218,6 +218,9 @@ func (m *Machine) callHost(x *extern, site int32, base layout) {
 		args[i] = m.hostArg(t, m.n[off.n:], m.s[off.s:], m.r[off.r:])
 		off = off.add(t.l)
 	}
+	if site == ifaceSite {
+		site = m.ifaceSite
+	}
 	prev := m.site
 	m.site = site
 	res := m.host.Call(x.idx, args)

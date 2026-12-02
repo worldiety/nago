@@ -42,6 +42,10 @@ type compiler struct {
 	globalList []*global
 	// branches counts the codes of the branches out of the bodies of ranges
 	branches int32
+	// hostMethods are the functions of libMethod, which call the host
+	hostMethods map[*Func]bool
+	// dynamic are the names of the methods, which the program calls through an interface, see dynamicMethods
+	dynamic map[string]bool
 }
 
 type funcDecl struct {
@@ -84,6 +88,8 @@ func Compile(src *Source) (p *Program, err error) {
 		sk:      map[string]int32{},
 		typeIdx: map[*tinfo]int32{},
 		tctx:    types.NewContext(),
+
+		hostMethods: map[*Func]bool{},
 	}
 	defer func() {
 		if r := recover(); r != nil {
@@ -1679,11 +1685,16 @@ func (l *fnLower) libCall(fn *types.Func, recvArgs, targs []types.Type, sig *typ
 	if len(targs) > 0 {
 		key += "[" + hostTypeArgs(targs) + "]"
 	}
-	var site int32
-	if l.c.src.ErrorPos != nil && at.IsValid() {
-		site = int32(l.c.src.ErrorPos(at)) + 1
+	return &eHost{t: res, ext: l.c.extern(key, recv, sig, pos), args: args, site: l.c.site(at)}
+}
+
+// site returns the index of the position at in the table of the bundle plus one, or zero without a position, see
+// [Machine.Site].
+func (c *compiler) site(at token.Pos) int32 {
+	if c.src.ErrorPos == nil || !at.IsValid() {
+		return 0
 	}
-	return &eHost{t: res, ext: l.c.extern(key, recv, sig, pos), args: args, site: site}
+	return int32(c.src.ErrorPos(at)) + 1
 }
 
 // iterator returns the iterator of a list, an outbox or a map as a value, e.g. it := l.All() outside of a range,

@@ -23,9 +23,15 @@ type methodRef struct {
 	fn *Func
 	// deref is set, if the type is a pointer and the method takes the value, which it points to
 	deref bool
+	// host is set, if fn calls a function of the host for a method of a header package, see [compiler.libMethod]: the
+	// function of the host runs with the position of the call of the method of the interface, see [Machine.Site]
+	host bool
 }
 
-// methodsFor adds the methods of the interface to the table of the type v, whose values the program boxes.
+// methodsFor adds the methods of the interface to the table of the type v, whose values the program boxes: a method of
+// the program, or an exported method of the library or of a header package, e.g. a method of a handle, which the host
+// implements, or list.List.Len, which the call of a method of the interface calls like a direct call at a value of v
+// (R-SCRIPT-HOST-IFACE of wokoda).
 func (c *compiler) methodsFor(v *tinfo, iface types.Type, pos token.Pos) {
 	it, ok := iface.Underlying().(*types.Interface)
 	if !ok || v.t == nil {
@@ -40,10 +46,6 @@ func (c *compiler) methodsFor(v *tinfo, iface types.Type, pos token.Pos) {
 		if !ok {
 			continue
 		}
-		if p, ok := c.pkgs[fn.Pkg().Path()]; !ok || !p.User {
-			// a method of a handle, e.g. the marker of ui.View, which only the host calls
-			continue
-		}
 		var recvArgs []types.Type
 		if n, ok := types.Unalias(derefType(v.t)).(*types.Named); ok {
 			for t := range n.TypeArgs().Types() {
@@ -51,11 +53,115 @@ func (c *compiler) methodsFor(v *tinfo, iface types.Type, pos token.Pos) {
 			}
 		}
 		_, ptrRecv := fn.Signature().Recv().Type().(*types.Pointer)
+		ref := &methodRef{deref: v.kind == kPtr && !ptrRecv}
+		switch {
+		case c.user(fn):
+			ref.fn = c.funcFor(fn, recvArgs, nil)
+		case !fn.Exported() || !c.dynamicMethods()[fn.Name()] || !c.libImplemented(fn):
+			// a method, which only the host calls, e.g. the marker isView of ui.View, which the program does not
+			// call through an interface, like the table of the JavaScript, or which has no implementation in the
+			// vm, e.g. one, which runs only in the browser
+			continue
+		default:
+			ref.fn, ref.host = c.libMethod(v, fn, recvArgs, ref.deref, pos)
+		}
 		if v.methods == nil {
 			v.methods = map[string]*methodRef{}
 		}
-		v.methods[m.Name()] = &methodRef{fn: c.funcFor(fn, recvArgs, nil), deref: v.kind == kPtr && !ptrRecv}
+		v.methods[m.Name()] = ref
 	}
+}
+
+// dynamicMethods returns the names of the methods, which the program calls through an interface or a type parameter,
+// like the emitter of the JavaScript, whose bundle names the functions of the host, which the tables call.
+func (c *compiler) dynamicMethods() map[string]bool {
+	if c.dynamic != nil {
+		return c.dynamic
+	}
+	c.dynamic = map[string]bool{"Error": true}
+	for _, p := range c.src.Packages {
+		if !p.User || p.Info == nil {
+			continue
+		}
+		for _, sel := range p.Info.Selections {
+			fn, ok := sel.Obj().(*types.Func)
+			if !ok || sel.Kind() == types.FieldVal {
+				continue
+			}
+			if types.IsInterface(sel.Recv()) || types.IsInterface(fn.Signature().Recv().Type()) {
+				c.dynamic[fn.Name()] = true
+			}
+		}
+	}
+	return c.dynamic
+}
+
+// libImplemented tells, whether a direct call of fn of the library or of a header package compiles: an iterator, a
+// native or a function, which the host implements, see [fnLower.libCall].
+func (c *compiler) libImplemented(fn *types.Func) bool {
+	key := libKey(fn)
+	switch key {
+	case listPath + ".List.All", listPath + ".Frozen.All", listPath + ".List.Values", listPath + ".Frozen.Values",
+		msgPath + ".Out.Values", dictPath + ".Map.All", dictPath + ".Map.Keys":
+		return true
+	}
+	if _, ok := simpleNatives[key]; ok {
+		return true
+	}
+	if _, ok := genericNatives[key]; ok {
+		return true
+	}
+	if _, ok := mathFuncs[key]; ok {
+		return true
+	}
+	if _, ok := mathFuncs2[key]; ok {
+		return true
+	}
+	return c.pkgs[fn.Pkg().Path()] != nil && c.src.Hosted[key]
+}
+
+// ifaceSite is the site of the call of the host in a function of [compiler.libMethod]: the function of the host runs
+// with the site of the call of the method of the interface, see [Machine.callIface].
+const ifaceSite = -1
+
+// libMethod returns the function in the table of methods of the type v, which calls the method fn of the library or
+// of a header package like a direct call at a value of v does, see [fnLower.libCall]: the same native, iterator or
+// function of the host, e.g. the replacement of a function, which a host replaces, and which wraps the function
+// arguments like at a direct call. The function takes the receiver like a method of the program, see
+// [Machine.callIface]. It tells, whether it calls the host.
+func (c *compiler) libMethod(v *tinfo, fn *types.Func, recvArgs []types.Type, deref bool, pos token.Pos) (*Func, bool) {
+	key := libKey(fn) + "$iface[" + typeKey(v.t) + "]"
+	if f, ok := c.funcs[key]; ok {
+		return f, c.hostMethods[f]
+	}
+	recvT := v.t
+	if deref {
+		recvT = derefType(v.t)
+	}
+	msig := fn.Signature()
+	sig := types.NewSignatureType(nil, nil, nil, msig.Params(), msig.Results(), msig.Variadic())
+	l := c.newFnLower(nil, nil)
+	l.pkg = fn.Pkg()
+	f := &Func{name: key, params: l.paramTuple(types.NewVar(pos, fn.Pkg(), "", recvT), sig), results: l.tupleOf(sig.Results())}
+	l.f = f
+	f.closure = &Closure{fn: f}
+	c.funcs[key] = f
+	c.out.funcs = append(c.out.funcs, f)
+	var args []expr
+	for _, pt := range f.params.elems {
+		p := l.newLocal("p", pt)
+		args = append(args, &eLocal{t: pt, v: p})
+	}
+	call := l.libCall(fn, recvArgs, nil, sig, pos, token.NoPos, args[0], args)
+	h, host := call.(*eHost)
+	if host {
+		h.site = ifaceSite
+		c.hostMethods[f] = true
+	}
+	l.returnCall(call)
+	f.body = append(l.prologue, l.body...)
+	f.locals = l.frame
+	return f, host
 }
 
 // box boxes the value e of a concrete type into the interface to.
@@ -68,7 +174,7 @@ func (l *fnLower) box(pos token.Pos, e expr, to *tinfo) expr {
 // ifaceCall calls the method of the interface value x.
 func (l *fnLower) ifaceCall(se *ast.SelectorExpr, call *ast.CallExpr) expr {
 	sig := l.sub(l.info.TypeOf(se)).(*types.Signature)
-	return &eCallIface{t: l.tupleOf(sig.Results()), x: l.expr(se.X), method: se.Sel.Name, args: l.args(call, sig, nil)}
+	return &eCallIface{t: l.tupleOf(sig.Results()), x: l.expr(se.X), method: se.Sel.Name, args: l.args(call, sig, nil), site: l.c.site(se.Sel.Pos())}
 }
 
 // typeSwitch lowers a type switch over a sealed interface into a chain of comparisons of the dynamic type.
@@ -278,7 +384,9 @@ func (l *fnLower) methodValue(se *ast.SelectorExpr, sel *types.Selection) expr {
 	res := inner.f.results
 	var call expr
 	if recvT.kind == kIface || recvT.kind == kError {
-		call = &eCallIface{t: res, x: &eLocal{t: cp.t, v: cp}, method: se.Sel.Name, args: args}
+		// a method of a header package runs with the position, where the program creates the value, like the
+		// method value of a concrete type
+		call = &eCallIface{t: res, x: &eLocal{t: cp.t, v: cp}, method: se.Sel.Name, args: args, site: l.c.site(se.Sel.Pos())}
 	} else {
 		var recvArgs []types.Type
 		if n, ok := types.Unalias(derefType(recvT.t)).(*types.Named); ok {
