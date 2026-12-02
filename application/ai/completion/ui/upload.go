@@ -90,18 +90,29 @@ func uploadButton(wnd core.Window, staged *core.State[[]stagedFile], disabled bo
 					picked = append(picked, stagedFile{Name: f.Name(), Mime: detectUploadMime(f.Name(), mimeStr), Data: data})
 				}
 
+				stage := func(sf stagedFile) {
+					wnd.Post(func() {
+						staged.Set(append(staged.Get(), sf))
+					})
+				}
+
+				if check == nil {
+					// staged right away, so a send right after the pick takes the files along
+					for _, sf := range picked {
+						stage(sf)
+					}
+					return
+				}
+
+				// the check may ask the provider for its models, which must not block the import
 				go func() {
 					for _, sf := range picked {
-						if check != nil {
-							if err := check(sf); err != nil {
-								wnd.Post(func() { alert.ShowBannerError(wnd, err) })
-								continue
-							}
+						if err := check(sf); err != nil {
+							wnd.Post(func() { alert.ShowBannerError(wnd, err) })
+							continue
 						}
 
-						wnd.Post(func() {
-							staged.Set(append(staged.Get(), sf))
-						})
+						stage(sf)
 					}
 				}()
 			},
