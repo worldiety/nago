@@ -43,8 +43,10 @@ type contentEnvelope struct {
 	Display   string          `json:"display,omitempty"`
 
 	// server
-	Raw      json.RawMessage `json:"raw,omitempty"`
-	Provider string          `json:"provider,omitempty"`
+	Raw json.RawMessage `json:"raw,omitempty"`
+
+	// server / thinking / redacted_thinking
+	Provider string `json:"provider,omitempty"`
 
 	// redacted_thinking
 	Data string `json:"data,omitempty"`
@@ -67,9 +69,9 @@ func marshalContent(c Content) (contentEnvelope, error) {
 	case ServerBlock:
 		return contentEnvelope{Type: contentTypeServer, Raw: v.Raw, Provider: v.Provider}, nil
 	case Thinking:
-		return contentEnvelope{Type: contentTypeThinking, Text: v.Text, Signature: v.Signature}, nil
+		return contentEnvelope{Type: contentTypeThinking, Text: v.Text, Signature: v.Signature, Provider: v.Provider}, nil
 	case RedactedThinking:
-		return contentEnvelope{Type: contentTypeRedacted, Data: v.Data}, nil
+		return contentEnvelope{Type: contentTypeRedacted, Data: v.Data, Provider: v.Provider}, nil
 	case Media:
 		m := v
 		return contentEnvelope{Type: contentTypeMedia, Media: &m}, nil
@@ -95,9 +97,9 @@ func (e contentEnvelope) toContent() (Content, error) {
 	case contentTypeServer:
 		return ServerBlock{Raw: e.Raw, Provider: e.Provider}, nil
 	case contentTypeThinking:
-		return Thinking{Text: e.Text, Signature: e.Signature}, nil
+		return Thinking{Text: e.Text, Signature: e.Signature, Provider: e.Provider}, nil
 	case contentTypeRedacted:
-		return RedactedThinking{Data: e.Data}, nil
+		return RedactedThinking{Data: e.Data, Provider: e.Provider}, nil
 	case contentTypeMedia:
 		if e.Media == nil {
 			return Media{}, nil

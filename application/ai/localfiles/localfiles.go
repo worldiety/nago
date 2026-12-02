@@ -13,6 +13,7 @@ package localfiles
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -199,7 +200,7 @@ func (f files) All(subject auth.Subject) iter.Seq2[file.File, error] {
 func (f files) FindByID(subject auth.Subject, id file.ID) (option.Opt[file.File], error) {
 	e, err := f.store.entry(f.provider, id)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			return option.None[file.File](), nil
 		}
 
@@ -241,7 +242,7 @@ func (f files) Put(subject auth.Subject, opts file.CreateOptions) (file.File, er
 
 func (f files) Get(subject auth.Subject, id file.ID) (option.Opt[io.ReadCloser], error) {
 	if _, err := f.store.entry(f.provider, id); err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			return option.None[io.ReadCloser](), nil
 		}
 

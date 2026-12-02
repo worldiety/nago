@@ -9,10 +9,11 @@ package completion
 
 import (
 	"fmt"
+	"slices"
 )
 
-// WithProvider returns the messages with every file reference (see [Source.Provider]) and every [ServerBlock], whose
-// provider is unknown, marked as coming from the provider id. It marks what a provider has just produced, and the
+// WithProvider returns the messages with every file reference (see [Source.Provider]), every [ServerBlock] and every
+// [Thinking] and [RedactedThinking], whose provider is unknown, marked as coming from the provider id. It marks what a provider has just produced, and the
 // history of a conversation, which was held before the marks existed, with the provider it was held with. Marked
 // content is kept as it is. An empty id or messages without unmarked content are returned unchanged; the input is
 // never modified.
@@ -33,6 +34,16 @@ func WithProvider(messages []Message, id string) []Message {
 				v.Provider = id
 				return v, true
 			}
+		case Thinking:
+			if v.Provider == "" {
+				v.Provider = id
+				return v, true
+			}
+		case RedactedThinking:
+			if v.Provider == "" {
+				v.Provider = id
+				return v, true
+			}
 		}
 
 		return c, false
@@ -44,7 +55,9 @@ func WithProvider(messages []Message, id string) []Message {
 // connection, its files and search results would make the request fail. Therefore a file reference of another
 // provider becomes a text, which names the file, and a server block of another provider its
 // [ServerBlock.Summary]; the citations of the texts of such a message are dropped, because they refer to the
-// replaced blocks. Content of an unknown provider is kept, see [WithProvider]. The input is never modified.
+// replaced blocks. A [Thinking] or [RedactedThinking] of another provider is dropped, because its signature is
+// valid only there and the reasoning of a former answer is not needed anymore. Content of an unknown provider is
+// kept, see [WithProvider]. The input is never modified.
 func ForProvider(messages []Message, id string) []Message {
 	if id == "" {
 		return messages
@@ -53,6 +66,12 @@ func ForProvider(messages []Message, id string) []Message {
 	foreign := func(p string) bool { return p != "" && p != id }
 
 	return mapMessages(messages, func(m Message) (Message, bool) {
+		dropped := false
+		if slices.ContainsFunc(m.Content, func(c Content) bool { return foreignThinking(c, foreign) }) {
+			m.Content = slices.DeleteFunc(slices.Clone(m.Content), func(c Content) bool { return foreignThinking(c, foreign) })
+			dropped = true
+		}
+
 		replaced := false
 		content, changed := mapContentList(m.Content, func(c Content) (Content, bool) {
 			switch v := c.(type) {
@@ -82,8 +101,20 @@ func ForProvider(messages []Message, id string) []Message {
 		}
 
 		m.Content = content
-		return m, changed
+		return m, changed || dropped
 	})
+}
+
+// foreignThinking reports whether c is a [Thinking] or a [RedactedThinking] of another provider.
+func foreignThinking(c Content, foreign func(string) bool) bool {
+	switch v := c.(type) {
+	case Thinking:
+		return foreign(v.Provider)
+	case RedactedThinking:
+		return foreign(v.Provider)
+	default:
+		return false
+	}
 }
 
 // foreignMediaText tells the model about a file, which another provider holds.

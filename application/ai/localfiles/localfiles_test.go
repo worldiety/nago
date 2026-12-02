@@ -122,8 +122,11 @@ func TestFilesOfAProvider(t *testing.T) {
 		t.Fatalf("expected one file, got %d", n)
 	}
 
-	if opt, _ := other.Files().Unwrap().FindByID(nil, f.ID); opt.IsSome() {
-		t.Fatal("another provider must not see the file")
+	if opt, err := other.Files().Unwrap().FindByID(nil, f.ID); err != nil || opt.IsSome() {
+		t.Fatalf("another provider must not see the file, got %v", err)
+	}
+	if opt, err := other.Files().Unwrap().Get(nil, f.ID); err != nil || opt.IsSome() {
+		t.Fatalf("another provider must not read the file, got %v", err)
 	}
 	if err := other.Files().Unwrap().Delete(nil, f.ID); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("another provider must not delete the file, got %v", err)
@@ -132,8 +135,8 @@ func TestFilesOfAProvider(t *testing.T) {
 	if err := files.Delete(nil, f.ID); err != nil {
 		t.Fatal(err)
 	}
-	if opt, _ := files.FindByID(nil, f.ID); opt.IsSome() {
-		t.Fatal("a deleted file must be gone")
+	if opt, err := files.FindByID(nil, f.ID); err != nil || opt.IsSome() {
+		t.Fatalf("a deleted file must be gone, got %v", err)
 	}
 	if err := files.Delete(nil, f.ID); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("deleting an unknown file must report it as not existing, got %v", err)

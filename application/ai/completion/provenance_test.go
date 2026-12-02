@@ -134,3 +134,49 @@ func TestProvenanceIsPersisted(t *testing.T) {
 		t.Fatal("content stored before the marks must decode without a provider")
 	}
 }
+
+// The reasoning of another provider is dropped, because its signature is valid only there; the own and an unknown
+// one are kept, and the marks survive the persistence.
+func TestForProviderDropsForeignThinking(t *testing.T) {
+	in := []Message{
+		{Role: User, Content: []Content{Text{Text: "hi"}}},
+		{Role: Assistant, Content: []Content{
+			Thinking{Text: "anthropic", Signature: "sig-a", Provider: "anthropic"},
+			RedactedThinking{Data: "enc-a", Provider: "anthropic"},
+			Thinking{Text: "unknown", Signature: "sig-u"},
+			Thinking{Text: "openai", Signature: "enc-o", Provider: "openai"},
+			Text{Text: "hello"},
+		}},
+	}
+
+	marked := WithProvider(in, "openai")
+	if marked[1].Content[2].(Thinking).Provider != "openai" || marked[1].Content[0].(Thinking).Provider != "anthropic" {
+		t.Fatalf("only an unmarked thinking must be marked, got %#v", marked[1].Content)
+	}
+
+	out := ForProvider(in, "openai")
+	if len(out[1].Content) != 3 {
+		t.Fatalf("the thinking of another provider must be dropped, got %#v", out[1].Content)
+	}
+	if out[1].Content[0].(Thinking).Text != "unknown" || out[1].Content[1].(Thinking).Text != "openai" {
+		t.Fatalf("the own and an unknown thinking must be kept in order, got %#v", out[1].Content)
+	}
+	if len(in[1].Content) != 5 {
+		t.Fatal("the input must not be modified")
+	}
+	if same := ForProvider(in[:1], "openai"); &same[0] != &in[0] {
+		t.Fatal("a history without foreign content must be returned as it is")
+	}
+
+	buf, err := json.Marshal(in[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Message
+	if err := json.Unmarshal(buf, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Content[0].(Thinking).Provider != "anthropic" || back.Content[1].(RedactedThinking).Provider != "anthropic" {
+		t.Fatalf("the provider of a thinking must be kept, got %s", buf)
+	}
+}

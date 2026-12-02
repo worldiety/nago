@@ -121,9 +121,10 @@ type Text struct {
 	// sent back unchanged, like a [ServerBlock]. Optional.
 	Citations json.RawMessage `json:"citations,omitzero"`
 	// Display is the text for the user instead of Text, e.g. "📎 handbook.pdf" for a text, which an application gives the
-	// model instead of an attachment (OnAttach of the chat). The bubble of the chat, the preview of the session and the
-	// transcript for its title show it, and the title counts such a text as an attachment; the providers read only Text.
-	// It is kept with the session. Optional: without it, the user sees Text.
+	// model instead of an attachment (OnAttach of the chat), or the part of an answer without the inline citation of
+	// OpenAI, whose link the chat shows from Citations. The bubble of the chat, the preview of the session and the
+	// transcript for its title show it, and the title counts such a text of the user as an attachment; the providers
+	// read only Text. It is kept with the session. Optional: without it, the user sees Text.
 	Display string `json:"display,omitzero"`
 }
 
@@ -188,6 +189,10 @@ func (ToolResult) isContent() {}
 type Thinking struct {
 	Text      string `json:"text"`
 	Signature string `json:"signature,omitzero"`
+	// Provider is the identity of the provider, which produced the block. The signature is valid only there, thus
+	// another provider does not get the block, see [ForProvider]. Empty means unknown, which counts as the provider
+	// of the request, as it did before the field existed.
+	Provider string `json:"provider,omitzero"`
 }
 
 func (Thinking) isContent() {}
@@ -196,6 +201,8 @@ func (Thinking) isContent() {}
 // text but must be sent back unchanged within a tool loop, otherwise the provider rejects the request.
 type RedactedThinking struct {
 	Data string `json:"data"`
+	// Provider is the identity of the provider, which produced the block, see [Thinking.Provider].
+	Provider string `json:"provider,omitzero"`
 }
 
 func (RedactedThinking) isContent() {}
