@@ -103,7 +103,7 @@ func (p *anthropicProvider) adjust(opts *completion.Options, req apiRequest, err
 	switch {
 	case mentions("signature") && mentions("thinking") && hasThinking(opts.Messages):
 		slog.Warn("the model refused the thinking of the history, continuing without it", "model", m, "err", err)
-		opts.Messages = withoutThinking(opts.Messages)
+		opts.Messages = completion.WithoutThinking(opts.Messages)
 		return true
 
 	case thinking == "adaptive" && opts.Thinking == completion.ThinkingAuto && mentions("adaptive"):
@@ -162,23 +162,4 @@ func hasThinking(messages []completion.Message) bool {
 	}
 
 	return false
-}
-
-// withoutThinking returns the history without its thinking and redacted thinking; the texts and tool calls of the
-// turns stay. The input is not modified.
-func withoutThinking(messages []completion.Message) []completion.Message {
-	out := make([]completion.Message, 0, len(messages))
-	for _, msg := range messages {
-		content := make([]completion.Content, 0, len(msg.Content))
-		for _, c := range msg.Content {
-			switch c.(type) {
-			case completion.Thinking, completion.RedactedThinking:
-				continue
-			}
-			content = append(content, c)
-		}
-		out = append(out, completion.Message{Role: msg.Role, Content: content})
-	}
-
-	return out
 }

@@ -11,6 +11,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -266,6 +268,47 @@ func extractText(m Message) string {
 		}
 	}
 	return sb.String()
+}
+
+// WithoutThinking returns the messages without their thinking and redacted thinking; the texts and tool calls of the
+// turns stay. The input is not modified.
+func WithoutThinking(messages []Message) []Message {
+	return withoutThinkingFrom(messages, 0)
+}
+
+// withoutThinkingFrom returns the messages, where every one from index from on goes without its thinking and redacted
+// thinking. The input is not modified.
+func withoutThinkingFrom(messages []Message, from int) []Message {
+	out := slices.Clone(messages)
+	for i := max(from, 0); i < len(out); i++ {
+		if slices.ContainsFunc(out[i].Content, isThinking) {
+			out[i] = Message{Role: out[i].Role, Content: slices.DeleteFunc(slices.Clone(out[i].Content), isThinking)}
+		}
+	}
+
+	return out
+}
+
+func isThinking(c Content) bool {
+	switch c.(type) {
+	case Thinking, RedactedThinking:
+		return true
+	default:
+		return false
+	}
+}
+
+// firstChange returns the index of the first message of compacted, which is not the message of history at the same
+// position, or the length of the shorter one, if one begins with the other.
+func firstChange(history, compacted []Message) int {
+	n := min(len(history), len(compacted))
+	for i := range n {
+		if !reflect.DeepEqual(history[i], compacted[i]) {
+			return i
+		}
+	}
+
+	return n
 }
 
 // opensWithServerResult reports whether the message carries the result of a server call, which is not in the

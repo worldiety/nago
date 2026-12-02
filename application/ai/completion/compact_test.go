@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,6 +27,8 @@ type compactFake struct {
 	overflowUntil int
 	mainCalls     int
 	summaryCalls  int
+	// sent is the history of the last main-turn call.
+	sent []Message
 }
 
 func (f *compactFake) Models(auth.Subject) iter.Seq2[model.Model, error] { return nil }
@@ -40,6 +43,7 @@ func (f *compactFake) Complete(_ context.Context, _ auth.Subject, opts Options) 
 	}
 
 	f.mainCalls++
+	f.sent = opts.Messages
 	if f.mainCalls <= f.overflowUntil {
 		return Result{}, ContextWindowError{Limit: 100, Tokens: 200}
 	}
@@ -112,6 +116,84 @@ func TestRun_CompactsOnContextWindowExceeded(t *testing.T) {
 	}
 	if txt, ok := first.Content[0].(Text); !ok || !strings.Contains(txt.Text, "SUMMARY") {
 		t.Fatalf("leading message should carry the summary, got %+v", first.Content[0])
+	}
+}
+
+// thinkingHistory is a long history, whose assistant turns begin with a thinking or a redacted thinking.
+func thinkingHistory(n int) []Message {
+	out := longHistory(n)
+	for i := range out {
+		if out[i].Role != Assistant {
+			continue
+		}
+
+		var thinking Content = Thinking{Text: fmt.Sprintf("thinking %d", i), Signature: "sig"}
+		if i%4 == 3 {
+			thinking = RedactedThinking{Data: "data"}
+		}
+		out[i].Content = append([]Content{thinking}, out[i].Content...)
+	}
+	return out
+}
+
+func thinkingAt(history []Message) []int {
+	var idx []int
+	for i, m := range history {
+		if slices.ContainsFunc(m.Content, isThinking) {
+			idx = append(idx, i)
+		}
+	}
+	return idx
+}
+
+// The thinking of the kept turns was made for the whole conversation, which a summary replaced, thus it goes.
+func TestRun_CompactionDropsTheThinkingOfTheKeptTurns(t *testing.T) {
+	history := thinkingHistory(12)
+	fake := &compactFake{overflowUntil: 1}
+
+	_, out, err := Run(nil, fake, RunOptions{Options: Options{Messages: history}})
+	if err != nil {
+		t.Fatalf("run failed: %v", err)
+	}
+
+	if idx := thinkingAt(fake.sent); len(idx) != 0 {
+		t.Fatalf("the request after the compaction must not carry thinking, found it at %v", idx)
+	}
+
+	if idx := thinkingAt(out); len(idx) != 0 {
+		t.Fatalf("the history to continue with must not carry thinking, found it at %v", idx)
+	}
+
+	if idx := thinkingAt(history); len(idx) != 6 {
+		t.Fatalf("the input must not be modified, found thinking at %v", idx)
+	}
+
+	if last := out[len(out)-2]; last.Role != Assistant || len(last.Content) != 1 {
+		t.Fatalf("the text of a kept turn must stay, got %+v", last)
+	}
+}
+
+// A compaction, which keeps the beginning, keeps the thinking before its first change.
+func TestRun_CompactionKeepsTheThinkingBeforeTheChange(t *testing.T) {
+	history := thinkingHistory(12)
+	fake := &compactFake{overflowUntil: 1}
+
+	keepFirst := func(_ context.Context, _ auth.Subject, _ Completions, _ Options, h []Message) ([]Message, error) {
+		out := slices.Clone(h[:6])
+		return append(out, h[8:]...), nil
+	}
+
+	_, out, err := Run(nil, fake, RunOptions{Options: Options{Messages: history}, Compactor: keepFirst})
+	if err != nil {
+		t.Fatalf("run failed: %v", err)
+	}
+
+	if got := thinkingAt(fake.sent); !slices.Equal(got, []int{1, 3, 5}) {
+		t.Fatalf("only the thinking before the removed turns must stay, found it at %v", got)
+	}
+
+	if got := thinkingAt(out); !slices.Equal(got, []int{1, 3, 5}) {
+		t.Fatalf("the history to continue with must keep the thinking before the change, found it at %v", got)
 	}
 }
 

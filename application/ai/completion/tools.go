@@ -457,8 +457,9 @@ const DefaultMaxCompactions = 4
 
 // Compactor shrinks the conversation history so that a subsequent request fits into the model's context
 // window. It is invoked by [Run] whenever a completion fails with [ContextWindowExceeded]. The returned
-// history replaces the previous one for the model and the failed turn is retried. The whole conversation is kept
-// beside it, see [Outcome.Conversation].
+// history replaces the previous one for the model and the failed turn is retried. From its first message, which
+// differs from the previous history, on, it goes without thinking, because a thinking is bound to the conversation
+// before it. The whole conversation is kept beside it, see [Outcome.Conversation].
 //
 // A Compactor receives everything it needs to perform its own completion requests (e.g. to summarize older
 // turns): the context of the run, the subject, the [Completions] capability and the in-flight [Options] (which
@@ -912,6 +913,11 @@ func drive(subject auth.Subject, c Completions, opts RunOptions, resume *resumeI
 				return Outcome{Result: Result{}, History: history}, fmt.Errorf("compaction failed: %w", cerr)
 			}
 			compactions++
+
+			// A thinking is bound to the conversation before it, and the newest Claude models refuse it once that
+			// changed. The thinking goes from the first changed message on, in the history which is persisted and
+			// continued, thus every later request sends the same and nothing is refused again.
+			compacted = withoutThinkingFrom(compacted, firstChange(history, compacted))
 
 			// A compactor must make progress; otherwise we would loop forever on the same overflow.
 			if runeLen(compacted) >= before {

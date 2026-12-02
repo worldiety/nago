@@ -404,7 +404,8 @@ step, which starts one new run on the kept conversation.
 
 When the conversation exceeds the context window of the model, the run shortens what the model reads, usually by
 a summary, and retries, at most `MaxCompactions` times. The chat and the session keep the whole conversation,
-further requests build on the shortened version.
+further requests build on the shortened version. It goes without the thinking of the turns it kept, because a
+thinking is bound to the conversation before it, and the newest Claude models would refuse it.
 
 A chat which opens a conversation with a running run shows how far it got and follows it, also in another window.
 A user who may only read the conversation sees its persisted state without a stop button.
