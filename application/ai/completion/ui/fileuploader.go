@@ -35,9 +35,9 @@ func ProviderFileUploaderFor(prov provider.Provider, owner file.Owner) completio
 		uploaded, err := files.Put(subject, file.CreateOptions{
 			Name:     f.Name,
 			MimeType: f.MimeType,
-			Purpose:  file.PurposeUserData,
-			Open:     f.Open,
-			Owner:    owner,
+			// no purpose: the provider takes its own, e.g. user_data at OpenAI and assistants at Azure OpenAI
+			Open:  f.Open,
+			Owner: owner,
 		})
 		if err != nil {
 			return "", err

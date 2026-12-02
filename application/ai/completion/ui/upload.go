@@ -210,8 +210,8 @@ func buildUploadContent(subject auth.Subject, target uploadTarget, owner file.Ow
 			uploaded, err := target.files.Put(subject, file.CreateOptions{
 				Name:     sf.Name,
 				MimeType: sf.Mime,
-				Purpose:  file.PurposeUserData,
-				Owner:    owner,
+				// no purpose: the provider takes its own, e.g. user_data at OpenAI and assistants at Azure OpenAI
+				Owner: owner,
 				Open: func() (io.ReadCloser, error) {
 					return io.NopCloser(bytes.NewReader(data)), nil
 				},
