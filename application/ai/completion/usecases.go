@@ -93,13 +93,17 @@ type ThinkingMode string
 
 const (
 	// ThinkingAuto uses the provider default. For Anthropic this is adaptive thinking, unless the request
-	// uses options that are incompatible with thinking (custom temperature/top_p or a forced tool choice).
+	// uses options that are incompatible with thinking (custom temperature/top_p or a forced tool choice). A
+	// request with a MaxTokens below 1024, like a title, does not reason at Anthropic and OpenAI, because the
+	// reasoning counts against the limit and would leave nothing for the answer.
 	ThinkingAuto ThinkingMode = ""
 	// ThinkingAdaptive lets the model decide itself whether and how much to think.
 	ThinkingAdaptive ThinkingMode = "adaptive"
-	// ThinkingBudgeted enables thinking with a fixed [Options.ThinkingBudget].
+	// ThinkingBudgeted enables thinking with a fixed [Options.ThinkingBudget]. A model, which knows no budget,
+	// like the Claude models since Opus 4.7, reasons with the effort, which corresponds to the budget.
 	ThinkingBudgeted ThinkingMode = "budget"
-	// ThinkingOff disables extended reasoning.
+	// ThinkingOff disables extended reasoning. A model, which always reasons, like the newest Claude models,
+	// reasons as little as it can.
 	ThinkingOff ThinkingMode = "off"
 )
 

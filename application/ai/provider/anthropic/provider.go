@@ -37,6 +37,10 @@ type anthropicProvider struct {
 	// search configured, so they are not sent to it again.
 	noServerTools sync.Map
 
+	// quirks remembers the options a model refused (quirkKey), so they are left out right away the next time, see
+	// adjust.
+	quirks sync.Map
+
 	// media are the media types every model reads as an attachment, see [model.Model.Media]. Only Anthropic itself
 	// declares them; a gateway like the Nago AI Service may route to models which read less, thus it declares
 	// nothing and the defaults of the chat apply.

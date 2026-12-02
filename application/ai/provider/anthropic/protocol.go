@@ -159,10 +159,17 @@ type apiRequest struct {
 	StopSequences []string          `json:"stop_sequences,omitempty"`
 	Metadata      map[string]string `json:"metadata,omitempty"`
 	Thinking      *apiThinking      `json:"thinking,omitempty"`
+	OutputConfig  *apiOutputConfig  `json:"output_config,omitempty"`
 	Stream        bool              `json:"stream,omitempty"`
 }
 
-// apiThinking configures extended thinking: {"type":"adaptive"} or {"type":"enabled","budget_tokens":N}.
+// apiOutputConfig controls the output, e.g. {"effort":"low"}: how much the model thinks and acts.
+type apiOutputConfig struct {
+	Effort string `json:"effort,omitempty"`
+}
+
+// apiThinking configures extended thinking: {"type":"adaptive"}, {"type":"disabled"} or
+// {"type":"enabled","budget_tokens":N}.
 type apiThinking struct {
 	Type         string `json:"type"`
 	BudgetTokens int    `json:"budget_tokens,omitempty"`

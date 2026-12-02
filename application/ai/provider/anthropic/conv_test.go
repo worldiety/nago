@@ -328,7 +328,7 @@ func TestBuildRequest_Thinking(t *testing.T) {
 		{"auto defaults to adaptive", baseOpts(), "adaptive"},
 		{"auto skips custom temperature", temp, ""},
 		{"auto skips forced tool choice", forced, ""},
-		{"off", off, ""},
+		{"off is explicit, because newer models think without the field", off, "disabled"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -379,14 +379,25 @@ func TestBuildRequest_ModelRejectingAdaptiveIsRemembered(t *testing.T) {
 	}
 }
 
-func TestIsThinkingRejected(t *testing.T) {
+func TestAdjustToRejectedAdaptiveThinking(t *testing.T) {
 	adaptive := xhttp.UnexpectedStatusCodeError{StatusCode: 400, Body: []byte(`{"error":{"message":"adaptive thinking is not supported on this model"}}`)}
 	other := xhttp.UnexpectedStatusCodeError{StatusCode: 400, Body: []byte(`{"error":{"message":"messages.1.content.0.thinking: invalid signature"}}`)}
-	if !isThinkingRejected(adaptive) {
+
+	p := &anthropicProvider{}
+	opts := baseOpts()
+	req, err := p.buildRequest(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if p.adjust(&opts, req, other) {
+		t.Errorf("an unrelated thinking error must not disable adaptive thinking")
+	}
+	if !p.adjust(&opts, req, adaptive) {
 		t.Errorf("expected adaptive rejection to be detected")
 	}
-	if isThinkingRejected(other) {
-		t.Errorf("an unrelated thinking error must not disable adaptive thinking")
+	if _, ok := p.noAdaptiveThinking.Load(req.Model); !ok {
+		t.Errorf("the rejection must be remembered")
 	}
 }
 

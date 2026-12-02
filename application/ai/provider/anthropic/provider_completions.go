@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -50,31 +49,10 @@ func (c *anthropicCompletions) Complete(ctx context.Context, subject auth.Subjec
 	}
 
 	resp, err := c.client().CreateMessage(ctx, req)
-	if err != nil && opts.Thinking == completion.ThinkingAuto && req.Thinking != nil && isThinkingRejected(err) {
-		// Older models do not support adaptive thinking. Remember that and retry without it, so the
-		// automatic default never breaks a model that worked before.
-		c.parent.noAdaptiveThinking.Store(req.Model, true)
-		req.Thinking = nil
-		resp, err = c.client().CreateMessage(ctx, req)
-	}
-	for attempt := 0; err != nil && attempt < len(opts.ServerTools); attempt++ {
-		// The organisation disabled a tool, the model or a gateway in between does not offer it. The
-		// conversation goes on without, instead of failing on every turn.
-		kinds := rejectedServerTools(err, req.Tools)
-		if len(kinds) == 0 {
-			break
-		}
-
-		slog.Warn("the model refused server tools, continuing without them", "model", req.Model, "tools", kinds, "err", err)
-		for _, k := range kinds {
-			c.parent.noServerTools.Store(serverToolKey{model: opts.Model, kind: k}, true)
-		}
-
-		thinking := req.Thinking
+	for attempt := 0; err != nil && attempt < maxAdjustments && c.parent.adjust(&opts, req, err); attempt++ {
 		if req, err = c.parent.buildRequest(opts); err != nil {
 			return completion.Result{}, err
 		}
-		req.Thinking = thinking
 		resp, err = c.client().CreateMessage(ctx, req)
 	}
 	if err != nil {
@@ -86,16 +64,6 @@ func (c *anthropicCompletions) Complete(ctx context.Context, subject auth.Subjec
 	res.Message = completion.WithProvider([]completion.Message{res.Message}, string(c.parent.id))[0]
 
 	return res, nil
-}
-
-// isThinkingRejected reports whether err is a 400 invalid_request_error complaining about adaptive thinking,
-// e.g. because the model does not support it.
-func isThinkingRejected(err error) bool {
-	var statusErr xhttp.UnexpectedStatusCodeError
-	if !errors.As(err, &statusErr) || statusErr.StatusCode != http.StatusBadRequest {
-		return false
-	}
-	return strings.Contains(strings.ToLower(string(statusErr.Body)), "adaptive")
 }
 
 // rejectedServerTools returns the server tools of the request, which err refuses: a 400 of the API naming them,
@@ -150,10 +118,12 @@ func (c *anthropicCompletions) Stream(ctx context.Context, subject auth.Subject,
 			stopReason completion.StopReason
 			// per content block index bookkeeping for tool_use accumulation
 			toolBlocks = map[int]*toolAccu{}
+			started    bool
 			aborted    bool
 		)
 
 		emit := func(d completion.Delta) bool {
+			started = true
 			if !yield(d, nil) {
 				aborted = true
 				return false
@@ -161,7 +131,7 @@ func (c *anthropicCompletions) Stream(ctx context.Context, subject auth.Subject,
 			return true
 		}
 
-		err = c.client().CreateMessageStream(ctx, req, func(event string, data []byte) error {
+		onEvent := func(event string, data []byte) error {
 			if aborted {
 				return errStopStreaming
 			}
@@ -264,7 +234,16 @@ func (c *anthropicCompletions) Stream(ctx context.Context, subject auth.Subject,
 			}
 
 			return nil
-		})
+		}
+
+		// a refused request fails before the first event, thus it can be adjusted like a completion
+		err = c.client().CreateMessageStream(ctx, req, onEvent)
+		for attempt := 0; err != nil && !started && attempt < maxAdjustments && c.parent.adjust(&opts, req, err); attempt++ {
+			if req, err = c.parent.buildRequest(opts); err != nil {
+				break
+			}
+			err = c.client().CreateMessageStream(ctx, req, onEvent)
+		}
 
 		if aborted {
 			return

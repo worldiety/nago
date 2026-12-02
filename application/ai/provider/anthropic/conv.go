@@ -41,12 +41,13 @@ func (p *anthropicProvider) buildRequest(opts completion.Options) (apiRequest, e
 		req.System = []apiContent{{Type: "text", Text: opts.System}}
 	}
 
-	if opts.Temperature.IsSome() {
+	// Since Claude 4, a model takes either temperature or top_p, and since Opus 4.7 none of them.
+	switch {
+	case p.has(opts.Model, quirkNoSampling):
+	case opts.Temperature.IsSome():
 		v := opts.Temperature.Unwrap()
 		req.Temperature = &v
-	}
-
-	if opts.TopP.IsSome() {
+	case opts.TopP.IsSome():
 		v := opts.TopP.Unwrap()
 		req.TopP = &v
 	}
@@ -98,6 +99,11 @@ func (p *anthropicProvider) buildRequest(opts completion.Options) (apiRequest, e
 	}
 
 	if tc, ok := toAPIToolChoice(opts.ToolChoice); ok {
+		if (tc.Type == "any" || tc.Type == "tool") && p.has(opts.Model, quirkNoForcedTool) {
+			// the model chooses itself, and it is told which tool the request wants in the system prompt
+			tc = apiToolChoice{Type: "auto"}
+			req.System = append(req.System, apiContent{Type: "text", Text: forcedToolHint(opts.ToolChoice)})
+		}
 		req.ToolChoice = &tc
 	}
 
@@ -140,21 +146,57 @@ func toAPIServerTool(t completion.ServerTool) (apiTool, bool) {
 	return tool, true
 }
 
+// forcedToolHint tells the model, which the tool choice would have forced, to call the tool.
+func forcedToolHint(tc completion.ToolChoice) string {
+	if tc.Name != "" {
+		return fmt.Sprintf("Answer this request by calling the tool %q.", tc.Name)
+	}
+
+	return "Answer this request by calling one of the tools."
+}
+
 // minThinkingBudget is the smallest budget_tokens value accepted by the API.
 const minThinkingBudget = 1024
 
-// thinking resolves the thinking configuration for the request. For [completion.ThinkingAuto] adaptive
-// thinking is used, unless the request uses options the API does not allow together with thinking (custom
-// temperature/top_p or a forced tool choice) or the model is known to reject adaptive thinking. A budgeted
-// request raises max_tokens if needed, because budget_tokens must be smaller than max_tokens.
+// cheapOutputTokens is the limit, below which a request of [completion.ThinkingAuto] does not think, because the
+// thinking counts against max_tokens and would leave nothing for the answer, e.g. of a title.
+const cheapOutputTokens = 1024
+
+// thinkingAllowance is what max_tokens is raised by for a model, which thinks although the request turned it off,
+// so that its thinking does not cut off the answer.
+const thinkingAllowance = 2048
+
+// thinking resolves the thinking configuration for the request, considering what the model refused before, see
+// adjust:
+//   - [completion.ThinkingAuto] is adaptive thinking, unless the request uses options the API does not allow
+//     together with thinking (custom temperature/top_p or a forced tool choice) or the model is known to reject
+//     adaptive thinking; a request with a small max_tokens does not think,
+//   - [completion.ThinkingOff] turns thinking off explicitly, because the newer models think, if the field is
+//     omitted; a model, which always thinks, thinks with the lowest effort and gets more max_tokens,
+//   - [completion.ThinkingBudgeted] is thinking with budget_tokens, which raises max_tokens if needed, because the
+//     budget must be smaller; a model, which refuses a budget, thinks adaptively with the effort of the budget.
 func (p *anthropicProvider) thinking(opts completion.Options, req *apiRequest) *apiThinking {
-	switch opts.Thinking {
+	mode := opts.Thinking
+	if mode == completion.ThinkingAuto && opts.MaxTokens > 0 && opts.MaxTokens < cheapOutputTokens {
+		mode = completion.ThinkingOff
+	}
+
+	switch mode {
 	case completion.ThinkingOff:
+		if !p.has(opts.Model, quirkNoDisabled) {
+			return &apiThinking{Type: "disabled"}
+		}
+		p.effort(opts.Model, req, "low")
+		req.MaxTokens += thinkingAllowance
 		return nil
 	case completion.ThinkingAdaptive:
 		return &apiThinking{Type: "adaptive"}
 	case completion.ThinkingBudgeted:
 		budget := max(opts.ThinkingBudget, minThinkingBudget)
+		if p.has(opts.Model, quirkNoBudget) {
+			p.effort(opts.Model, req, effortOf(budget))
+			return &apiThinking{Type: "adaptive"}
+		}
 		if req.MaxTokens <= budget {
 			req.MaxTokens = budget + defaultMaxTokens
 		}
@@ -170,6 +212,25 @@ func (p *anthropicProvider) thinking(opts completion.Options, req *apiRequest) *
 			return nil
 		}
 		return &apiThinking{Type: "adaptive"}
+	}
+}
+
+// effort sets the effort of the request, unless the model does not know it.
+func (p *anthropicProvider) effort(m model.ID, req *apiRequest, effort string) {
+	if !p.has(m, quirkNoEffort) {
+		req.OutputConfig = &apiOutputConfig{Effort: effort}
+	}
+}
+
+// effortOf returns the effort, which corresponds to a thinking budget.
+func effortOf(budget int) string {
+	switch {
+	case budget <= 4096:
+		return "low"
+	case budget <= 16384:
+		return "medium"
+	default:
+		return "high"
 	}
 }
 
