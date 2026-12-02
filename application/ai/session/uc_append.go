@@ -89,12 +89,14 @@ func NewAppend(locks *locker, repo Repository, ledger *usageLedger) Append {
 		}
 
 		baseOpts := completion.Options{
-			Model:       mdl,
-			System:      system,
-			Messages:    history,
-			MaxTokens:   opts.MaxTokens,
-			Temperature: opts.Temperature,
-			ServerTools: opts.ServerTools,
+			Model:          mdl,
+			System:         system,
+			Messages:       history,
+			MaxTokens:      opts.MaxTokens,
+			Temperature:    opts.Temperature,
+			Thinking:       opts.Thinking,
+			ThinkingBudget: opts.ThinkingBudget,
+			ServerTools:    opts.ServerTools,
 		}
 
 		if session.Pending != nil {

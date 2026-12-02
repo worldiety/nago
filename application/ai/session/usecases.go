@@ -264,6 +264,11 @@ type AppendOptions struct {
 	// Temperature overrides the sampling temperature for this turn. Optional.
 	Temperature option.Opt[float64]
 
+	// Thinking and ThinkingBudget control the reasoning of the model for this turn, see
+	// [completion.Options.Thinking]. Optional; the zero value leaves it to the provider.
+	Thinking       completion.ThinkingMode
+	ThinkingBudget int
+
 	// OnProgress is forwarded to [completion.Run] for agentic runs so a caller can observe tool execution.
 	// Ignored when no tools are supplied. Optional.
 	OnProgress completion.ProgressFunc

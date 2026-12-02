@@ -14,6 +14,7 @@ import (
 
 	"github.com/worldiety/enum"
 	"github.com/worldiety/i18n"
+	"go.wdy.de/nago/application/ai/completion"
 	"go.wdy.de/nago/application/ai/model"
 	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/settings"
@@ -23,6 +24,10 @@ import (
 // SourceAssistantModels is the context name the model picker of [AssistantSettings] resolves through. It is
 // registered by [Enable] and lists the models all configured providers actually offer.
 const SourceAssistantModels = "nago.ai.assistant.models"
+
+// SourceAssistantThinking is the context name the picker of the thinking effort of [AssistantSettings] resolves
+// through. It is registered by [Enable] and lists the [ThinkingChoices].
+const SourceAssistantThinking = "nago.ai.assistant.thinking"
 
 // DefaultAssistantMaxTokens caps the generated output per answer when the operator did not choose a limit.
 const DefaultAssistantMaxTokens = 32000
@@ -54,6 +59,10 @@ type AssistantSettings struct {
 	// cannot be selected by accident. It names the provider as well, because with several providers a model
 	// id alone does not tell which one to ask.
 	Model ModelChoice `json:"model" label:"Standardmodell" source:"nago.ai.assistant.models" supportingText:"Provider und Modell für alle Unterhaltungen. Ist nichts gewählt, nimmt der Assistent den ersten Provider und dessen erstes Modell. Fehlt ein Provider in der Liste, ist er nicht erreichbar — meist ein falscher API-Token im Tresor."`
+
+	// Thinking is how much the model reasons before it answers. The zero value leaves it to the provider, which
+	// is what every installation did before the setting existed.
+	Thinking ThinkingChoice `json:"thinking" label:"Standard-Denkaufwand" source:"nago.ai.assistant.thinking" supportingText:"Wie viel das Modell vor einer Antwort nachdenkt. Mehr Nachdenken hilft bei schwierigen Fragen, kostet aber Zeit und Tokens, die zur maximalen Antwortlänge zählen. Ist nichts gewählt, entscheidet der Anbieter. Modelle ohne Denkphase übergehen die Einstellung, und die neuesten Claude-Modelle denken immer, bei Aus so wenig wie möglich. Einzelne Assistenten einer Anwendung können davon abweichen."`
 
 	MaxTokens int `json:"maxTokens" label:"Maximale Antwortlänge" supportingText:"Obergrenze der erzeugten Tokens je Antwort. Null bedeutet den eingebauten Standard von 32000. Die Denkphase des Modells zählt mit."`
 
@@ -124,6 +133,74 @@ func (c ModelChoice) namesProvider() bool {
 	}
 
 	return true
+}
+
+// ThinkingChoice is the thinking effort of the assistant, see [AssistantSettings.Thinking] and
+// [ThinkingChoice.Options].
+type ThinkingChoice string
+
+const (
+	// ThinkingChoiceAuto leaves the effort to the provider, see [completion.ThinkingAuto]. The empty value means
+	// the same.
+	ThinkingChoiceAuto ThinkingChoice = "auto"
+	// ThinkingChoiceOff turns the thinking off, see [completion.ThinkingOff].
+	ThinkingChoiceOff ThinkingChoice = "off"
+	// ThinkingChoiceAdaptive lets the model decide, how much it thinks, see [completion.ThinkingAdaptive].
+	ThinkingChoiceAdaptive ThinkingChoice = "adaptive"
+	// ThinkingChoiceLow, ThinkingChoiceMedium and ThinkingChoiceHigh are fixed efforts. A provider, which knows
+	// efforts, like OpenAI and the newer Claude models, uses the effort of the same name, an older Claude model the
+	// budget.
+	ThinkingChoiceLow    ThinkingChoice = "low"
+	ThinkingChoiceMedium ThinkingChoice = "medium"
+	ThinkingChoiceHigh   ThinkingChoice = "high"
+)
+
+// Budgets of the fixed efforts. The providers map them back to the efforts low, medium and high. The high budget
+// leaves room for the answer within the default limit of [DefaultAssistantMaxTokens].
+const (
+	thinkingBudgetLow    = 2048
+	thinkingBudgetMedium = 8192
+	thinkingBudgetHigh   = 24576
+)
+
+// ThinkingChoices are the choices of the picker, in the order it shows them.
+var ThinkingChoices = []ThinkingChoice{ThinkingChoiceAuto, ThinkingChoiceOff, ThinkingChoiceAdaptive, ThinkingChoiceLow, ThinkingChoiceMedium, ThinkingChoiceHigh}
+
+// Label is the name of the choice in the picker.
+func (c ThinkingChoice) Label() string {
+	switch c {
+	case ThinkingChoiceOff:
+		return "Aus"
+	case ThinkingChoiceAdaptive:
+		return "Adaptiv – das Modell entscheidet"
+	case ThinkingChoiceLow:
+		return "Niedrig"
+	case ThinkingChoiceMedium:
+		return "Mittel"
+	case ThinkingChoiceHigh:
+		return "Hoch"
+	default:
+		return "Automatisch – wie der Anbieter es vorsieht"
+	}
+}
+
+// Options returns the thinking mode and budget of a request, see [completion.Options.Thinking]. An unknown choice
+// leaves the effort to the provider.
+func (c ThinkingChoice) Options() (completion.ThinkingMode, int) {
+	switch c {
+	case ThinkingChoiceOff:
+		return completion.ThinkingOff, 0
+	case ThinkingChoiceAdaptive:
+		return completion.ThinkingAdaptive, 0
+	case ThinkingChoiceLow:
+		return completion.ThinkingBudgeted, thinkingBudgetLow
+	case ThinkingChoiceMedium:
+		return completion.ThinkingBudgeted, thinkingBudgetMedium
+	case ThinkingChoiceHigh:
+		return completion.ThinkingBudgeted, thinkingBudgetHigh
+	default:
+		return completion.ThinkingAuto, 0
+	}
 }
 
 // GlobalSettings marks this as an application-wide setting.

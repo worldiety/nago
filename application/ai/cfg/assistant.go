@@ -253,6 +253,11 @@ func (a *Assistant) ChatOptions(wnd core.Window, opts AssistantOptions) (uicompl
 		if agents[i].MaxTokens == 0 {
 			agents[i].MaxTokens = cfg.MaxTokensOr(DefaultAssistantMaxTokens)
 		}
+
+		// like the model: the operator's choice, unless the agent deliberately sets its own
+		if agents[i].Thinking == completion.ThinkingAuto {
+			agents[i].Thinking, agents[i].ThinkingBudget = cfg.Thinking.Options()
+		}
 	}
 
 	return uicompletion.ChatOptions{

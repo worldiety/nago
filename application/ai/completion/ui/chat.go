@@ -72,6 +72,11 @@ type Agent struct {
 	// used. Optional.
 	MaxTokens int
 
+	// Thinking and ThinkingBudget control the reasoning of the model, see [completion.Options.Thinking]. The zero
+	// value leaves it to the provider. Optional.
+	Thinking       completion.ThinkingMode
+	ThinkingBudget int
+
 	// Tools are the executable tools offered to the model for this agent. Because a [completion.Tool]
 	// receives the acting subject on every call (see [completion.NewSubjectTool]), the same tool values can
 	// be built once at start-up and shared by every window and every user - there is no need to rebuild them
@@ -543,17 +548,19 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 
 	// turnConfig resolves everything a run of the current agent needs.
 	type turnConfig struct {
-		model     model.ID
-		system    string
-		maxTokens int
-		tools     []completion.Tool
-		confirm   bool
+		model          model.ID
+		system         string
+		maxTokens      int
+		thinking       completion.ThinkingMode
+		thinkingBudget int
+		tools          []completion.Tool
+		confirm        bool
 		// confirmMarked holds calls of tools which require approval, while confirm holds all mutating calls
 		confirmMarked bool
 	}
 	resolveTurn := func() turnConfig {
 		agent := currentAgent()
-		cfg := turnConfig{model: agent.Model, system: agent.resolvePrompt(), maxTokens: agent.MaxTokens}
+		cfg := turnConfig{model: agent.Model, system: agent.resolvePrompt(), maxTokens: agent.MaxTokens, thinking: agent.Thinking, thinkingBudget: agent.ThinkingBudget}
 		if cfg.model == "" {
 			cfg.model = firstModelID(wnd, comps)
 		}
@@ -637,6 +644,8 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 			System:          cfg.system,
 			Tools:           tools,
 			MaxTokens:       cfg.maxTokens,
+			Thinking:        cfg.thinking,
+			ThinkingBudget:  cfg.thinkingBudget,
 			ServerTools:     opts.ServerTools,
 			MaxTurns:        opts.MaxTurns,
 			MaxCompactions:  opts.MaxCompactions,
@@ -662,11 +671,13 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 
 		return completion.RunOptions{
 			Options: completion.Options{
-				Model:       cfg.model,
-				System:      cfg.system,
-				MaxTokens:   cfg.maxTokens,
-				Messages:    messages,
-				ServerTools: opts.ServerTools,
+				Model:          cfg.model,
+				System:         cfg.system,
+				MaxTokens:      cfg.maxTokens,
+				Thinking:       cfg.thinking,
+				ThinkingBudget: cfg.thinkingBudget,
+				Messages:       messages,
+				ServerTools:    opts.ServerTools,
 			},
 			Conversation:    conversation,
 			Tools:           tools,

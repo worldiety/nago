@@ -39,7 +39,7 @@ func TestChatOptions(t *testing.T) {
 				Title:          "Hilfe",
 				MaxTurns:       11,
 				MaxCompactions: 13,
-				Agents:         []uicompletion.Agent{{Name: "a"}, {Name: "pinned", Model: "own", MaxTokens: 7}},
+				Agents:         []uicompletion.Agent{{Name: "a"}, {Name: "pinned", Model: "own", MaxTokens: 7, Thinking: completion.ThinkingOff}},
 			})
 			return ui.Text("chat")
 		})
@@ -109,6 +109,20 @@ func TestChatOptions(t *testing.T) {
 
 	if a := opts.Agents[1]; a.Model != "own" || a.MaxTokens != 7 {
 		t.Fatalf("a pinned agent must keep its model: %+v", a)
+	}
+
+	if a := opts.Agents[0]; a.Thinking != completion.ThinkingAuto || a.ThinkingBudget != 0 {
+		t.Fatalf("without a choice, the thinking must be left to the provider: %+v", a)
+	}
+
+	// the operator's thinking applies to every agent, which does not set its own
+	store(AssistantSettings{Thinking: ThinkingChoiceHigh})
+	app.Open(t, cfg.SysUser(), "chat")
+	if a := opts.Agents[0]; optsErr != nil || a.Thinking != completion.ThinkingBudgeted || a.ThinkingBudget != thinkingBudgetHigh {
+		t.Fatalf("the agent did not get the operator's thinking: %+v %v", a, optsErr)
+	}
+	if a := opts.Agents[1]; a.Thinking != completion.ThinkingOff {
+		t.Fatalf("an agent with its own thinking must keep it: %+v", a)
 	}
 
 	// the operator may allow reading the linked pages without allowing a search

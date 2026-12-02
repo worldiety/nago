@@ -100,6 +100,8 @@ func NewSubRunner(uc UseCases, parentID ID) completion.SubRunner {
 			Provider:         req.Provider,
 			MaxTokens:        req.Options.MaxTokens,
 			Temperature:      req.Options.Temperature,
+			Thinking:         req.Options.Thinking,
+			ThinkingBudget:   req.Options.ThinkingBudget,
 			ServerTools:      req.Options.ServerTools,
 			OnProgress:       req.OnProgress,
 			MaxTurns:         req.MaxTurns,

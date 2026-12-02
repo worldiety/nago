@@ -306,6 +306,11 @@ func Enable(cfg *application.Configurator) (Management, error) {
 		func(o modelOption) string { return string(NewModelChoice(o.provider.Identity(), o.model.ID)) },
 		func(o modelOption) string { return o.label() },
 	)))
+	cfg.AddContextValue(core.ContextValue(SourceAssistantThinking, form.NewQuerySource(
+		func(user.Subject) ([]ThinkingChoice, error) { return ThinkingChoices, nil },
+		func(c ThinkingChoice) string { return string(c) },
+		ThinkingChoice.Label,
+	)))
 	cfg.AddContextValue(core.ContextValue("nago.ai", management))
 
 	cfg.AddContextValue(core.ContextValue("", management.UseCases.FindProviderByID))

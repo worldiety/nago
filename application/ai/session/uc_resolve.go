@@ -50,12 +50,14 @@ func NewResolve(locks *locker, repo Repository, ledger *usageLedger) Resolve {
 		history = completion.WithProvider(history, session.ProviderHint)
 		conversation = completion.WithProvider(conversation, session.ProviderHint)
 		base := completion.Options{
-			Model:       session.Model,
-			System:      system,
-			Messages:    history,
-			MaxTokens:   opts.Run.MaxTokens,
-			Temperature: opts.Run.Temperature,
-			ServerTools: opts.Run.ServerTools,
+			Model:          session.Model,
+			System:         system,
+			Messages:       history,
+			MaxTokens:      opts.Run.MaxTokens,
+			Temperature:    opts.Run.Temperature,
+			Thinking:       opts.Run.Thinking,
+			ThinkingBudget: opts.Run.ThinkingBudget,
+			ServerTools:    opts.Run.ServerTools,
 		}
 
 		out, rerr := completion.Continue(withSession(repo, subject, session), opts.Run.Completions, runOptions(base, conversation, opts.Run), *session.Pending, opts.Resolutions)
