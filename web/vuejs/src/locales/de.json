@@ -58,6 +58,9 @@
 			"expand": "Mehr"
 		}
 	},
+	"button": {
+		"iconButtonFallback": "Schaltfläche ohne Beschriftung"
+	},
 	"colorPicker": {
 		"copy": "Kopieren",
 		"copied": "Kopiert",
@@ -136,6 +139,9 @@
 	"inputWrapper": {
 		"error": "Fehler",
 		"optional": "optional"
+	},
+	"link": {
+		"iconLinkFallback": "Link ohne Beschriftung"
 	},
 	"passwordField": {
 		"showPassword": "Passwort anzeigen",
