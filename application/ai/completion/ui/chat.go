@@ -65,12 +65,13 @@ type Agent struct {
 	// situation of the user, which changes with every page, belongs into SituationFunc instead. Optional.
 	SystemPromptFunc func() string
 
-	// SituationFunc, when set, is evaluated on every message the user sends and describes the situation of the user,
-	// e.g. the page the user is on, see [WindowContext]. The chat gives it to the model before the message, as a text
-	// the user does not see, but only when it differs from the last one the model read, see
-	// [completion.WithSituation]. Unlike a SystemPromptFunc, which changes with every page, this keeps the cache of the
-	// provider and the thinking of the model, and the model still knows where the user was with an earlier message.
-	// Optional.
+	// SituationFunc, when set, is evaluated on every message the user sends, every answer to a question or an
+	// approval and every continuation of a run, which ended at its turn limit, and describes the situation of the
+	// user, e.g. the page the user is on, see [WindowContext]. The chat gives it to the model with the message, the
+	// answer or the continuation, as a text the user does not see, but only when it differs from the last one the
+	// model read, see [completion.WithSituation]. Unlike a SystemPromptFunc, which changes with every page, this keeps
+	// the cache of the provider and the thinking of the model, and the model still knows where the user was with an
+	// earlier message. Optional.
 	SituationFunc func() string
 
 	// Model overrides the provider's default model for this agent. When empty, the first model reported by
@@ -1088,6 +1089,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 			return
 		}
 		cfg := resolveTurn()
+		situation := currentAgent().resolveSituation()
 		sid := sessionID.Get()
 		rev := pendingRev.Get()
 		prevHistory := history.Get()
@@ -1113,6 +1115,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 				ao := appendOptions(cfg, sid, run, tools, beforeFinish)
 				// The model of a pending run is fixed; the session knows it.
 				ao.Model = ""
+				ao.Situation = situation
 				updated, err := opts.Sessions.Resolve(subject, sid, session.ResolveOptions{
 					Run:         ao,
 					Revision:    rev,
@@ -1124,7 +1127,9 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 				return fromSession(updated, err)
 			}
 
-			return fromOutcome(completion.Continue(subject, comps, runOptions(cfg, short, prevHistory, nil, run, tools, beforeFinish), *cont, resolutions))
+			ro := runOptions(cfg, short, prevHistory, nil, run, tools, beforeFinish)
+			ro.Situation = situation
+			return fromOutcome(completion.Continue(subject, comps, ro, *cont, resolutions))
 		})
 	}
 
@@ -1144,6 +1149,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		}
 
 		cfg := resolveTurn()
+		situation := currentAgent().resolveSituation()
 		rev := pendingRev.Get()
 		prevHistory := history.Get()
 		short := compacted.Get()
@@ -1159,6 +1165,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 			if opts.History {
 				ao := appendOptions(cfg, sid, run, tools, beforeFinish)
 				ao.Input = input
+				ao.Situation = situation
 				ao.ContinueRevision = rev
 				updated, err := opts.Sessions.Append(subject, sid, ao)
 				if errors.Is(err, session.ErrNoTurnLimit) {
@@ -1173,7 +1180,11 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 				return fromSession(updated, err)
 			}
 
-			turn := []completion.Message{{Role: completion.User, Content: input}}
+			read := prevHistory
+			if short != nil {
+				read = short
+			}
+			turn := []completion.Message{{Role: completion.User, Content: completion.WithSituation(read, input, situation)}}
 			return fromOutcome(completion.Start(subject, comps, runOptions(cfg, short, prevHistory, turn, run, tools, beforeFinish)))
 		})
 	}

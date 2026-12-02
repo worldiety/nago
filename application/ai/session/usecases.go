@@ -235,7 +235,8 @@ type AppendOptions struct {
 	System string
 
 	// Situation is the situation of the user, e.g. the page the user is on. It goes before Input, unless it is the
-	// same as the last one the model read, see [completion.WithSituation]. Optional.
+	// same as the last one the model read, see [completion.WithSituation]. With [Resolve], it goes with the answers
+	// to the pending calls in the same way, see [completion.RunOptions.Situation]. Optional.
 	Situation string
 
 	// Tools are the executable tools offered to the model for this turn. When non-empty, [Append] drives the
@@ -320,7 +321,8 @@ type AppendOptions struct {
 // ResolveOptions carries the user's decisions on a pending run plus the runtime dependencies to continue it.
 type ResolveOptions struct {
 	// Run configures the continued run exactly like an [Append]. Its Input is ignored and Model must be empty
-	// or equal the session model, because a pending run cannot move to another model.
+	// or equal the session model, because a pending run cannot move to another model. Its Situation goes with the
+	// answers, if it changed.
 	Run AppendOptions
 
 	// Revision must equal [Session.PendingRevision].

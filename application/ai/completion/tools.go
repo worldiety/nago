@@ -557,6 +557,12 @@ type RunOptions struct {
 	// everything it adds to both. Nil means that Messages is the whole conversation.
 	Conversation []Message
 
+	// Situation is the situation of the user, e.g. the page the user is on, when the user answered the pending calls
+	// of a [Continue]. It goes with the answers, after the tool results, which must lead the turn, unless it is the
+	// same as the last one in Messages, see [WithSituation]. [Start] does not read it: the situation of a new user
+	// turn is part of Messages, see [WithSituation]. Optional.
+	Situation string
+
 	// Tools are the executable Go functions the model may call. Their [ToolDef]s are advertised to the
 	// provider automatically.
 	Tools []Tool
@@ -838,6 +844,9 @@ func drive(subject auth.Subject, c Completions, opts RunOptions, resume *resumeI
 		msg, err := resumeMessage(env, tools, history, resume.cont, resume.resolutions)
 		if err != nil {
 			return Outcome{History: history}, err
+		}
+		if text, ok := newSituation(history, opts.Situation); ok {
+			msg.Content = append(msg.Content, text)
 		}
 		if pendingServerCall(history[len(history)-1]) {
 			msg, carried = onlyToolResults(msg)
@@ -1166,11 +1175,17 @@ const TurnLimitPrompt = "Your last run reached the maximum number of steps and w
 // IsLoopPrompt reports whether msg is a user turn injected by [Run] itself (asking the model to continue a
 // truncated answer or to provide a missing one, or handing over what [RunOptions.BeforeFinish] returned) or a
 // [TurnLimitPrompt]. UIs should hide such turns, because the user never wrote them.
+//
+// A [TurnLimitPrompt] may follow the situation of the user, see [WithSituation], which does not count.
 func IsLoopPrompt(msg Message) bool {
-	if msg.Role != User || len(msg.Content) != 1 {
+	if msg.Role != User {
 		return false
 	}
-	t, ok := msg.Content[0].(Text)
+	content := slices.DeleteFunc(slices.Clone(msg.Content), isSituation)
+	if len(content) != 1 {
+		return false
+	}
+	t, ok := content[0].(Text)
 	return ok && (t.Text == continuePrompt || t.Text == answerPrompt || t.Text == TurnLimitPrompt || strings.HasPrefix(t.Text, finishPromptMarker))
 }
 

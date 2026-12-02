@@ -60,7 +60,10 @@ func NewResolve(locks *locker, repo Repository, ledger *usageLedger) Resolve {
 			ServerTools:    opts.Run.ServerTools,
 		}
 
-		out, rerr := completion.Continue(withSession(repo, subject, session), opts.Run.Completions, runOptions(base, conversation, opts.Run), *session.Pending, opts.Resolutions)
+		// the situation of the user goes with the answers, if it changed since the model read it last
+		run := runOptions(base, conversation, opts.Run)
+		run.Situation = opts.Run.Situation
+		out, rerr := completion.Continue(withSession(repo, subject, session), opts.Run.Completions, run, *session.Pending, opts.Resolutions)
 		if rerr != nil {
 			// A mismatching decision changed nothing; everything else may already have executed an approved
 			// call, which must be kept.

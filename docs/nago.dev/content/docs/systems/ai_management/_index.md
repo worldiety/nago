@@ -251,7 +251,8 @@ cfg.RootViewWithDecoration("invoices", pageInvoices, application.Purpose("review
 ```
 
 Without a purpose, the context tells the model that the screen is undescribed. Give it to the model with
-`Agent.SituationFunc`, which is evaluated for every message the user sends:
+`Agent.SituationFunc`, which is evaluated for every message the user sends, every answer to a question or an approval
+and every "Continue" after the turn limit:
 
 ```go
 uicompletion.Agent{
@@ -262,11 +263,11 @@ uicompletion.Agent{
 }
 ```
 
-The chat puts the situation before the message, as a text the user does not see, and only when it differs from the
-last one the model read. A user who keeps the assistant open while moving to another page thus asks the next
-question with the new page, and the model still knows where an earlier message was written. A situation which a
-[shortened history](#long-runs) left out is sent again. `SessionUseCases.Append` does the same with
-`AppendOptions.Situation`.
+The chat puts the situation before the message, or after the answers, as a text the user does not see, and only when
+it differs from the last one the model read. A user who keeps the assistant open while moving to another page thus asks
+the next question, or answers a question of the model, with the new page, and the model still knows where an earlier
+message was written. A situation which a [shortened history](#long-runs) left out is sent again.
+`SessionUseCases.Append` and `SessionUseCases.Resolve` do the same with `AppendOptions.Situation`.
 
 Do not put the situation into `Agent.SystemPromptFunc`: the system prompt comes before the conversation, so a prompt
 which changes with every page invalidates the cache of the provider for the whole conversation, and the newest Claude

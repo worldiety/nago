@@ -26,6 +26,7 @@ import (
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/nagotest"
 	"go.wdy.de/nago/presentation/core"
+	"go.wdy.de/nago/presentation/proto"
 )
 
 // situationFake records the messages of every request of the conversation and answers them with their number.
@@ -127,6 +128,125 @@ func TestChat_SituationGoesWithTheMessages(t *testing.T) {
 			}
 			if want == "" && len(got) != 0 || want != "" && (len(got) != 1 || !strings.Contains(got[0], want)) {
 				t.Fatalf("history %v: message %d must carry %q, got %v", history, i*2, want, got)
+			}
+		}
+	}
+}
+
+// The chat gives the model the page of the user also with the answer to a question, with an approval and with
+// "Fortsetzen", when the page changed since the model read it last, and not when it stayed; with and without a
+// persisted history. The page sent then counts as the last one the model read, and the user sees neither the page
+// nor the prompt which continues.
+func TestChat_SituationGoesWithAnswersApprovalsAndContinuation(t *testing.T) {
+	approve := nagotest.Where("approve", func(n nagotest.Node) bool {
+		tv, ok := n.Component.(*proto.TextView)
+		return ok && (tv.Value == "Ausführen" || tv.Value == "Execute")
+	})
+
+	ways := []struct {
+		name  string
+		first completion.Result
+		wait  nagotest.Matcher
+		act   func(w *nagotest.Window)
+	}{
+		{
+			name:  "answer",
+			first: call("q1", completion.AskUserToolName, `{"question":"Welche?"}`),
+			wait:  richText("Welche?"),
+			act: func(w *nagotest.Window) {
+				w.Type(w.Find(nagotest.Label("Eigene Antwort")), "Diese")
+				w.Click(w.Find(nagotest.Text("Antworten")))
+			},
+		},
+		{
+			name:  "approval",
+			first: call("w1", "write", `{}`),
+			wait:  approve,
+			act:   func(w *nagotest.Window) { w.Click(w.Find(approve)) },
+		},
+		{
+			name:  "continuation",
+			first: step("c1"),
+			wait:  nagotest.Text("Fortsetzen"),
+			act:   func(w *nagotest.Window) { w.Click(w.Find(nagotest.Text("Fortsetzen"))) },
+		},
+	}
+
+	situations := func(msg completion.Message) []string {
+		var got []string
+		for _, c := range msg.Content {
+			if t, ok := c.(completion.Text); ok && t.Situation {
+				got = append(got, t.Text)
+			}
+		}
+		return got
+	}
+
+	for _, history := range []bool{false, true} {
+		for _, way := range ways {
+			for _, changed := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s/history=%v/changed=%v", way.name, history, changed), func(t *testing.T) {
+					fake := &recording{next: func(_ context.Context, n int) (completion.Result, error) {
+						if n == 1 {
+							return way.first, nil
+						}
+						return text(fmt.Sprintf("Antwort %d", n)), nil
+					}}
+
+					var mutex sync.Mutex
+					page := "Route: /a"
+					write := completion.NewTool("write", "writes", func(struct{}) (struct{}, error) { return struct{}{}, nil }).AsMutating("Schreiben").RequireApproval()
+					noop := completion.NewTool("noop", "does nothing", func(struct{}) (struct{}, error) { return struct{}{}, nil })
+					w := openChatOptions(t, uicompletion.ChatOptions{
+						Sessions:           testSessions(t),
+						History:            history,
+						Completions:        fake,
+						Provider:           echo.New("p", "p"),
+						DisableCurrentTime: true,
+						AskUser:            true,
+						ConfirmMarked:      true,
+						MaxTurns:           1,
+						Agents: []uicompletion.Agent{{
+							Tools: []completion.Tool{write, noop},
+							SituationFunc: func() string {
+								mutex.Lock()
+								defer mutex.Unlock()
+								return page
+							},
+						}},
+					})
+
+					ask(w, "Bitte arbeiten")
+					w.WaitFor(way.wait, 10*time.Second)
+					if changed {
+						mutex.Lock()
+						page = "Route: /b"
+						mutex.Unlock()
+					}
+					way.act(w)
+					w.WaitFor(richText("Antwort 2"), 10*time.Second)
+
+					w.FindAll(richText("app_context")).None()
+					w.FindAll(richText("Route:")).None()
+					w.FindAll(richText(completion.TurnLimitPrompt)).None()
+
+					request := fake.last()
+					if got := situations(request[0]); len(got) != 1 || !strings.Contains(got[0], "Route: /a") {
+						t.Fatalf("the message must carry the first page, got %v", got)
+					}
+					got := situations(request[len(request)-1])
+					if changed && (len(got) != 1 || !strings.Contains(got[0], "Route: /b")) || !changed && len(got) != 0 {
+						t.Fatalf("the %s must carry the changed page only, got %v", way.name, got)
+					}
+
+					// the page sent with it is the last one the model read
+					ask(w, "Und jetzt?")
+					w.WaitFor(richText("Antwort 3"), 10*time.Second)
+					request = fake.last()
+					if got := situations(request[len(request)-1]); len(got) != 0 {
+						t.Fatalf("an unchanged page must not be sent again, got %v", got)
+					}
+				})
 			}
 		}
 	}

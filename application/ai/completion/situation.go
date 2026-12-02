@@ -30,18 +30,36 @@ func SituationText(situation string) Text {
 // That is what the cache of a provider needs, and the newest models bind their thinking to it: a system prompt, which
 // changes with every page, makes the provider read the whole conversation anew and the model lose its thinking.
 //
-// A situation, which a compaction left out of history, is sent again. The input is not modified.
+// A situation, which a compaction left out of history, is sent again. The input is not modified. [Continue] sends
+// the situation of [RunOptions.Situation] with the answers to the pending calls in the same way.
 func WithSituation(history []Message, input []Content, situation string) []Content {
-	if strings.TrimSpace(situation) == "" {
-		return input
-	}
-
-	text := SituationText(situation)
-	if last, ok := lastSituation(history); ok && last.Text == text.Text {
+	text, ok := newSituation(history, situation)
+	if !ok {
 		return input
 	}
 
 	return append([]Content{text}, input...)
+}
+
+// newSituation returns the situation as a [SituationText], unless it is empty or the same as the last one in history,
+// see [WithSituation].
+func newSituation(history []Message, situation string) (Text, bool) {
+	if strings.TrimSpace(situation) == "" {
+		return Text{}, false
+	}
+
+	text := SituationText(situation)
+	if last, ok := lastSituation(history); ok && last.Text == text.Text {
+		return Text{}, false
+	}
+
+	return text, true
+}
+
+// isSituation reports whether c is a [Text.Situation].
+func isSituation(c Content) bool {
+	t, ok := c.(Text)
+	return ok && t.Situation
 }
 
 // lastSituation returns the last [Text.Situation] of the history.

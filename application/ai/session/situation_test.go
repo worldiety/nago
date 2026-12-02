@@ -8,6 +8,7 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"go.wdy.de/nago/application/ai/completion"
 	"go.wdy.de/nago/application/ai/model"
 	"go.wdy.de/nago/application/user"
+	"go.wdy.de/nago/auth"
 )
 
 // The situation of the user goes before a message, when it changed, and the conversation before it stays the prefix
@@ -86,5 +88,83 @@ func TestAppendSituation(t *testing.T) {
 	}
 	if got := situations(reloaded.Unwrap().Messages[4]); len(got) != 1 {
 		t.Fatalf("the situation must be kept with the session, got %v", got)
+	}
+}
+
+// recordingCompletions answers with the queued results in order and records the messages of every request.
+type recordingCompletions struct {
+	scriptedCompletions
+	requests [][]completion.Message
+}
+
+func (r *recordingCompletions) Complete(ctx context.Context, subject auth.Subject, opts completion.Options) (completion.Result, error) {
+	r.requests = append(r.requests, opts.Messages)
+	return r.scriptedCompletions.Complete(ctx, subject, opts)
+}
+
+// The situation of the user goes with the answer to a question, after the tool result, when it changed since the
+// model read it last, and stays with the session; an unchanged or empty one is not sent again.
+func TestResolveSituation(t *testing.T) {
+	situations := func(msg completion.Message) []string {
+		var res []string
+		for _, c := range msg.Content {
+			if t, ok := c.(completion.Text); ok && t.Situation {
+				res = append(res, t.Text)
+			}
+		}
+		return res
+	}
+
+	for _, row := range []struct {
+		name, situation string
+		want            bool
+	}{
+		{"changed", "Route: /b", true},
+		{"unchanged", "Route: /a", false},
+		{"none", "", false},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			uc, repo, _ := newTestUseCases(t)
+			subject := user.SU()
+			tools := []completion.Tool{completion.NewAskUserTool()}
+			fake := &recordingCompletions{scriptedCompletions: scriptedCompletions{results: []completion.Result{askResult(), answerResult("done")}}}
+
+			s, err := uc.Create(subject, CreateOptions{Model: "fake-model"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err = uc.Append(subject, s.ID, AppendOptions{Completions: fake, Tools: tools, Situation: "Route: /a", Input: []completion.Content{completion.Text{Text: "go"}}})
+			if err != nil || s.Pending == nil {
+				t.Fatalf("expected a pending question, got %+v %v", s.Pending, err)
+			}
+
+			resolved, err := uc.Resolve(subject, s.ID, ResolveOptions{
+				Run:         AppendOptions{Completions: fake, Tools: tools, Situation: row.situation},
+				Revision:    s.PendingRevision,
+				Resolutions: []completion.Resolution{{CallID: "q1", Answer: "the red one"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			request := fake.requests[len(fake.requests)-1]
+			answer := request[len(request)-1]
+			if _, ok := answer.Content[0].(completion.ToolResult); !ok {
+				t.Fatalf("the answer must begin with the tool result, got %+v", answer.Content)
+			}
+
+			got := situations(answer)
+			if row.want && (len(got) != 1 || !strings.Contains(got[0], row.situation)) || !row.want && len(got) != 0 {
+				t.Fatalf("situation sent = %v, want %v", got, row.want)
+			}
+
+			reloaded, err := repo.FindByID(resolved.ID)
+			if err != nil || reloaded.IsNone() {
+				t.Fatal(err)
+			}
+			if kept := situations(reloaded.Unwrap().Messages[2]); len(kept) != len(got) {
+				t.Fatalf("the session must keep what the model read, got %v", kept)
+			}
+		})
 	}
 }
