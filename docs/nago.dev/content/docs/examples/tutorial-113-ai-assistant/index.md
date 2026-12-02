@@ -235,10 +235,16 @@ cfg.RootViewWithDecoration(pages.Books, func(wnd core.Window) core.View {
 	"Den Bestand der Bibliothek durchsehen: welche Titel es gibt, wie viele Exemplare frei sind und wer welches ausgeliehen hat."))
 ```
 
-`uicompletion.WindowContext(wnd)` turns this into the situational part of the prompt: the route and its purpose,
-the parameters the page was opened with, and who is asking with their permissions. Everything comes from what the
-framework already knows, so it cannot drift like a hand-maintained list of screens. The domain part of the
-prompt stays separate, see `SystemPromptFunc` below.
+`uicompletion.WindowContext(wnd)` turns this into the situation of the user: the route and its purpose, the
+parameters the page was opened with, and who is asking with their permissions. Everything comes from what the
+framework already knows, so it cannot drift like a hand-maintained list of screens.
+
+The situation goes with the messages, not into the system prompt, see `SituationFunc` below. The user keeps the
+assistant open while moving through the application, so the page changes between two questions. The chat puts the
+situation before a message, unseen by the user, and only when it differs from the last one the model read. The
+conversation before stays as it was: the provider keeps its cache, the newest Claude models accept their earlier
+thinking, and the model still knows on which page the user asked an earlier question. A system prompt which changed
+with every page would lose all three. The domain part of the prompt stays in `SystemPromptFunc`.
 
 ## Requirements as a tool: "why is it like this?"
 
@@ -287,9 +293,10 @@ specMod := option.Must(cfgspeclink.Enable(cfg))
 tools := append(ailibrary.Tools(lib.UseCases), aispeclink.Tools(specMod.UseCases)...)
 
 SystemPromptFunc: func() string {
-	return ailibrary.SystemPrompt + "\n\n" +
-		aispeclink.Index(wnd.Subject(), specMod.UseCases) + "\n" +
-		uicompletion.WindowContext(wnd)
+	return ailibrary.SystemPrompt + "\n\n" + aispeclink.Index(wnd.Subject(), specMod.UseCases)
+},
+SituationFunc: func() string {
+	return uicompletion.WindowContext(wnd)
 },
 ```
 
@@ -400,14 +407,15 @@ modAI.Assistant.Decorate(wnd, view, cfgai.AssistantOptions{
 })
 ```
 
-Nago fetches nothing itself: the provider runs both tools within the request, as server tools of the Messages
-API. Anthropic runs them natively. The Nago AI Service runs them for its other models as well: it reads pages from
-public addresses only, and only those which already appear in the conversation, so a model steered by a foreign
-page cannot send data to an address it made up. A search needs a search service configured there.
+Nago fetches nothing itself: the provider runs both tools within the request, as server tools. Anthropic runs them
+natively, OpenAI and Azure OpenAI with their own web search, if offered, which also opens the pages it found. The Nago
+AI Service runs them for its other models as well: it reads pages from public addresses only, and only those which
+already appear in the conversation, so a model steered by a foreign page cannot send data to an address it made up. A
+search needs a search service configured there.
 
 The chat shows each search with its hits and each page read, as links, in the section of the tool calls, and marks
 every cited passage of the answer with a numbered link to its page. A model which refuses the tools, e.g. because
-the organization disabled them, continues without them. Other providers, like a local model, ignore the settings.
+the organization disabled them, continues without them. Ollama and the local model ignore the settings.
 
 ## The screen as feedback channel
 

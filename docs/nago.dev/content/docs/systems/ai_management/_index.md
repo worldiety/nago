@@ -4,8 +4,8 @@ title: AI Management
 
 AI Management connects your application to large language models. It provides provider-independent chat
 sessions with a persisted history, agentic runs with tools, and a ready-made assistant: a floating chat button
-on every page which acts with the permissions of the current user. Providers for Anthropic, Ollama, a local
-llama.cpp runtime and the Nago AI Service are included.
+on every page which acts with the permissions of the current user. Providers for Anthropic, OpenAI, Azure OpenAI,
+Ollama, a local llama.cpp runtime and the Nago AI Service are included.
 
 ![Assistant settings](settings.webp)
 
@@ -21,7 +21,8 @@ ai := std.Must(cfgai.Enable(cfg)) // cfgai.Management
 ```
 
 Providers register themselves when their package is linked: blank-import
-`go.wdy.de/nago/application/ai/provider/anthropic`, `.../ollama`, `.../gollama` or `.../nais`. AI Management
+`go.wdy.de/nago/application/ai/provider/anthropic`, `.../openai`, `.../azureopenai`, `.../ollama`, `.../gollama` or
+`.../nais`, see [Providers](#providers). AI Management
 enables [Secret](../secret_management/) and [Settings](../settings_management/) Management and declares the
 system role *AI Assistant User*.
 
@@ -36,7 +37,7 @@ and the methods `DecorateProviders`, see [below](#decorate-every-provider), and 
 
 ## Configure a provider
 
-1. Create a secret of the provider type (e.g. *Anthropic*) with the API token in the vault.
+1. Create a secret of the provider type (e.g. *Anthropic*) with its credentials in the vault.
 2. Share it with the group *System*.
 3. Optionally choose the default model and limits in the admin center under *Einstellungen* →
    *AI Assistant*.
@@ -44,6 +45,82 @@ and the methods `DecorateProviders`, see [below](#decorate-every-provider), and 
 Providers are reloaded automatically when a secret changes. A provider is only built anew when its own
 credentials changed. The token of a provider secret is write-only: the vault never shows it again, and an empty
 field keeps the stored token.
+
+## Providers
+
+| Provider (secret type)    | Package       | Credentials                                          | Attachments                              | Web research                  |
+|---------------------------|---------------|------------------------------------------------------|------------------------------------------|-------------------------------|
+| *Anthropic*               | `anthropic`   | API token                                            | PNG, JPEG, GIF, WEBP, PDF                | search and fetch              |
+| *OpenAI*                  | `openai`      | API key                                              | PNG, JPEG, GIF, WEBP, PDF, DOCX, PPTX, XLSX | search, which also opens pages |
+| *Azure OpenAI*            | `azureopenai` | endpoint, deployments, API key or service principal  | PNG, JPEG, GIF, WEBP, PDF                | search, if the resource offers it |
+| *Ollama*                  | `ollama`      | address of the server, a token for Ollama Cloud      | PNG and JPEG, see [Ollama](#ollama)      | none                          |
+| *Lokal (llama.cpp)*       | `gollama`     | none, a Hugging Face token for gated models          | none                                     | none                          |
+| *Nago AI Service*         | `nais`        | none, see [below](#nago-ai-service)                  | PNG, JPEG, GIF, PDF                      | search and fetch              |
+
+Text files are inlined for every provider which takes attachments; the local runtime takes them only through an
+`OnAttach`, see [Attachments](#attachments). The files, the results of the web research and the thinking of a
+conversation keep the provider which made them. A conversation therefore survives a change of the provider, e.g.
+from the Nago AI Service to a direct connection: the new provider gets a note for each file of another one, which
+names the file as not available, the summary of its web research instead of the results, and none of its thinking,
+whose signature is only valid where it was made.
+
+A model may refuse an option which an older one took, e.g. a sampling parameter or a thinking budget. The
+Anthropic, OpenAI and Azure OpenAI providers then send the request again without it and leave it out for that model
+from then on. This costs one request per model and option.
+
+### Anthropic
+
+The provider speaks the Messages API of Anthropic. Besides the token, the secret takes the value of the
+`anthropic-version` header, the default output limit and the lifetime of the prompt cache, *5m* or *1h*. Prompt
+caching is on by default and can be turned off.
+
+The newest Claude models always think. With the thinking turned off, they think as little as possible, and the
+provider adds the room for that to the output limit. A thinking budget becomes an effort on the models which reject
+budgets: *low* up to 4096 tokens, *medium* up to 16384 tokens, *high* above. If Anthropic refuses the thinking of
+the history, e.g. because it is bound to another conversation, the provider sends this one request again without
+it; the session keeps it.
+
+### OpenAI
+
+The provider speaks the Responses API of OpenAI without storage: OpenAI keeps neither the requests nor the
+answers, and the encrypted reasoning travels with the history back to the model which made it. The base URL is
+optional and defaults to `https://api.openai.com/v1`.
+
+Attachments are uploaded to the Files API of OpenAI. Of the Office files, OpenAI reads only the text. Models without
+vision, like GPT-3.5, take no attachment. The web search of OpenAI also opens the pages it found, see
+[Web research](#web-research). Stop sequences and metadata are ignored, and OpenAI does not hand out the
+files uploaded to it again.
+
+### Azure OpenAI
+
+The provider speaks the Responses API of an Azure OpenAI resource, like the OpenAI provider, including its web
+search, if the resource offers it; otherwise the model answers without. The secret takes:
+
+- *Endpunkt*: the endpoint of the resource, e.g. `https://my-resource.openai.azure.com`; the path `/openai/v1` is
+  appended if it is missing,
+- *Deployments*: the names of the deployments to offer as models, one per line, because Azure does not list them,
+- *API-Schlüssel*: the key of the resource; leave it empty to authenticate with a service principal of Microsoft
+  Entra ID instead, given by *Mandanten-ID*, *Client-ID* and *Geheimer Clientschlüssel*. The principal needs the
+  role *Cognitive Services OpenAI User*. *Token-Scope* defaults to `https://cognitiveservices.azure.com/.default`.
+
+The endpoint and the tenant are the address of the secret: if one of them changes, the stored key and client
+secret are dropped, unless they are entered again. Deployments read PNG, JPEG, GIF, WEBP and PDF.
+
+### Ollama
+
+The provider speaks the OpenAI-compatible Chat Completions API of a local Ollama server or of Ollama Cloud. Leave
+the base URL empty for a local server at `http://localhost:11434/v1`. For Ollama Cloud, enter
+`https://ollama.com/v1` and its API key as token.
+
+The provider asks the server which models are vision models; those read PNG and JPEG, other models take no
+attachment. If the server cannot tell, which may happen with Ollama Cloud, every model is offered PNG and JPEG.
+Ollama has no files of its own, so AI Management keeps the files of the provider and puts them into every request
+which refers to them. They are deleted with their conversation like the files of any other provider. Ollama runs no
+web research.
+
+The package `provider/ollama` was the OpenAI-compatible provider of the package `provider/openai`. Its secrets keep
+their stored type, so an application which used it for Ollama links `provider/ollama` instead and keeps its
+secrets. The new `provider/openai` has a secret type of its own.
 
 ## Nago AI Service
 
@@ -167,15 +244,34 @@ capabilities for a chat you wire yourself, e.g. `ServerTools`, `ConfirmMarked`, 
 ### Tell the assistant where the user is
 
 `uicompletion.WindowContext(wnd)` renders the route, its purpose, the values the route was opened with and the
-permissions of the user as text for the system prompt. State the purpose when you register a page:
+permissions of the user as text for the model. State the purpose when you register a page:
 
 ```go
 cfg.RootViewWithDecoration("invoices", pageInvoices, application.Purpose("review and settle open invoices"))
 ```
 
-Without a purpose, the context tells the model that the screen is undescribed. Use it in
-`Agent.SystemPromptFunc`, which is evaluated for every question, see the
-[AI assistant tutorial](/docs/examples/tutorial-113-ai-assistant/).
+Without a purpose, the context tells the model that the screen is undescribed. Give it to the model with
+`Agent.SituationFunc`, which is evaluated for every message the user sends:
+
+```go
+uicompletion.Agent{
+	SystemPrompt: prompt,
+	SituationFunc: func() string {
+		return uicompletion.WindowContext(wnd)
+	},
+}
+```
+
+The chat puts the situation before the message, as a text the user does not see, and only when it differs from the
+last one the model read. A user who keeps the assistant open while moving to another page thus asks the next
+question with the new page, and the model still knows where an earlier message was written. A situation which a
+[shortened history](#long-runs) left out is sent again. `SessionUseCases.Append` does the same with
+`AppendOptions.Situation`.
+
+Do not put the situation into `Agent.SystemPromptFunc`: the system prompt comes before the conversation, so a prompt
+which changes with every page invalidates the cache of the provider for the whole conversation, and the newest Claude
+models refuse their earlier thinking, so the provider sends the request again without it. Keep `SystemPromptFunc` for
+instructions which change seldom, see the [AI assistant tutorial](/docs/examples/tutorial-113-ai-assistant/).
 
 ## Settings
 
@@ -185,6 +281,7 @@ The operator decides in the admin center under *Einstellungen* → *AI Assistant
 |------------------------------------------|----------------------------------------------------------------------------|
 | *Standardmodell*                         | provider and model of all conversations; empty means the first provider and its first model |
 | *Maximale Antwortlänge*                  | output tokens per answer, 0 means 32000                                    |
+| *Standard-Denkaufwand*                   | how much the model thinks before an answer: *Automatisch* as the provider intends, *Aus*, *Adaptiv*, *Niedrig*, *Mittel* or *Hoch*; Ollama, the local runtime and models without thinking ignore it |
 | *Nur lesender Zugriff*                   | removes every mutating tool, the model does not learn about them           |
 | *Änderungen ohne Rückfrage ausführen*    | mutating tools run without approval                                        |
 | *Nur bei kritischen Änderungen nachfragen* | only the changes marked as requiring approval are confirmed              |
@@ -192,7 +289,9 @@ The operator decides in the admin center under *Einstellungen* → *AI Assistant
 | *Websuche erlauben*                      | the model may search the web, off by default                               |
 | *Webseiten abrufen erlauben*             | the model may read web pages and PDFs, off by default                      |
 
-An agent which sets its own model or token limit keeps it.
+An agent which sets its own model, token limit or thinking keeps it. The thinking counts against the maximum
+length of an answer; only on an older Claude model, whose thinking budget would leave no room for the answer, the
+provider raises the limit.
 
 ## Tools and approvals
 
@@ -238,10 +337,16 @@ arguments and the result of the call. Give its actions a key derived from the ar
 
 ## Attachments
 
-With `FileUpload`, the user attaches files of up to 32 MiB to a message. Images and PDFs are uploaded to the
-provider, text files are inlined and cut after 256 KiB. `UploadHint` shows a short notice next to the upload
-button, e.g. that attachments are sent to the AI provider. The files a conversation uploaded to a provider are
-deleted there together with the conversation; the deletion is retried until it succeeds.
+With `FileUpload`, the user attaches files of up to 32 MiB to a message. Text files are inlined and cut after
+256 KiB. Images, PDFs and Office files are uploaded to the provider, if the chosen model reads them, see
+[Providers](#providers); otherwise the chat refuses the file as soon as it is picked and names the types the model
+reads. `UploadHint` shows a short notice next to the upload button, e.g. that attachments are sent to the AI
+provider. The files a conversation uploaded to a provider are deleted there together with the conversation; the
+deletion is retried until it succeeds.
+
+A provider declares the types per model in `model.Model.Media`; without a declaration, PNG, JPEG, GIF and PDF
+apply. A provider whose API takes files only within the request, like Ollama, implements `provider.InlineFiles`,
+and AI Management keeps its files.
 
 `OnAttach` takes over an attachment before the built-in handling, e.g. a workbook which your application stores
 and your tools work on. Return the content the model reads instead. `completion.Text.Display` is what the user sees
@@ -261,7 +366,8 @@ OnAttach: func(subject auth.Subject, a uicompletion.Attachment) ([]completion.Co
 },
 ```
 
-An error is shown to the user and aborts the turn. `Attachment.Owner` is the id of the session, or
+With an `OnAttach`, the chat checks a picked file only when the message is sent, because the application may take
+any type. An error is shown to the user and aborts the turn. `Attachment.Owner` is the id of the session, or
 `file.TransientOwner` for a chat without history. A tool finds the conversation it runs in with
 `session.IDOf(subject.Context())`. Delete what you keep per conversation with a hook:
 
@@ -277,17 +383,19 @@ deletion.
 
 ## Web research
 
-The model can search the web and read web pages. The provider runs both as server tools: Anthropic natively, the
-Nago AI Service also for its other models. Nago fetches nothing itself. Other providers ignore the tools, and a
-model which refuses them continues without them. A search is billed by the provider apart from the tokens, and the
-queries leave the application.
+The model can search the web and read web pages. The provider runs both as server tools: Anthropic natively, the Nago AI
+Service also for its other models. OpenAI and Azure OpenAI run their own web search, if the model or the resource offers
+it, which also opens the pages it found, even if the fetch is not allowed; the fetch alone has no effect there. Nago
+fetches nothing itself. Ollama and the local runtime ignore the tools, and a model which refuses them continues without
+them. A search is billed by the provider apart from the tokens, and the queries leave the application.
 
 The operator allows the search and the fetch in the settings, each on its own; both are off by default.
-`AssistantOptions.WebResearch` follows these settings with `WebResearchGlobal`, or deviates with
-`WebResearchAlways` or `WebResearchNever`. The model may search 5 times and read 10 pages per answer, each page
-cut to about 25000 tokens. The chat shows every search with its hits and every page read, and an answer with
-numbered links to the pages it cites. In a chat you wire yourself, set `ChatOptions.ServerTools`, e.g. to
-`completion.WebResearchTools()`.
+`AssistantOptions.WebResearch` follows these settings with `WebResearchGlobal`, or deviates with `WebResearchAlways` or
+`WebResearchNever`. The model may search 5 times and read 10 pages per answer, each page cut to about 25000 tokens.
+OpenAI and Azure OpenAI count the searches and the pages opened together, at most 15 with both allowed and 5 with the
+search alone, and decide how much of a page the model reads. The chat shows every search with its hits and every page
+read, and an answer with numbered links to the pages it cites. In a chat you wire yourself, set
+`ChatOptions.ServerTools`, e.g. to `completion.WebResearchTools()`.
 
 ## Long runs
 
