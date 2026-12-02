@@ -51,7 +51,7 @@ import { AlertNotifications, Component, FunctionCallRequested, Stack } from '@/s
 import UiGeneric from '@/components/UiGeneric.vue';
 import { nextRID } from '@/eventhandling';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
 import ArrowDownIcon from '@/assets/svg/chevron-down.svg';
 import CloseIcon from '@/assets/svg/close.svg';
 
@@ -102,28 +102,41 @@ const innerStyles = computed<string | undefined>(() => {
 	return `height: ${top}px;`;
 });
 
+// Vue does not guarantee that the template ref array matches the DOM order, so the elements are queried
+// in DOM order, matching the index used in getNotificationStyles.
+function getNotificationElementsInDomOrder(): HTMLElement[] {
+	return Array.from(
+		notificationContainer.value?.querySelectorAll<HTMLElement>(':scope > .notifications-inner > .notification') ??
+			[]
+	);
+}
+
+// Bottom edge of each notification
 const notificationTops = computed<number[]>(() => {
 	dummyFunc(resizeUpdateKey.value); // This is needed to force recomputing on window resize (resize key change)
+	dummyFunc(notificationElements.value?.length ?? 0); // Recompute when notifications are added or removed
 
 	const tops: number[] = [];
-	notificationElements.value
-		?.slice()
-		.reverse()
-		.forEach((noti, i) => {
-			if (!notificationElements.value) return;
-
-			if (i === 0) {
-				tops.push(noti.clientHeight);
+	getNotificationElementsInDomOrder().forEach((noti, i) => {
+		if (i === 0) {
+			tops.push(noti.offsetHeight);
+		} else {
+			if (stacked.value) {
+				if (i < 3) tops.push(tops[i - 1] + GAP);
+				else tops.push(tops[0]);
 			} else {
-				if (stacked.value) {
-					if (i < 3) tops.push(tops[i - 1] + GAP);
-					else tops.push(tops[0]);
-				} else {
-					tops.push(tops[i - 1] + GAP + noti.clientHeight);
-				}
+				tops.push(tops[i - 1] + GAP + noti.offsetHeight);
 			}
-		});
+		}
+	});
 	return tops;
+});
+
+// Positions are applied via the top offset instead of a CSS translate, because iOS VoiceOver ignores
+// transforms when calculating the focus frames of wrapping text, which results in misplaced outlines.
+const notificationOffsets = computed<number[]>(() => {
+	const elements = getNotificationElementsInDomOrder();
+	return notificationTops.value.map((top, i) => top - (elements[i]?.offsetHeight ?? 0));
 });
 
 const notificationScales = computed<number[]>(() => {
@@ -167,13 +180,17 @@ function getNotificationKey(noti: Component): string | undefined {
 function getNotificationStyles(i: number): string {
 	const styles: string[] = [
 		`--notification-opacity: ${notificationOpacities.value[i]}`,
-		`top: ${notificationTops.value[i]}px`,
-		// the translate property replaces the one of the -translate-x-1/2 class, whereas a transform would add to it
-		`translate: -50% -100%`,
-		`scale: ${notificationScales.value[i]}`,
 		`opacity: var(--notification-opacity)`,
 		`z-index: ${(notificationElements.value?.length ?? 0) - i}`,
 	];
+
+	const offset = notificationOffsets.value[i];
+	if (offset !== undefined) styles.push(`top: ${offset}px`);
+
+	// Only stacked notifications behind the first one are scaled. These are inert and thus not focusable by
+	// screen readers, so their transform does not affect the accessibility frames.
+	const scale = notificationScales.value[i];
+	if (scale !== undefined && scale !== 1) styles.push(`scale: ${scale}`);
 
 	if (!resizing.value) styles.push(`transition-duration: ${transitionDuration.value}ms`);
 
@@ -249,11 +266,24 @@ function observeInnerContainerSize() {
 	observer.observe(containerInner);
 }
 
+const notificationResizeObserver = new ResizeObserver(() => resizeUpdateKey.value++);
+
+function observeNotificationSizes() {
+	notificationResizeObserver.disconnect();
+	notificationElements.value?.forEach((noti) => notificationResizeObserver.observe(toRaw(noti)));
+}
+
 watch(() => props.ui.notifications, onNotificationsChanged, { deep: true });
+watch(() => notificationElements.value?.map(toRaw), observeNotificationSizes, { flush: 'post' });
 addEventListener('resize', onWindowResize);
 
 onMounted(() => {
 	observeInnerContainerSize();
+	observeNotificationSizes();
+});
+
+onBeforeUnmount(() => {
+	notificationResizeObserver.disconnect();
 });
 </script>
 <style scoped>
@@ -281,7 +311,7 @@ onMounted(() => {
 			@apply relative flex flex-col gap-4 pointer-events-auto;
 
 			.notification {
-				@apply absolute pointer-events-auto top-0 left-1/2 -translate-x-1/2 origin-bottom max-w-full;
+				@apply absolute pointer-events-auto top-0 inset-x-0 mx-auto w-fit origin-bottom max-w-full;
 				animation: notification-create 200ms;
 
 				&:first-child {
