@@ -170,6 +170,14 @@ const hoverClass = computed<string | undefined>(() => {
 	return CssClasses.getOrCreate(styles, 'hover');
 });
 
+const isIconButton = computed<boolean>(() => {
+	const firstChild = props.ui.children?.value[0];
+	return (
+		props.ui.children?.value.length == 1 &&
+		(firstChild instanceof Img || (firstChild instanceof Accessible && firstChild.content instanceof Img))
+	);
+});
+
 function getAlignmentClasses(): string[] {
 	if (props.ui.orientation === OrientationValues.Horizontal) {
 		switch (props.ui.alignment) {
@@ -266,11 +274,7 @@ function getPresetClasses(): string[] {
 	if (props.ui.disabled) presetClasses.push('disabled');
 
 	if (props.ui.stylePreset) {
-		const firstChild = props.ui.children?.value[0];
-		const isIconButton =
-			props.ui.children?.value.length == 1 &&
-			(firstChild instanceof Img || (firstChild instanceof Accessible && firstChild.content instanceof Img));
-		if (isIconButton) {
+		if (isIconButton.value) {
 			presetClasses.push('!p-0', '!w-10');
 		}
 	}
@@ -320,8 +324,8 @@ function onKeydown(event: KeyboardEvent) {
 		:tabindex="focusable ? 0 : -1"
 		:disabled="props.ui.disabled"
 		:class="classes"
-		:title="props.ui.accessibilityLabel"
-		:aria-label="props.ui.accessibilityLabel"
+		:title="props.ui.accessibilityLabel || (isIconButton ? $t('button.iconButtonFallback') : undefined)"
+		:aria-label="props.ui.accessibilityLabel || (isIconButton ? $t('button.iconButtonFallback') : undefined)"
 		@click="onClick"
 	>
 		<ui-generic v-for="childUi in props.ui.children?.value" :ui="childUi" />
@@ -333,8 +337,8 @@ function onKeydown(event: KeyboardEvent) {
 		:class="classes"
 		:href="props.ui.url"
 		:target="props.ui.target"
-		:title="props.ui.accessibilityLabel"
-		:aria-label="props.ui.accessibilityLabel"
+		:title="props.ui.accessibilityLabel || (isIconButton ? $t('link.iconLinkFallback') : undefined)"
+		:aria-label="props.ui.accessibilityLabel || (isIconButton ? $t('link.iconLinkFallback') : undefined)"
 		:tabindex="ui.disabled ? -1 : 0"
 		@click="(event: MouseEvent) => routeLinkClick(serviceAdapter, event)"
 	>
