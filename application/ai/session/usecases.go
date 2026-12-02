@@ -230,8 +230,13 @@ type AppendOptions struct {
 	// System overrides the session's system/developer prompt for this (and only this) turn. Optional; when
 	// empty [Session.System] is used. This lets a caller rebuild a fresh system prompt per turn (e.g. to
 	// embed the currently rendered, compact domain model) instead of relying on the session's fixed one. The
-	// override is not persisted on the session.
+	// override is not persisted on the session. A situation, which changes while the conversation goes on, e.g. the
+	// page the user is on, belongs into Situation instead.
 	System string
+
+	// Situation is the situation of the user, e.g. the page the user is on. It goes before Input, unless it is the
+	// same as the last one the model read, see [completion.WithSituation]. Optional.
+	Situation string
 
 	// Tools are the executable tools offered to the model for this turn. When non-empty, [Append] drives the
 	// full agentic loop via [completion.Run]; otherwise a single [completion.Completions.Complete] is used,

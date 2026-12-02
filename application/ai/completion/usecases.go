@@ -130,12 +130,21 @@ type Text struct {
 	// transcript for its title show it, and the title counts such a text of the user as an attachment; the providers
 	// read only Text. It is kept with the session. Optional: without it, the user sees Text.
 	Display string `json:"display,omitzero"`
+	// Situation marks the situation of the user, e.g. the page the user is on, which the application gives the model
+	// before a message of the user, see [SituationText]. The user has not written it and does not see it: [Text.Shown]
+	// is empty, thus the bubble of the chat, the preview of the session and the transcript for its title leave it out;
+	// the providers read Text. It is kept with the session. Optional.
+	Situation bool `json:"situation,omitzero"`
 }
 
 func (Text) isContent() {}
 
-// Shown returns the text, which the user sees: Display if set, else Text.
+// Shown returns the text, which the user sees: nothing for a [Text.Situation], else Display if set, else Text.
 func (t Text) Shown() string {
+	if t.Situation {
+		return ""
+	}
+
 	if t.Display != "" {
 		return t.Display
 	}

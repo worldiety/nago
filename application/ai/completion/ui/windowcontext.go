@@ -25,12 +25,17 @@ type rootViewPurposeLookup = func(path core.NavigationPath) (string, bool)
 // ctxRootViewPurpose mirrors application.CtxRootViewPurpose.
 const ctxRootViewPurpose = "nago.rootview.purpose"
 
-// WindowContext renders the situation the user is currently in as a block of plain text, ready to be embedded
-// into a system prompt via [Agent.SystemPromptFunc]:
+// WindowContext renders the situation the user is currently in as a block of plain text, ready to be given to the
+// model with every message via [Agent.SituationFunc]:
 //
-//	SystemPromptFunc: func() string {
-//		return domainPrompt + "\n\n" + uicompletion.WindowContext(wnd)
-//	}
+//	SystemPrompt: domainPrompt,
+//	SituationFunc: func() string {
+//		return uicompletion.WindowContext(wnd)
+//	},
+//
+// The chat sends it again only after it changed, e.g. after the user went to another page with the chat open. Within
+// a system prompt, it would change the prompt with every page, which costs the cache of the provider and the thinking
+// of the model for the whole conversation.
 //
 // It answers the three questions an assistant otherwise has to guess at, and gets wrong: where the user
 // stands, who they are, and what they are allowed to do. All three are derived from what the framework

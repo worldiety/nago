@@ -149,7 +149,10 @@ func renderHistory(wnd core.Window, history []completion.Message, hv historyView
 		for j, c := range m.Content {
 			id := fmt.Sprintf("%suicompletion-%d-%d", hv.idPrefix, i, j)
 			if t, ok := c.(completion.Text); ok {
-				texts = append(texts, t)
+				// the situation of the user, which the application gave the model, see completion.Text.Situation
+				if !t.Situation {
+					texts = append(texts, t)
+				}
 				continue
 			}
 			flushTexts(m.Role)

@@ -41,6 +41,7 @@ type contentEnvelope struct {
 	// text
 	Citations json.RawMessage `json:"citations,omitempty"`
 	Display   string          `json:"display,omitempty"`
+	Situation bool            `json:"situation,omitempty"`
 
 	// server
 	Raw json.RawMessage `json:"raw,omitempty"`
@@ -65,7 +66,7 @@ type contentEnvelope struct {
 func marshalContent(c Content) (contentEnvelope, error) {
 	switch v := c.(type) {
 	case Text:
-		return contentEnvelope{Type: contentTypeText, Text: v.Text, Citations: v.Citations, Display: v.Display}, nil
+		return contentEnvelope{Type: contentTypeText, Text: v.Text, Citations: v.Citations, Display: v.Display, Situation: v.Situation}, nil
 	case ServerBlock:
 		return contentEnvelope{Type: contentTypeServer, Raw: v.Raw, Provider: v.Provider}, nil
 	case Thinking:
@@ -93,7 +94,7 @@ func marshalContent(c Content) (contentEnvelope, error) {
 func (e contentEnvelope) toContent() (Content, error) {
 	switch e.Type {
 	case contentTypeText:
-		return Text{Text: e.Text, Citations: e.Citations, Display: e.Display}, nil
+		return Text{Text: e.Text, Citations: e.Citations, Display: e.Display, Situation: e.Situation}, nil
 	case contentTypeServer:
 		return ServerBlock{Raw: e.Raw, Provider: e.Provider}, nil
 	case contentTypeThinking:

@@ -308,7 +308,7 @@ func FlattenServerBlocks(history []Message, kinds ...ServerToolKind) []Message {
 				}
 			case Text:
 				if flatten(WebSearch) {
-					c = Text{Text: v.Text}
+					c = Text{Text: v.Text, Display: v.Display, Situation: v.Situation}
 				}
 			}
 			content = append(content, c)

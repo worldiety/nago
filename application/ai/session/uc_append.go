@@ -80,9 +80,10 @@ func NewAppend(locks *locker, repo Repository, ledger *usageLedger) Append {
 		}
 
 		// Build the request history: what the model reads plus the new user turn, which the whole conversation
-		// gets as well.
-		userMsg := completion.WithProvider([]completion.Message{{Role: completion.User, Content: opts.Input}}, opts.Provider)[0]
+		// gets as well. The turn begins with the situation of the user, if it changed since the model read it last.
 		persisted, conversation := session.forModel()
+		input := completion.WithSituation(persisted, opts.Input, opts.Situation)
+		userMsg := completion.WithProvider([]completion.Message{{Role: completion.User, Content: input}}, opts.Provider)[0]
 		history := append(slices.Clone(completion.WithProvider(persisted, session.ProviderHint)), userMsg)
 		if conversation != nil {
 			conversation = append(slices.Clone(completion.WithProvider(conversation, session.ProviderHint)), userMsg)

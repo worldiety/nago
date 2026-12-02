@@ -102,6 +102,8 @@ func meaningful(messages []completion.Message) bool {
 			switch c := c.(type) {
 			case completion.Text:
 				switch {
+				case c.Situation:
+					// the situation of the user, which the application gives the model
 				case msg.Role == completion.User && c.Display != "":
 					// a text, which an application gives the model instead of an attachment
 					attached = true

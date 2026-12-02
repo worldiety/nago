@@ -80,13 +80,15 @@ func main() {
 					Tools: slices.Concat(tools, []completion.Tool{
 						uicompletion.ScreenTool(wnd, uicompletion.ScreenToolOptions{}),
 					}),
-					// Rebuilt on every question, because both derived halves move: the requirement index grows
-					// with the project, and the situational half changes with every navigation. Only the
+					// Rebuilt on every question, because the requirement index grows with the project. Only the
 					// domain half is a constant, and it is the only one written by hand.
 					SystemPromptFunc: func() string {
-						return ailibrary.SystemPrompt + "\n\n" +
-							aispeclink.Index(wnd.Subject(), specMod.UseCases) + "\n" +
-							uicompletion.WindowContext(wnd)
+						return ailibrary.SystemPrompt + "\n\n" + aispeclink.Index(wnd.Subject(), specMod.UseCases)
+					},
+					// The situation changes with every navigation, thus it goes with the messages, and only when it
+					// changed, so the conversation before stays as the provider cached it.
+					SituationFunc: func() string {
+						return uicompletion.WindowContext(wnd)
 					},
 				}},
 			}),

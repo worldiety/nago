@@ -50,3 +50,20 @@ func TestMeaningful(t *testing.T) {
 		t.Fatal("expected a topic")
 	}
 }
+
+// The situation of the user, which the application gives the model, is neither a topic nor part of the transcript.
+func TestTitleIgnoresTheSituation(t *testing.T) {
+	situation := completion.SituationText("--- Where the user currently is ---\nRoute: /invoices\nPurpose of this screen: lists all invoices")
+	messages := []completion.Message{
+		{Role: completion.User, Content: []completion.Content{situation, completion.Text{Text: "Hallo"}}},
+		{Role: completion.Assistant, Content: []completion.Content{completion.Text{Text: "Hallo, wie kann ich helfen?"}}},
+	}
+
+	if meaningful(messages) {
+		t.Fatal("the situation must not count as words of the user")
+	}
+
+	if got := transcript(messages); strings.Contains(got, "app_context") || strings.Contains(got, "/invoices") {
+		t.Fatalf("the transcript must leave the situation out, got %q", got)
+	}
+}

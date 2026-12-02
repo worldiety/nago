@@ -61,8 +61,17 @@ type Agent struct {
 	SystemPrompt string
 
 	// SystemPromptFunc, when set, is evaluated on every submit and its result replaces SystemPrompt for that
-	// turn. Use it to embed dynamic context (e.g. the currently rendered state) into the prompt. Optional.
+	// turn. Use it for instructions, which change seldom, e.g. an index which grows with the application. The
+	// situation of the user, which changes with every page, belongs into SituationFunc instead. Optional.
 	SystemPromptFunc func() string
+
+	// SituationFunc, when set, is evaluated on every message the user sends and describes the situation of the user,
+	// e.g. the page the user is on, see [WindowContext]. The chat gives it to the model before the message, as a text
+	// the user does not see, but only when it differs from the last one the model read, see
+	// [completion.WithSituation]. Unlike a SystemPromptFunc, which changes with every page, this keeps the cache of the
+	// provider and the thinking of the model, and the model still knows where the user was with an earlier message.
+	// Optional.
+	SituationFunc func() string
 
 	// Model overrides the provider's default model for this agent. When empty, the first model reported by
 	// the provider is used. Optional.
@@ -93,6 +102,14 @@ func (a Agent) resolvePrompt() string {
 		return a.SystemPromptFunc()
 	}
 	return a.SystemPrompt
+}
+
+// resolveSituation returns the situation of the user for the next message, see SituationFunc.
+func (a Agent) resolveSituation() string {
+	if a.SituationFunc == nil {
+		return ""
+	}
+	return a.SituationFunc()
 }
 
 // ChatOptions configures an embedded [Chat] (and, by embedding, a floating [ChatButton]). Only Sessions,
@@ -969,6 +986,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		}
 
 		cfg := resolveTurn()
+		situation := currentAgent().resolveSituation()
 
 		// Ensure a persisted session exists (History only). Created lazily on the first message and tagged so
 		// the history dialog lists only matching conversations.
@@ -1045,6 +1063,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 			if opts.History {
 				ao := appendOptions(cfg, sid, run, tools, beforeFinish)
 				ao.Input = input
+				ao.Situation = situation
 				updated, err := opts.Sessions.Append(subject, sid, ao)
 				if err == nil {
 					autoTitle(subject, comps, opts.Sessions, updated, title)
@@ -1054,7 +1073,11 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 
 			// Transient chat: run the agentic loop directly over the history plus the real
 			// (attachment-aware) user turn, without persisting anything.
-			turn := []completion.Message{{Role: completion.User, Content: input}}
+			read := prevHistory
+			if short != nil {
+				read = short
+			}
+			turn := []completion.Message{{Role: completion.User, Content: completion.WithSituation(read, input, situation)}}
 			return fromOutcome(completion.Start(subject, comps, runOptions(cfg, short, prevHistory, turn, run, tools, beforeFinish)))
 		})
 	}
