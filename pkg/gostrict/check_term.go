@@ -417,6 +417,11 @@ type recGraph struct {
 	valueIndex map[arityKey]map[callNode]int
 	// methods are the methods, which a call of a method of an interface may reach, by import group and name
 	methods map[methodKey][]callNode
+	// headerMethods are the methods of the types of header packages and of the standard library, which a call of a
+	// method of an interface or of a type parameter may reach, by import group and name: the exported ones of the
+	// packages, which the group imports, also through other packages, which take or return a function, see
+	// headerTargets
+	headerMethods map[methodKey][]*types.Func
 	// headerSigs are the signatures of the function values of header packages in an import group, which call their
 	// function arguments, e.g. list.SortFunc used as a value or the iterator, which l.All() returns
 	headerSigs map[*Package][]*types.Signature
@@ -466,6 +471,7 @@ func checkRecursion(prog *Program, d *diagnoser, decls map[*types.Func]funcSrc) 
 			users = append(users, p)
 		}
 	}
+	g.headerMethods = g.headerMethodsOf(users)
 	// the methods, which a call of a method of an interface may reach, are approximated by all methods of its name
 	for _, p := range users {
 		for _, f := range p.Files {
@@ -639,6 +645,149 @@ func (g *recGraph) methodEdges(from callNode, group *Package, name string, kind 
 	}
 }
 
+// headerMethodsOf returns the methods of the types of the header packages and of the standard library, which the
+// packages of each import group import, also through other packages, and which take or return a function, by group
+// and name. A value of such a type reaches a group only through these imports, e.g. a state of a header, which a view
+// passes to a library of its group, so the result of a package does not depend on the packages of a whole program,
+// which are not connected to it.
+func (g *recGraph) headerMethodsOf(users []*Package) map[methodKey][]*types.Func {
+	res := map[methodKey][]*types.Func{}
+	seen := map[methodKey]map[*types.Func]bool{}
+	for _, p := range users {
+		if p.Types == nil {
+			continue
+		}
+		group := g.group[p]
+		visited := map[*types.Package]bool{}
+		var visit func(tp *types.Package)
+		visit = func(tp *types.Package) {
+			if visited[tp] {
+				return
+			}
+			visited[tp] = true
+			for _, imp := range tp.Imports() {
+				visit(imp)
+			}
+			if q := g.prog.Package(tp.Path()); q == nil || q.Kind == KindUser {
+				return
+			}
+			scope := tp.Scope()
+			for _, name := range scope.Names() {
+				tn, ok := scope.Lookup(name).(*types.TypeName)
+				if !ok || tn.IsAlias() {
+					continue
+				}
+				named, ok := tn.Type().(*types.Named)
+				if !ok {
+					continue
+				}
+				for i := range named.NumMethods() {
+					m := named.Method(i)
+					if _, ok := g.decls[m.Origin()]; !ok || !m.Exported() || !takesOrReturnsFunc(m.Signature()) {
+						continue
+					}
+					k := methodKey{group: group, name: m.Name()}
+					if seen[k] == nil {
+						seen[k] = map[*types.Func]bool{}
+					}
+					if !seen[k][m] {
+						seen[k][m] = true
+						res[k] = append(res[k], m)
+					}
+				}
+			}
+		}
+		visit(p.Types)
+	}
+	return res
+}
+
+// takesOrReturnsFunc tells, whether a parameter or a result of the signature is a function.
+func takesOrReturnsFunc(sig *types.Signature) bool {
+	if len(funcParams(sig)) > 0 {
+		return true
+	}
+	for v := range sig.Results().Variables() {
+		if coreSignature(v.Type()) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// headerTargets returns the methods of the types of header packages and of the standard library, which a call of the
+// method name of an interface or of a type parameter with the signature sig may reach in the import group: those of
+// the name, whose signature is the same, or, for a generic type like list.List, has as many parameters and results.
+func (g *recGraph) headerTargets(group *Package, name string, sig *types.Signature) []*types.Func {
+	if sig == nil {
+		return nil
+	}
+	var res []*types.Func
+	for _, m := range g.headerMethods[methodKey{group: group, name: name}] {
+		ms := methodValueSignature(m)
+		if recvGeneric(m) {
+			if arityOf(group, ms) == arityOf(group, sig) && slices.Equal(funcParams(ms), funcParams(sig)) {
+				res = append(res, m)
+			}
+			continue
+		}
+		if types.Identical(ms, sig) {
+			res = append(res, m)
+		}
+	}
+	return res
+}
+
+// recvGeneric tells, whether the receiver of the method has type parameters.
+func recvGeneric(m *types.Func) bool {
+	return m.Signature().RecvTypeParams().Len() > 0
+}
+
+// headerMethodCall adds the edges of a call of the method of an interface or of a type parameter with the signature
+// sig, which may be a method of a header package or of the standard library, like the direct call of that method (R-SCRIPT-HOST-IFACE-CHECK of wokoda, L-N64-6):
+// the edges to its function arguments, if a target calls them at once, and the signatures of its results of a function
+// type, e.g. an iterator, whose call calls the function arguments, unless a range over the call calls the body.
+func (w *recWalker) headerMethodCall(call *ast.CallExpr, name string, sig *types.Signature, from callNode, pos token.Pos, expr string) {
+	targets := w.g.headerTargets(w.grp, name, sig)
+	now := false
+	for _, m := range targets {
+		if call != w.ranged {
+			w.g.useHeaderValue(w.grp, m, sig, false)
+		}
+		now = now || w.g.callsNow(m)
+	}
+	if now && len(funcParams(sig)) > 0 {
+		info, grp := w.info, w.grp
+		w.g.resolve = append(w.g.resolve, func() { w.g.argEdges(from, info, grp, call, sig, pos, expr) })
+	}
+}
+
+// dynamicHeaderCall tells, whether the expression calls a method of an interface or of a type parameter, which may be
+// a method of a header package or of the standard library, which returns a function, e.g. the iterator of l.All().
+func (w *recWalker) dynamicHeaderCall(x ast.Expr) bool {
+	call, ok := x.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	se, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	sel := w.info.Selections[se]
+	if sel == nil || sel.Kind() != types.MethodVal || !dynamicRecv(sel.Recv()) {
+		return false
+	}
+	sig, _ := sel.Type().(*types.Signature)
+	for _, m := range w.g.headerTargets(w.grp, se.Sel.Name, sig) {
+		for v := range m.Signature().Results().Variables() {
+			if coreSignature(v.Type()) != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // argEdges adds the edges of a call, which calls its function arguments, e.g. of a function of a header package.
 func (g *recGraph) argEdges(from callNode, info *types.Info, group *Package, call *ast.CallExpr, sig *types.Signature, pos token.Pos, expr string) {
 	n := sig.Params().Len()
@@ -776,6 +925,8 @@ func (w *recWalker) call(call *ast.CallExpr) {
 		if sel := w.info.Selections[se]; sel != nil && sel.Kind() == types.MethodVal && dynamicRecv(sel.Recv()) {
 			grp, name := w.grp, se.Sel.Name
 			w.g.resolve = append(w.g.resolve, func() { w.g.methodEdges(from, grp, name, CallInterface, pos, expr) })
+			sig, _ := sel.Type().(*types.Signature)
+			w.headerMethodCall(call, name, sig, from, pos, expr)
 			return
 		}
 	}
@@ -802,7 +953,8 @@ func (w *recWalker) rangeFunc(n *ast.RangeStmt, sig *types.Signature) {
 		yield = coreSignature(sig.Params().At(0).Type())
 	}
 	x := ast.Unparen(n.X)
-	if w.headerCall(x) {
+	dynHeader := w.dynamicHeaderCall(x)
+	if w.headerCall(x) || dynHeader {
 		w.ranged = x.(*ast.CallExpr)
 	}
 	for _, e := range []ast.Expr{n.Key, n.Value, n.X} {
@@ -819,6 +971,12 @@ func (w *recWalker) rangeFunc(n *ast.RangeStmt, sig *types.Signature) {
 		w.g.addValue(w.grp, body, yield)
 		grp, name := w.grp, fn.Name()
 		w.g.resolve = append(w.g.resolve, func() { w.g.methodEdges(from, grp, name, CallRange, pos, expr) })
+		for _, m := range w.g.headerTargets(w.grp, name, sig) {
+			// a method of a header package, which is the iterator itself, calls the body like at a direct range
+			if w.g.callsNow(m) {
+				w.g.edge(from, callEdge{to: body, kind: CallRange, pos: pos, expr: expr})
+			}
+		}
 	case ref && w.g.isUser(fn):
 		w.g.addValue(w.grp, body, yield)
 		w.g.edge(from, callEdge{to: callNode{fn: fn.Origin()}, kind: CallRange, pos: pos, expr: expr})
@@ -836,6 +994,10 @@ func (w *recWalker) rangeFunc(n *ast.RangeStmt, sig *types.Signature) {
 	default:
 		w.g.addValue(w.grp, body, yield)
 		grp := w.grp
+		if dynHeader {
+			// the iterator of a method of a header package through an interface, e.g. l.All(), calls this body
+			w.g.edge(from, callEdge{to: body, kind: CallRange, pos: pos, expr: expr})
+		}
 		w.g.resolve = append(w.g.resolve, func() {
 			w.g.valueEdges(from, grp, sig, CallRange, pos, expr)
 			if w.g.headerValue(grp, sig) {
@@ -873,9 +1035,13 @@ func (w *recWalker) methodValue(se *ast.SelectorExpr) {
 	sig, _ := sel.Type().(*types.Signature)
 	switch {
 	case dynamicRecv(sel.Recv()):
-		// a method value of an interface or of a type parameter may be each method of its name
+		// a method value of an interface or of a type parameter may be each method of its name, also of a header
+		// package
 		for _, m := range w.g.methods[methodKey{group: w.grp, name: fn.Name()}] {
 			w.g.addValue(w.grp, m, methodValueSignature(m.fn))
+		}
+		for _, m := range w.g.headerTargets(w.grp, fn.Name(), sig) {
+			w.g.useHeaderValue(w.grp, m, sig, true)
 		}
 	case w.g.isUser(fn):
 		w.g.addValue(w.grp, callNode{fn: fn.Origin()}, sig)

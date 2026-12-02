@@ -791,6 +791,125 @@ func View() ui.View { return render() }
 		entry: "View", ui: true,
 	},
 
+	// a method of a header package through an interface or a type parameter (wokoda N64, R-SCRIPT-HOST-IFACE-CHECK,
+	// L-N64-6): the same edges to the function arguments and to the body of a range as the direct call
+	{
+		name: "callback argument through an interface: TBox.WithFrame calls the literal, which calls card",
+		files: recSingle(`import "go.wdy.de/nago/pkg/gostrict/lib/ui"
+
+type framer interface{ WithFrame(fn func(ui.Frame) ui.Frame) ui.TBox }
+
+func card(f framer, a int32) ui.View {
+	return f.WithFrame(func(fr ui.Frame) ui.Frame {
+		_ = card(f, a)
+		return fr
+	})
+}
+
+func View() ui.View { return card(ui.BoxAlign(ui.Center, ui.Text("x")), 1) }
+`),
+		entry: "View", ui: true, loops: true,
+		finding: [][]string{{"r.go|func card("}},
+		may:     []string{"r.go|f.WithFrame(func("},
+	},
+	{
+		name: "callback argument through an interface counter: the literal does not call card",
+		files: recSingle(`import "go.wdy.de/nago/pkg/gostrict/lib/ui"
+
+type framer interface{ WithFrame(fn func(ui.Frame) ui.Frame) ui.TBox }
+
+func card(f framer, a int32) ui.View {
+	return f.WithFrame(func(fr ui.Frame) ui.Frame {
+		return fr
+	})
+}
+
+func View() ui.View { return card(ui.BoxAlign(ui.Center, ui.Text("x")), 1) }
+`),
+		entry: "View", ui: true,
+	},
+	{
+		name: "callback argument through a type parameter: TBox.WithFrame calls the literal, which calls card",
+		files: recSingle(`import "go.wdy.de/nago/pkg/gostrict/lib/ui"
+
+type framer interface{ WithFrame(fn func(ui.Frame) ui.Frame) ui.TBox }
+
+func card[F framer](f F, a int32) ui.View {
+	return f.WithFrame(func(fr ui.Frame) ui.Frame {
+		_ = card(f, a)
+		return fr
+	})
+}
+
+func View() ui.View { return card(ui.BoxAlign(ui.Center, ui.Text("x")), 1) }
+`),
+		entry: "View", ui: true, loops: true,
+		finding: [][]string{{"r.go|func card["}},
+		may:     []string{"r.go|f.WithFrame(func("},
+	},
+	{
+		name: "callback argument through an interface counter: the callback of an avatar runs later",
+		files: recSingle(`import "go.wdy.de/nago/pkg/gostrict/lib/ui"
+
+type actor interface{ Action(fn func()) ui.TAvatar }
+
+func render(a actor) ui.View {
+	return a.Action(func() {
+		_ = render(a)
+	})
+}
+
+func View() ui.View { return render(ui.AvatarText("x")) }
+`),
+		entry: "View", ui: true,
+	},
+	{
+		name: "range through an interface: the iterator of list.List calls the body, which calls Count",
+		files: recSingle(`import (
+	"iter"
+
+	"go.wdy.de/nago/pkg/gostrict/std/list"
+)
+
+type pairs interface{ All() iter.Seq2[int32, string] }
+
+func count(p pairs) int32 {
+	n := int32(0)
+	for range p.All() {
+		n += count(p)
+	}
+	return n
+}
+
+func Count() int32 { return count(list.Of("a")) }
+`),
+		entry: "Count", loops: true,
+		finding: [][]string{{"r.go|func count("}},
+		may:     []string{"r.go|for range p.All()"},
+	},
+	{
+		name: "range through an interface counter: the body does not call Count",
+		files: recSingle(`import (
+	"iter"
+
+	"go.wdy.de/nago/pkg/gostrict/std/list"
+)
+
+type pairs interface{ All() iter.Seq2[int32, string] }
+
+func count(p pairs) int32 {
+	n := int32(0)
+	for range p.All() {
+		n++
+	}
+	return n
+}
+
+func Count() int32 { return count(list.Of("a", "b")) }
+`),
+		entry: "Count", want: []any{int32(2)},
+	},
+
 	// the exception for a decreasing argument
 	{
 		name: "decreasing: the function calls itself also through a function value with the same argument",
