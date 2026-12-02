@@ -15,6 +15,7 @@ import (
 	"iter"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/worldiety/option"
@@ -89,7 +90,8 @@ func failedError(resp apiResponse) error {
 //   - the reasoning options, which a model without reasoning refuses,
 //   - the summary of the reasoning, which an organisation gets only after its verification,
 //   - the efforts none and minimal, which not every reasoning model knows,
-//   - the web search, which not every model offers.
+//   - the web search, which not every model offers,
+//   - the limit of the calls of the built-in tools and the sources of a search, which not every service knows.
 func (p *openaiProvider) adjustRequest(m model.ID, req apiRequest, err error) bool {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest {
@@ -117,6 +119,12 @@ func quirkOf(req apiRequest, param, msg string, unsupportedValue bool) (quirk, b
 	switch {
 	case (req.Temperature != nil || req.TopP != nil) && (mentions("temperature") || mentions("top_p")):
 		return quirkNoSampling, true
+
+	case req.MaxToolCalls > 0 && mentions("max_tool_calls"):
+		return quirkNoMaxToolCalls, true
+
+	case slices.Contains(req.Include, "web_search_call.action.sources") && mentions("include") && strings.Contains(msg, "web_search_call"):
+		return quirkNoSearchSources, true
 
 	case req.Reasoning != nil && req.Reasoning.Summary != "" && (strings.Contains(msg, "verif") || (param == "reasoning.summary" && unsupportedValue)):
 		return quirkNoSummary, true

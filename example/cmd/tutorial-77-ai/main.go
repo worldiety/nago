@@ -14,6 +14,7 @@ import (
 	"go.wdy.de/nago/application"
 	cfgai "go.wdy.de/nago/application/ai/cfg"
 	_ "go.wdy.de/nago/application/ai/provider/anthropic"
+	_ "go.wdy.de/nago/application/ai/provider/azureopenai"
 	_ "go.wdy.de/nago/application/ai/provider/gollama"
 	_ "go.wdy.de/nago/application/ai/provider/ollama"
 	_ "go.wdy.de/nago/application/ai/provider/openai"

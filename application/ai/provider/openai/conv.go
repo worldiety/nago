@@ -54,8 +54,7 @@ func (p *openaiProvider) buildRequest(opts completion.Options) (apiRequest, erro
 		req.MaxOutputTokens = max(maxTokens, minOutputTokens)
 	}
 
-	reasons := isReasoningModel(opts.Model) && !p.has(opts.Model, quirkNoReasoning)
-	if !reasons && !p.has(opts.Model, quirkNoSampling) {
+	if !p.reasons(opts.Model) && !p.has(opts.Model, quirkNoSampling) {
 		if opts.Temperature.IsSome() {
 			v := opts.Temperature.Unwrap()
 			req.Temperature = &v
@@ -69,8 +68,10 @@ func (p *openaiProvider) buildRequest(opts completion.Options) (apiRequest, erro
 
 	if search, ok := p.webSearch(opts); ok {
 		req.Tools = append(req.Tools, search)
-		req.Include = append(req.Include, "web_search_call.action.sources")
-		if n := maxServerToolCalls(opts.ServerTools); n > 0 {
+		if !p.has(opts.Model, quirkNoSearchSources) {
+			req.Include = append(req.Include, "web_search_call.action.sources")
+		}
+		if n := maxServerToolCalls(opts.ServerTools); n > 0 && !p.has(opts.Model, quirkNoMaxToolCalls) {
 			req.MaxToolCalls = n
 		}
 	}
@@ -155,7 +156,7 @@ func isReasoningModel(id model.ID) bool {
 
 // reasoning returns the reasoning options of the request, or nil for a model without reasoning.
 func (p *openaiProvider) reasoning(opts completion.Options) *apiReasoning {
-	if !isReasoningModel(opts.Model) || p.has(opts.Model, quirkNoReasoning) {
+	if !p.reasons(opts.Model) {
 		return nil
 	}
 

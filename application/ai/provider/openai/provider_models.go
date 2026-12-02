@@ -74,10 +74,22 @@ func mediaOf(id string) []file.Type {
 	return slices.Clone(documentMedia)
 }
 
-// listModels is the implementation of completion.Completions.Models. The models are sorted by id, and models,
-// which recognizably cannot answer through the Responses API or are shut down, are left out.
+// listModels is the implementation of completion.Completions.Models: the models of the endpoint, see
+// [Endpoint.Models], or else those of the API, sorted by id, without the models, which recognizably cannot answer
+// through the Responses API or are shut down.
 func (p *openaiProvider) listModels(subject auth.Subject) iter.Seq2[model.Model, error] {
 	return func(yield func(model.Model, error) bool) {
+		if p.models != nil {
+			for _, m := range p.models {
+				m.Media = slices.Clone(m.Media)
+				if !yield(m, nil) {
+					return
+				}
+			}
+
+			return
+		}
+
 		models, err := p.client().ListModels()
 		if err != nil {
 			yield(model.Model{}, err)

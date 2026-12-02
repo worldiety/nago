@@ -71,6 +71,18 @@ func NewClient(baseURL, token string, rps int, debug bool) *Client {
 	return cl
 }
 
+// errNoEndpoint is the error of every call of a client without an endpoint, see [NewProviderAt].
+var errNoEndpoint = errors.New("the provider has no endpoint")
+
+// ready returns an error, if the client has no endpoint to call.
+func (c *Client) ready() error {
+	if c.base == "" {
+		return errNoEndpoint
+	}
+
+	return nil
+}
+
 func (c *Client) newReq() *xhttp.Request {
 	r := xhttp.NewRequest().
 		Client(c.c).
@@ -88,6 +100,10 @@ func (c *Client) newReq() *xhttp.Request {
 
 // CreateResponse performs a blocking POST /responses call. Cancelling ctx aborts the request.
 func (c *Client) CreateResponse(ctx context.Context, req apiRequest) (apiResponse, error) {
+	if err := c.ready(); err != nil {
+		return apiResponse{}, err
+	}
+
 	req.Stream = false
 
 	var resp apiResponse
@@ -114,6 +130,10 @@ func (c *Client) CreateResponse(ctx context.Context, req apiRequest) (apiRespons
 // server-sent event with its type and its JSON payload. Cancelling ctx aborts the request, including a response
 // which is still streaming.
 func (c *Client) CreateResponseStream(ctx context.Context, req apiRequest, onEvent func(event string, data []byte) error) error {
+	if err := c.ready(); err != nil {
+		return err
+	}
+
 	req.Stream = true
 
 	var cbErr error
@@ -142,6 +162,10 @@ func (c *Client) CreateResponseStream(ctx context.Context, req apiRequest, onEve
 
 // ListModels returns the models from GET /models.
 func (c *Client) ListModels() ([]apiModel, error) {
+	if err := c.ready(); err != nil {
+		return nil, err
+	}
+
 	var resp struct {
 		Data []apiModel `json:"data"`
 	}
@@ -158,6 +182,10 @@ func (c *Client) ListModels() ([]apiModel, error) {
 
 // UploadFile uploads a file with POST /files.
 func (c *Client) UploadFile(name, mimeType, purpose string, r io.Reader) (apiFile, error) {
+	if err := c.ready(); err != nil {
+		return apiFile{}, err
+	}
+
 	// Buffer the multipart body so it can be rebuilt on retry (the source reader is not rewindable).
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -200,6 +228,10 @@ const listFilesPage = 1000
 
 // ListFiles returns the files of the purpose from GET /files, page by page. An empty purpose lists all files.
 func (c *Client) ListFiles(purpose string, yield func(apiFile) bool) error {
+	if err := c.ready(); err != nil {
+		return err
+	}
+
 	after := ""
 	for {
 		var resp struct {
@@ -239,6 +271,10 @@ func (c *Client) ListFiles(purpose string, yield func(apiFile) bool) error {
 // GetFile returns a file from GET /files/{id}. A file, which does not exist (anymore), is reported as
 // [os.ErrNotExist].
 func (c *Client) GetFile(id string) (apiFile, error) {
+	if err := c.ready(); err != nil {
+		return apiFile{}, err
+	}
+
 	var resp apiFile
 	err := c.newReq().
 		URL("files/" + url.PathEscape(id)).
@@ -253,6 +289,10 @@ func (c *Client) GetFile(id string) (apiFile, error) {
 // DeleteFile removes a file with DELETE /files/{id}. A file, which does not exist (anymore), is reported as
 // [os.ErrNotExist].
 func (c *Client) DeleteFile(id string) error {
+	if err := c.ready(); err != nil {
+		return err
+	}
+
 	err := c.newReq().
 		URL("files/" + url.PathEscape(id)).
 		Assert2xx(true).
@@ -264,6 +304,10 @@ func (c *Client) DeleteFile(id string) error {
 // DownloadFile streams the content of a file from GET /files/{id}/content. OpenAI refuses the download of the files
 // of some purposes, which is reported as [file.ErrNotDownloadable]. The caller must close the reader.
 func (c *Client) DownloadFile(id string) (io.ReadCloser, error) {
+	if err := c.ready(); err != nil {
+		return nil, err
+	}
+
 	var out io.ReadCloser
 	err := c.newReq().
 		URL("files/" + url.PathEscape(id) + "/content").

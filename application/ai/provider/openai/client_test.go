@@ -192,6 +192,31 @@ func TestCompleteWithoutWebSearch(t *testing.T) {
 	}
 }
 
+// A service, which does not know the limit of the calls of the built-in tools or the sources of a search, gets the
+// request without them.
+func TestCompleteWithoutOptionalSearchFields(t *testing.T) {
+	_, p := newFakeServer(t, func(w http.ResponseWriter, r *http.Request, body map[string]any) {
+		if body["max_tool_calls"] != nil {
+			writeJSON(w, 400, `{"error":{"message":"Unrecognized request argument supplied: max_tool_calls","type":"invalid_request_error","param":"max_tool_calls","code":null}}`)
+			return
+		}
+		if inc, _ := body["include"].([]any); slices.Contains(inc, any("web_search_call.action.sources")) {
+			writeJSON(w, 400, `{"error":{"message":"Invalid value: 'web_search_call.action.sources'.","type":"invalid_request_error","param":"include[0]","code":"invalid_value"}}`)
+			return
+		}
+		writeJSON(w, 200, answer)
+	})
+
+	opts := hello()
+	opts.ServerTools = completion.WebResearchTools()
+	if _, err := p.completions.Complete(context.Background(), nil, opts); err != nil {
+		t.Fatal(err)
+	}
+	if !p.has("gpt-5.1", quirkNoMaxToolCalls) || !p.has("gpt-5.1", quirkNoSearchSources) || p.has("gpt-5.1", quirkNoWebSearch) {
+		t.Fatal("the model must search without the optional fields")
+	}
+}
+
 // The errors of the API become the defined errors of the completions.
 func TestCompleteErrors(t *testing.T) {
 	for _, tc := range []struct {
