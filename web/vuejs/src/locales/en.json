@@ -134,5 +134,21 @@
 		"info": "The browser needs one more confirmation, before it asks for the permission for notifications.",
 		"cancel": "Cancel",
 		"confirm": "Continue"
+	},
+	"pdf": {
+		"toolbar": "PDF toolbar",
+		"previousPage": "Previous page",
+		"nextPage": "Next page",
+		"page": "Page",
+		"pageCount": "of {n}",
+		"zoomIn": "Zoom in",
+		"zoomOut": "Zoom out",
+		"zoomLevel": "Zoom level",
+		"fitWidth": "Fit to width",
+		"download": "Download",
+		"loading": "Loading PDF …",
+		"loadError": "The PDF could not be loaded.",
+		"pagination": "Page navigation",
+		"document": "PDF document"
 	}
 }

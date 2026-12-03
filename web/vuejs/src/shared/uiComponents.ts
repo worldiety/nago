@@ -78,7 +78,7 @@ const LazyUiCountDown = defineAsyncComponent(() => import('@/components/countdow
 const LazyUiDatepicker = defineAsyncComponent(() => import('@/components/datepicker/UiDatepicker.vue'));
 const LazyUiDivider = defineAsyncComponent(() => import('@/components/UiDivider.vue'));
 const LazyUiDnDArea = defineAsyncComponent(() => import('@/components/dnd/UiDnDArea.vue'));
-const LazyUiPDF = defineAsyncComponent(() => import('@/components/UiPDF.vue'));
+const LazyUiPDF = defineAsyncComponent(() => import('@/components/pdf/UiPDF.vue'));
 const LazyUiFieldset = defineAsyncComponent(() => import('@/components/form/UiFieldset.vue'));
 const LazyUiFlowChart = defineAsyncComponent(() => import('@/components/flowchart/UiFlowChart.vue'));
 const LazyUiForm = defineAsyncComponent(() => import('@/components/form/UiForm.vue'));

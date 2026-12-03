@@ -237,5 +237,21 @@
 		"info": "Der Browser braucht noch eine Bestätigung, bevor er nach der Erlaubnis für Benachrichtigungen fragt.",
 		"cancel": "Abbrechen",
 		"confirm": "Weiter"
+	},
+	"pdf": {
+		"toolbar": "PDF-Werkzeugleiste",
+		"previousPage": "Vorherige Seite",
+		"nextPage": "Nächste Seite",
+		"page": "Seite",
+		"pageCount": "von {n}",
+		"zoomIn": "Vergrößern",
+		"zoomOut": "Verkleinern",
+		"zoomLevel": "Zoomstufe",
+		"fitWidth": "An Breite anpassen",
+		"download": "Herunterladen",
+		"loading": "PDF wird geladen …",
+		"loadError": "Das PDF konnte nicht geladen werden.",
+		"pagination": "Seitennavigation",
+		"document": "PDF-Dokument"
 	}
 }

@@ -71,15 +71,27 @@ export default defineConfig(({ mode }) => {
 			},
 		},
 		resolve: {
-			alias: {
-				'@': isModern ? fileURLToPath(new URL('./src', import.meta.url)) : path.resolve(__dirname, 'src'),
+			alias: [
+				{
+					find: '@',
+					replacement: isModern
+						? fileURLToPath(new URL('./src', import.meta.url))
+						: path.resolve(__dirname, 'src'),
+				},
 				// the package neither exports its modules nor declares to be free of side effects, so importing its
 				// index would bundle all of its color schemes, while the color picker needs only HCT
-				'@material/material-color-utilities/hct/hct.js': path.resolve(
-					__dirname,
-					'node_modules/@material/material-color-utilities/hct/hct.js'
-				),
-			},
+				{
+					find: '@material/material-color-utilities/hct/hct.js',
+					replacement: path.resolve(__dirname, 'node_modules/@material/material-color-utilities/hct/hct.js'),
+				},
+				// the legacy build of pdf.js includes polyfills for older browsers
+				...(isModern
+					? []
+					: [
+							{ find: /^pdfjs-dist$/, replacement: 'pdfjs-dist/legacy/build/pdf.mjs' },
+							{ find: /^pdfjs-dist\/build\//, replacement: 'pdfjs-dist/legacy/build/' },
+						]),
+			],
 		},
 		base: isModern ? '/modern/' : '/legacy/',
 		build: {
