@@ -53,6 +53,10 @@ type Scheduler struct {
 	sink            atomic.Pointer[runSink]
 	currentRun      atomic.Pointer[Run]
 
+	// nextMutex protects the planning state of the durable loops (see loopPlan) and serializes each decision which
+	// publishes nextPlannedAt for a durable loop, see decide and replan.
+	nextMutex sync.Mutex
+
 	// runMutex protects the run in progress and the state changes of runs. runChanged is signalled, when a run
 	// begins, its runner returns or it has ended.
 	runMutex       sync.Mutex
@@ -96,7 +100,35 @@ const maxMemoryLogs = 1000
 // has not been cancelled. Each Launch creates a new handle, so that an old loop which ends late cannot affect a
 // newer one.
 type loopHandle struct {
-	ctx context.Context
+	ctx  context.Context
+	plan *loopPlan // the planning state of a loop with [Options.Durable], nil without
+}
+
+// loopPlan is the planning state of a durable loop. [Scheduler.Launch] creates it, only the loop itself changes it,
+// and the nextMutex of the scheduler protects it.
+type loopPlan struct {
+	start     time.Time // the launch of the loop
+	from      time.Time // a cron due is searched from here
+	startBase time.Time // the start, if a due of a Schedule elapsed while the manager was not running
+	first     bool      // the first decision is pending, which may catch up a due
+}
+
+type stepKind int
+
+const (
+	stepIdle    stepKind = iota // paused, disabled or manual: wait until woken
+	stepNoPlan                  // the plan fails: wait until woken
+	stepWait                    // wait for the due, then run it
+	stepCatchUp                 // run the missed due immediately
+)
+
+// loopStep is a decision of a durable loop, see [Scheduler.decide].
+type loopStep struct {
+	kind    stepKind
+	due     time.Time // the due of the run
+	trigger Trigger
+	next    time.Time // the next planned execution, see [Scheduler.NextPlannedAt]
+	err     error     // why there is no plan
 }
 
 // alive returns true, if the loop exists and has not been cancelled.
@@ -201,8 +233,11 @@ func (s *Scheduler) liveContext() context.Context {
 }
 
 // Launch starts a new loop. A previous loop is cancelled but not awaited and its late end does not affect the new
-// loop.
+// loop. The next planned execution of a durable loop is published before Launch returns, see
+// [Scheduler.NextPlannedAt].
 func (s *Scheduler) Launch() {
+	durable := s.options().Durable
+
 	s.launchMutex.Lock()
 	s.resetContext()
 
@@ -210,8 +245,17 @@ func (s *Scheduler) Launch() {
 	// cannot revive a cancelled loop
 	ctx := s.ctx
 	h := &loopHandle{ctx: ctx}
+	if durable {
+		start := s.clock.Now()
+		h.plan = &loopPlan{start: start, from: start, first: true}
+	}
+
 	s.loop.Store(h)
 	s.launchMutex.Unlock()
+
+	if durable {
+		s.replan()
+	}
 
 	// setState changes the state only while this loop is the current one, so that a cancelled loop which still
 	// completes its run does not overwrite the state of a newer loop, and never while a run is in progress
@@ -223,8 +267,6 @@ func (s *Scheduler) Launch() {
 			s.state.Store(&state)
 		}
 	}
-
-	durable := s.options().Durable
 
 	go func() {
 		defer func() {
@@ -245,7 +287,7 @@ func (s *Scheduler) Launch() {
 		}()
 
 		if durable {
-			s.durableLoop(ctx, setState)
+			s.durableLoop(ctx, h, setState)
 			return
 		}
 
@@ -386,69 +428,39 @@ func (s *Scheduler) logLoopError(msg string, err error) {
 	slog.Error(msg, "id", s.id, "err", err.Error())
 }
 
-// durableLoop is the loop of a scheduler with [Options.Durable]. Its dues follow from its persisted plan state,
+// durableLoop is the loop h of a scheduler with [Options.Durable]. Its dues follow from its persisted plan state,
 // see [DurableState], and its start never runs anything except a catch up.
-func (s *Scheduler) durableLoop(ctx context.Context, setState func(State)) {
-	start := s.clock.Now()
-	from := start           // a cron due is searched from here
-	var startBase time.Time // the start, if a due of a Schedule elapsed while the manager was not running
-	first := true
-
+func (s *Scheduler) durableLoop(ctx context.Context, h *loopHandle, setState func(State)) {
 	for {
 		if ctx.Err() != nil {
 			return
 		}
 
-		settings, err := s.loadSettings()
+		step, err := s.step(h)
 		if err != nil {
 			slog.Error("service looper failed to load settings", "id", s.id, "err", err.Error())
 			return
 		}
 
-		opts := s.options()
-		if s.isSuspended() || settings.Disabled || opts.Kind == Manual {
-			// nothing is caught up, while paused or disabled
-			first = false
-			s.storeNextPlanned(time.Time{})
+		switch step.kind {
+		case stepIdle:
 			setState(Disabled)
 			if !s.waitWake(ctx) {
 				return
 			}
 
 			continue
-		}
-
-		var due time.Time
-		trigger := TriggerPlan
-		if first {
-			first = false
-			if d, missed := s.missedDue(opts, settings, start); missed && settings.CatchUp {
-				due, trigger = d, TriggerCatchUp
-			} else if opts.Kind == Schedule {
-				// without catching up, a due which elapsed while the manager was not running is the pause
-				// time after the start
-				if n, err := s.nextDue(opts, settings, from, time.Time{}); err == nil && n.Before(start) {
-					startBase = start
-				}
-			}
-		}
-
-		if trigger == TriggerPlan {
-			due, err = s.nextDue(opts, settings, from, startBase)
-			if err != nil {
-				slog.Error("service looper failed to plan", "id", s.id, "err", err.Error())
-				s.storeNextPlanned(time.Time{})
-				setState(Disabled)
-				if !s.waitWake(ctx) {
-					return
-				}
-
-				continue
+		case stepNoPlan:
+			slog.Error("service looper failed to plan", "id", s.id, "err", step.err.Error())
+			setState(Disabled)
+			if !s.waitWake(ctx) {
+				return
 			}
 
-			s.storeNextPlanned(due)
+			continue
+		case stepWait:
 			setState(Paused)
-			woken, alive := s.sleepUntil(ctx, due)
+			woken, alive := s.sleepUntil(ctx, step.due)
 			if !alive {
 				return
 			}
@@ -457,13 +469,98 @@ func (s *Scheduler) durableLoop(ctx context.Context, setState func(State)) {
 				// a pause, a changed plan or the end of a manual run: plan again
 				continue
 			}
-		} else {
-			s.storeNextPlanned(s.clock.Now())
+		case stepCatchUp:
+			// runs immediately
 		}
 
-		s.fire(ctx, due, trigger)
-		from = s.clock.Now()
+		s.fire(ctx, step.due, step.trigger)
+		s.handled(h, s.clock.Now())
 	}
+}
+
+// step makes the next decision of the durable loop h and publishes its next planned execution, as long as h is the
+// current loop, so that a cancelled loop which ends late does not overwrite the plan of a newer one.
+func (s *Scheduler) step(h *loopHandle) (loopStep, error) {
+	s.nextMutex.Lock()
+	defer s.nextMutex.Unlock()
+
+	st, err := s.decide(h.plan)
+	if err == nil && s.loop.Load() == h && h.alive() {
+		s.storeNextPlanned(st.next)
+	}
+
+	return st, err
+}
+
+// replan publishes the next planned execution of the current durable loop without waiting for the loop: it makes
+// the decision of the loop on a copy of its planning state, which the loop never sees. Thus the next decision of
+// the loop is the same (see decide), and both publish under the nextMutex, so that the later one, which has seen
+// every change before it, remains. A failed load of the settings publishes nothing, the loop ends on it. Without a
+// durable loop, e.g. a stopped scheduler, the last value is kept.
+func (s *Scheduler) replan() {
+	s.nextMutex.Lock()
+	defer s.nextMutex.Unlock()
+
+	h := s.loop.Load()
+	if !h.alive() || h.plan == nil {
+		return
+	}
+
+	p := *h.plan
+	if st, err := s.decide(&p); err == nil {
+		s.storeNextPlanned(st.next)
+	}
+}
+
+// handled tells the durable loop h, that it has handled a due at the given time: a cron due is searched from there.
+func (s *Scheduler) handled(h *loopHandle, at time.Time) {
+	s.nextMutex.Lock()
+	defer s.nextMutex.Unlock()
+
+	h.plan.from = at
+}
+
+// decide returns the next decision of a durable loop and changes its planning state p, as the loop proceeds with
+// it. It requires the nextMutex. Its result depends only on p, the settings, the options and the plan state, not on
+// the clock. Each change of these through the scheduler or its manager is followed by a published decision: the
+// loop changes p and the due of the plan state (fire) only before its own next step, a run changes the plan state
+// at its begin and at its end, which calls [Scheduler.Wake], and every other change calls Wake. A decision on a copy
+// of p therefore equals the next decision of the loop, until one of its inputs changes, which publishes again.
+func (s *Scheduler) decide(p *loopPlan) (loopStep, error) {
+	settings, err := s.loadSettings()
+	if err != nil {
+		return loopStep{}, err
+	}
+
+	opts := s.options()
+	if s.isSuspended() || settings.Disabled || opts.Kind == Manual {
+		// nothing is caught up, while paused or disabled
+		p.first = false
+		return loopStep{kind: stepIdle}, nil
+	}
+
+	if p.first {
+		p.first = false
+		if d, missed := s.missedDue(opts, settings, p.start); missed && settings.CatchUp {
+			// the missed due runs at the start of the loop
+			return loopStep{kind: stepCatchUp, due: d, trigger: TriggerCatchUp, next: p.start}, nil
+		}
+
+		if opts.Kind == Schedule {
+			// without catching up, a due which elapsed while the manager was not running is the pause
+			// time after the start
+			if n, err := s.nextDue(opts, settings, p.from, time.Time{}); err == nil && n.Before(p.start) {
+				p.startBase = p.start
+			}
+		}
+	}
+
+	due, err := s.nextDue(opts, settings, p.from, p.startBase)
+	if err != nil {
+		return loopStep{kind: stepNoPlan, err: err}, nil
+	}
+
+	return loopStep{kind: stepWait, due: due, trigger: TriggerPlan, next: due}, nil
 }
 
 // missedDue returns the latest due, which elapsed while the manager was not running, see [Settings.CatchUp].
@@ -700,8 +797,11 @@ func (s *Scheduler) Looping() bool {
 	return s.loop.Load().alive()
 }
 
-// Wake makes the loop reload its settings immediately instead of after the current delay.
+// Wake makes the loop reload its settings immediately instead of after the current delay. A durable loop has
+// published its next planned execution, when Wake returns, see [Scheduler.NextPlannedAt].
 func (s *Scheduler) Wake() {
+	s.replan()
+
 	select {
 	case s.wake <- struct{}{}:
 	default:
@@ -1151,6 +1251,11 @@ func (s *Scheduler) LastCompletedAt() time.Time {
 	return *s.lastCompletedAt.Load()
 }
 
+// NextPlannedAt returns the next planned execution. For a scheduler with [Options.Durable], it is the due which its
+// loop plans next, or the zero time, while the loop plans none (paused, disabled or manual), as soon as
+// [Scheduler.Launch], [Scheduler.Wake], [Scheduler.Pause], [Scheduler.Resume] or an update of the options or of
+// the references has returned, without waiting for the loop. While a run is in progress, the next due may depend on
+// its end, which is not known yet: the value is then planned without that end and planned again, when it ends.
 func (s *Scheduler) NextPlannedAt() time.Time {
 	return *s.nextPlannedAt.Load()
 }
