@@ -1,7 +1,7 @@
 {
-  "node_modules/@embedpdf/snippet/dist/pdfium.wasm": {
-    "file": "assets/pdfium-RAgkpwfK.wasm",
-    "src": "node_modules/@embedpdf/snippet/dist/pdfium.wasm"
+  "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs": {
+    "file": "assets/pdf.worker.min-B5Yc7dP4.mjs",
+    "src": "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs"
   },
   "src/assets/fonts/ibm-plex-mono/complete/woff/IBMPlexMono-Bold.woff": {
     "file": "assets/IBMPlexMono-Bold-BV9METIw.woff",
@@ -460,7 +460,7 @@
     "src": "src/assets/fonts/inter/InterVariable.woff2"
   },
   "src/main.ts": {
-    "file": "assets/main-DeSkbWpp.js",
+    "file": "assets/main-CLPCRJSQ.js",
     "name": "main",
     "src": "src/main.ts",
     "isEntry": true,
@@ -468,7 +468,7 @@
       "src/main.ts"
     ],
     "assets": [
-      "assets/pdfium-RAgkpwfK.wasm",
+      "assets/pdf.worker.min-B5Yc7dP4.mjs",
       "assets/InterVariable-DiVDrmQJ.woff2",
       "assets/InterVariable-Italic-FCBEiFp6.woff2",
       "assets/IBMPlexMono-Bold-DXjtWYQI.woff2",
