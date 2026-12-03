@@ -53,8 +53,14 @@ func (s *Scope) handleEvent(t proto.NagoEvent) {
 }
 
 func (s *Scope) handleWindowInfoChanged(evt *proto.WindowInfoChanged) {
-	winfo := evt.WindowInfo
-	s.updateWindowInfo(WindowInfo{
+	s.updateWindowInfo(newWindowInfo(evt.WindowInfo))
+}
+
+// newWindowInfo takes the window info of the frontend. The configuration of the scope and each change of the window
+// carry it, and both take it from here, so that none of them loses a field, as the configuration once lost the user
+// agent until the window changed.
+func newWindowInfo(winfo proto.WindowInfo) WindowInfo {
+	return WindowInfo{
 		UserAgent:         UserAgent(winfo.UserAgent),
 		Width:             DP(winfo.Width),
 		Height:            DP(winfo.Height),
@@ -62,7 +68,7 @@ func (s *Scope) handleWindowInfoChanged(evt *proto.WindowInfoChanged) {
 		SizeClass:         WindowSizeClass(winfo.SizeClass),
 		ColorScheme:       ColorScheme(winfo.ColorScheme),
 		SystemColorScheme: ColorScheme(winfo.SystemColorScheme),
-	})
+	}
 }
 
 func (s *Scope) handleCallResolved(evt *proto.CallResolved) {
@@ -370,16 +376,7 @@ func convertColorSetToMap(colorSet ColorSet) proto.NamedColors {
 }
 
 func (s *Scope) handleConfigurationRequested(evt *proto.ScopeConfigurationChangeRequested) {
-	winfo := evt.WindowInfo
-	s.windowInfo = WindowInfo{
-		Width:             DP(winfo.Width),
-		Height:            DP(winfo.Height),
-		Density:           Density(winfo.Density),
-		SizeClass:         WindowSizeClass(winfo.SizeClass),
-		ColorScheme:       ColorScheme(winfo.ColorScheme),
-		SystemColorScheme: ColorScheme(winfo.SystemColorScheme),
-	}
-	s.updateWindowInfo(s.windowInfo)
+	s.updateWindowInfo(newWindowInfo(evt.WindowInfo))
 	s.updateLanguage(string(evt.AcceptLanguage))
 	s.publishConfiguration(evt.RID)
 }
