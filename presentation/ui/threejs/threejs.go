@@ -26,11 +26,12 @@ import (
 // animation frame after it called the function of [TThreeJS.Animate], so an animation runs at the frame rate of
 // the browser without the server. The program exchanges messages with its backend, see [TThreeJS.OnMessage].
 type TThreeJS struct {
-	id        string
-	spec      program.Spec
-	frame     ui.Frame
-	invisible bool
-	antialias bool
+	id          string
+	spec        program.Spec
+	frame       ui.Frame
+	invisible   bool
+	antialias   bool
+	transparent bool
 }
 
 // ThreeJS creates a component, which runs the program of the bundle, e.g. one of [program.MustCompile]. The id must
@@ -89,6 +90,14 @@ func (c TThreeJS) Antialias(antialias bool) TThreeJS {
 	return c
 }
 
+// Transparent lets the page show through the scene, where it has no background (see three.SetBackground) and
+// nothing is drawn, e.g. for objects, which float over other content. It costs a little performance, because the
+// browser blends the canvas with the page.
+func (c TThreeJS) Transparent(transparent bool) TThreeJS {
+	c.transparent = transparent
+	return c
+}
+
 // Visible hides the component, if false.
 func (c TThreeJS) Visible(visible bool) TThreeJS {
 	c.invisible = !visible
@@ -112,10 +121,11 @@ func (c TThreeJS) Render(ctx core.RenderContext) core.RenderNode {
 		spec.Inputs = defaultInputs
 	}
 	return &proto.ThreeJS{
-		Id:        proto.Str(c.id),
-		Frame:     internal.FrameToOra(c.frame),
-		Program:   spec.Render(ctx.Window(), c.id),
-		Antialias: proto.Bool(c.antialias),
+		Id:          proto.Str(c.id),
+		Frame:       internal.FrameToOra(c.frame),
+		Program:     spec.Render(ctx.Window(), c.id),
+		Antialias:   proto.Bool(c.antialias),
+		Transparent: proto.Bool(c.transparent),
 	}
 }
 

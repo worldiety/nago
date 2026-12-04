@@ -24491,14 +24491,17 @@ type ThreeJS struct {
 	Frame     Frame
 	Program   GostrictProgram
 	Antialias Bool
+	// Transparent gives the canvas an alpha channel, so that the page shows through, where the scene has no background and nothing is drawn.
+	Transparent Bool
 }
 
 func (v *ThreeJS) write(w *BinaryWriter) error {
-	var fields [5]bool
+	var fields [6]bool
 	fields[1] = !v.Id.IsZero()
 	fields[2] = !v.Frame.IsZero()
 	fields[3] = !v.Program.IsZero()
 	fields[4] = !v.Antialias.IsZero()
+	fields[5] = !v.Transparent.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -24541,6 +24544,14 @@ func (v *ThreeJS) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[5] {
+		if err := w.writeFieldHeader(uvarint, 5); err != nil {
+			return err
+		}
+		if err := v.Transparent.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -24573,6 +24584,11 @@ func (v *ThreeJS) read(r *BinaryReader) error {
 			}
 		case 4:
 			err := v.Antialias.read(r)
+			if err != nil {
+				return err
+			}
+		case 5:
+			err := v.Transparent.read(r)
 			if err != nil {
 				return err
 			}
@@ -33528,13 +33544,14 @@ func (v *ThreeJS) reset() {
 	v.Frame.reset()
 	v.Program.reset()
 	v.Antialias.reset()
+	v.Transparent.reset()
 }
 
 func (v *ThreeJS) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.Id.IsZero() && v.Frame.IsZero() && v.Program.IsZero() && v.Antialias.IsZero()
+	return v.Id.IsZero() && v.Frame.IsZero() && v.Program.IsZero() && v.Antialias.IsZero() && v.Transparent.IsZero()
 }
 
 func (v *Canvas2) reset() {
