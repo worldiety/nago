@@ -133,6 +133,7 @@
 										}"
 										:tabindex="day.selectable ? '0' : '-1'"
 										:aria-label="formatDatepickerDayWithWeekday(day)"
+										:aria-pressed="day.selectedStart || day.selectedEnd"
 										@click="trySelectDate(day)"
 										@keydown.enter.prevent="trySelectDate(day)"
 									>
