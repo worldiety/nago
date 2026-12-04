@@ -153,6 +153,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUpdated, ref, useTemplateRef, watch } from 'vue';
 import Calendar from '@/assets/svg/calendar.svg';
+import { formatDateWithWeekday } from '@/components/datepicker/formatDate';
 import InputWrapper from '@/components/shared/InputWrapper.vue';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
@@ -234,7 +235,7 @@ const screenreaderDateFormatted = computed((): string => {
 		0
 	);
 	if (!props.rangeMode) {
-		return `Ausgewähltes Datum: ${editableStartDate.toLocaleDateString()}`;
+		return `Ausgewähltes Datum: ${formatDateWithWeekday(editableStartDate)}`;
 	}
 
 	const editableEndDate = new Date(
@@ -246,7 +247,7 @@ const screenreaderDateFormatted = computed((): string => {
 		0,
 		0
 	);
-	return `Ausgewählter Zeitraum: ${editableStartDate.toLocaleDateString()} bis ${editableEndDate.toLocaleDateString()}`;
+	return `Ausgewählter Zeitraum: ${formatDateWithWeekday(editableStartDate)} bis ${formatDateWithWeekday(editableEndDate)}`;
 });
 
 function getMonthName(month: number): string {

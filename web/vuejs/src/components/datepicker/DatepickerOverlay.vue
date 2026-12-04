@@ -132,7 +132,7 @@
 												!day.withinRange && day.monthIndex !== getSelectedMonth(i - 1),
 										}"
 										:tabindex="day.selectable ? '0' : '-1'"
-										:aria-label="`${day.dayOfMonth}. ${getMonthName(day.monthIndex)} ${day.year}`"
+										:aria-label="formatDatepickerDayWithWeekday(day)"
 										@click="trySelectDate(day)"
 										@keydown.enter.prevent="trySelectDate(day)"
 									>
@@ -185,6 +185,7 @@ import { useI18n } from 'vue-i18n';
 import ArrowRight from '@/assets/svg/arrowRightBold.svg';
 import UndoIcon from '@/assets/svg/undo.svg';
 import DatepickerHeader from '@/components/datepicker/DatepickerHeader.vue';
+import { formatDatepickerDayWithWeekday, formatDateWithWeekday } from '@/components/datepicker/formatDate';
 import type DatepickerDay from '@/components/datepicker/datepickerDay';
 import { RangeSelectionState } from '@/components/datepicker/rangeSelectionState';
 import { weekNumber } from 'weeknumber';
@@ -416,20 +417,16 @@ function trySelectDate(datepickerDay: DatepickerDay): void {
 	});
 }
 
-function formatDate(date: Date): string {
-	return `${date.getDate()}. ${getMonthName(date.getMonth())} ${date.getFullYear()}`;
-}
-
 function selectedRangeText(): string {
 	if (!props.selectedStartDate) return '';
 
 	if (props.rangeSelectionState === RangeSelectionState.SELECT_END || !props.selectedEndDate) {
-		return t('datepicker.overlay.rangeStartSelected', { start: formatDate(props.selectedStartDate) });
+		return t('datepicker.overlay.rangeStartSelected', { start: formatDateWithWeekday(props.selectedStartDate) });
 	}
 
 	return t('datepicker.overlay.rangeSelected', {
-		start: formatDate(props.selectedStartDate),
-		end: formatDate(props.selectedEndDate),
+		start: formatDateWithWeekday(props.selectedStartDate),
+		end: formatDateWithWeekday(props.selectedEndDate),
 	});
 }
 
