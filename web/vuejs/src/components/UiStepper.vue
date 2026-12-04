@@ -152,9 +152,8 @@ const stepStyles = computed<string>(() => {
 
 const invisibleStepStyles = computed<string>(() => {
 	if (isHorizontal.value || isSimple.value)
-		return `transform: translateX(-${bubbleSize.value / 2}px); padding-left: ${bubbleSize.value / 2}px; width: calc(100% + ${bubbleSize.value / 2}px);`;
-	if (isVertical.value || isSimpleList.value)
-		return `transform: translateY(-${bubbleSize.value / 2}px); padding-top: ${bubbleSize.value / 2}px;`;
+		return `left: -${bubbleSize.value / 2}px; padding-left: ${bubbleSize.value / 2}px;`;
+	if (isVertical.value || isSimpleList.value) return `top: -${bubbleSize.value / 2}px;`;
 
 	return '';
 });
@@ -277,10 +276,6 @@ onBeforeUnmount(() => {
 		.step {
 			@apply relative flex flex-col;
 
-			.invisible-step {
-				@apply absolute flex flex-col size-full top-0 left-0 pointer-events-none opacity-0;
-			}
-
 			.bubble {
 				@apply relative mb-2 flex justify-center items-center rounded-full text-lg z-[1] shrink-0;
 				@apply outline-solid outline-2 -outline-offset-2 outline-current;
@@ -339,6 +334,14 @@ onBeforeUnmount(() => {
 					@apply !w-0;
 				}
 			}
+
+			.invisible-step {
+				@apply absolute flex flex-col w-auto h-full top-0 left-0 pointer-events-none opacity-0;
+
+				.content {
+					@apply w-auto max-w-full pr-0;
+				}
+			}
 		}
 
 		&.vertical,
@@ -347,10 +350,6 @@ onBeforeUnmount(() => {
 
 			.step {
 				@apply flex-row gap-4;
-
-				.invisible-step {
-					@apply flex-row gap-4;
-				}
 
 				.bubble {
 					@apply mb-0 -translate-y-1/2;
@@ -378,6 +377,18 @@ onBeforeUnmount(() => {
 
 				&:last-child {
 					@apply !min-h-0;
+				}
+
+				.invisible-step {
+					@apply h-auto flex-row gap-4;
+
+					.bubble {
+						@apply translate-y-0;
+					}
+
+					.content {
+						@apply translate-y-0;
+					}
 				}
 			}
 		}
