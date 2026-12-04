@@ -262,11 +262,6 @@ function getSelectedYear(offset: number): number {
 	return selectedYear.value + (selectedMonth.value + offset > 11 ? 1 : 0);
 }
 
-function getMonthName(monthIndex: number): string {
-	const date = new Date(0, monthIndex);
-	return date.toLocaleString('default', { month: 'long' });
-}
-
 function onMonthChange(e: Event, offset: number) {
 	const select = e.target as HTMLSelectElement;
 	if (!select) return;
