@@ -21,8 +21,12 @@
 				class="relative bg-M1 rounded-xl shadow-lg p-6 z-10"
 				role="dialog"
 				aria-modal="true"
-				:aria-labelledby="headerText ? titleId : undefined"
+				:aria-labelledby="!rangeMode && headerText ? titleId : undefined"
+				:aria-label="rangeMode ? label || t('datepicker.overlay.rangeDialogLabel') : undefined"
 			>
+				<!-- in range mode, the selected range is announced after each selection. The dialog is not labelled by the
+				 changing title, as VoiceOver would announce the new dialog name instead. -->
+				<div v-if="rangeMode" class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</div>
 				<div class="h-[22.75rem]">
 					<DatepickerHeader
 						ref="datepickerHeader"
@@ -217,6 +221,8 @@ const selectedYear = ref<number>(
 	props.selectedStartDate ? props.selectedStartDate.getFullYear() : new Date().getFullYear()
 );
 
+const announcement = ref('');
+
 const lastDatepickerDayIndex = ref<number | null>(null);
 const lastDatepickerDayElement = ref<ComponentPublicInstance | Element | null>(null);
 
@@ -400,7 +406,31 @@ function trySelectDate(datepickerDay: DatepickerDay): void {
 	emit('select', datepickerDay.dayOfMonth, datepickerDay.monthIndex, datepickerDay.year);
 	if (!props.rangeMode) {
 		emit('close');
+		return;
 	}
+
+	// clear first, so that the same text is announced again on a repeated selection
+	announcement.value = '';
+	nextTick(() => {
+		announcement.value = selectedRangeText();
+	});
+}
+
+function formatDate(date: Date): string {
+	return `${date.getDate()}. ${getMonthName(date.getMonth())} ${date.getFullYear()}`;
+}
+
+function selectedRangeText(): string {
+	if (!props.selectedStartDate) return '';
+
+	if (props.rangeSelectionState === RangeSelectionState.SELECT_END || !props.selectedEndDate) {
+		return t('datepicker.overlay.rangeStartSelected', { start: formatDate(props.selectedStartDate) });
+	}
+
+	return t('datepicker.overlay.rangeSelected', {
+		start: formatDate(props.selectedStartDate),
+		end: formatDate(props.selectedEndDate),
+	});
 }
 
 function clearSelection() {
