@@ -103,7 +103,10 @@
 		"select": "Auswählen...",
 		"overlay": {
 			"decreaseMonth": "Vorheriger Monat",
-			"increaseMonth": "Nächster Monat"
+			"increaseMonth": "Nächster Monat",
+			"rangeDialogLabel": "Zeitraum auswählen",
+			"rangeStartSelected": "Start {start} ausgewählt. Bitte Ende auswählen.",
+			"rangeSelected": "Ausgewählter Zeitraum: {start} bis {end}"
 		}
 	},
 	"dropdown": {
