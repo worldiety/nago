@@ -50,7 +50,10 @@ async function start(fresh: boolean) {
 	root.appendChild(c);
 	canvas = c;
 
-	const r = new THREE.WebGLRenderer({ canvas: c, antialias: props.ui.antialias ?? false });
+	const transparent = props.ui.transparent ?? false;
+	const r = new THREE.WebGLRenderer({ canvas: c, antialias: props.ui.antialias ?? false, alpha: transparent });
+	// without a background of the scene, the page shows through the canvas
+	if (transparent) r.setClearColor(0x000000, 0);
 	renderer = r;
 	let session: Session | null = null;
 	const loader = new AssetLoader((type, values) => session?.emit(type, values));
@@ -168,14 +171,14 @@ onMounted(() => start(true));
 onUnmounted(stop);
 
 // Other arguments or another id start the program from the beginning, with the arguments and the channel of the
-// id. A new version of the program, e.g. after an edit, or another antialiasing replaces the running one and takes
-// over its state, if the arguments and the id stay. Other inputs apply to the running program. A render of nago,
-// which changes nothing of it, keeps the program and its state.
+// id. A new version of the program, e.g. after an edit, or another antialiasing or transparency replaces the running
+// one and takes over its state, if the arguments and the id stay. Other inputs apply to the running program. A render
+// of nago, which changes nothing of it, keeps the program and its state.
 watch(
 	[
 		() => props.ui.id ?? '',
 		() => props.ui.program?.args ?? '',
-		() => `${props.ui.program?.bundle}|${props.ui.program?.init}|${props.ui.antialias}`,
+		() => `${props.ui.program?.bundle}|${props.ui.program?.init}|${props.ui.antialias}|${props.ui.transparent}`,
 		() => (props.ui.program?.inputs?.value ?? []).join(','),
 	],
 	([id, args, version, inputs], [oldID, oldArgs, oldVersion, oldInputs]) => {

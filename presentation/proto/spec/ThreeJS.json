@@ -19,6 +19,11 @@
     "4": {
       "name": "Antialias",
       "type": "Bool"
+    },
+    "5": {
+      "doc": "Transparent gives the canvas an alpha channel, so that the page shows through, where the scene has no background and nothing is drawn.",
+      "name": "Transparent",
+      "type": "Bool"
     }
   }
 }

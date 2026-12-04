@@ -25262,16 +25262,21 @@ export class ThreeJS implements Writeable, Readable, Component {
 
 	public antialias?: Bool;
 
+	// Transparent gives the canvas an alpha channel, so that the page shows through, where the scene has no background and nothing is drawn.
+	public transparent?: Bool;
+
 	constructor(
 		id: Str | undefined = undefined,
 		frame: Frame | undefined = undefined,
 		program: GostrictProgram | undefined = undefined,
-		antialias: Bool | undefined = undefined
+		antialias: Bool | undefined = undefined,
+		transparent: Bool | undefined = undefined
 	) {
 		this.id = id;
 		this.frame = frame;
 		this.program = program;
 		this.antialias = antialias;
+		this.transparent = transparent;
 	}
 
 	read(reader: BinaryReader): void {
@@ -25298,6 +25303,10 @@ export class ThreeJS implements Writeable, Readable, Component {
 					this.antialias = readBool(reader);
 					break;
 				}
+				case 5: {
+					this.transparent = readBool(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -25311,6 +25320,7 @@ export class ThreeJS implements Writeable, Readable, Component {
 			this.frame !== undefined && !this.frame.isZero(),
 			this.program !== undefined && !this.program.isZero(),
 			this.antialias !== undefined,
+			this.transparent !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -25330,6 +25340,10 @@ export class ThreeJS implements Writeable, Readable, Component {
 			writer.writeFieldHeader(Shapes.UVARINT, 4);
 			writeBool(writer, this.antialias!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[5]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 5);
+			writeBool(writer, this.transparent!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -25337,7 +25351,8 @@ export class ThreeJS implements Writeable, Readable, Component {
 			this.id === undefined &&
 			(this.frame === undefined || this.frame.isZero()) &&
 			(this.program === undefined || this.program.isZero()) &&
-			this.antialias === undefined
+			this.antialias === undefined &&
+			this.transparent === undefined
 		);
 	}
 
@@ -25346,6 +25361,7 @@ export class ThreeJS implements Writeable, Readable, Component {
 		this.frame = undefined;
 		this.program = undefined;
 		this.antialias = undefined;
+		this.transparent = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {
