@@ -67,9 +67,10 @@ func NewHandler(get drive.Get) corehttp.SubjectHandlerFunc {
 
 		file := optFile.Unwrap()
 
-		if mime, ok := file.MimeType(); ok && mime != "" {
-			w.Header().Set("Content-Type", mime)
-		}
+		// the file of a user, e.g. an SVG or HTML file, must not run in the origin of the application, if someone
+		// opens its address as a page
+		mime, _ := file.MimeType()
+		corehttp.IsolateContent(w.Header(), mime)
 
 		if r.URL.Query().Get("dl") != "" {
 			w.Header().Set("Content-Disposition", "attachment; filename=\""+sanitizeFilename(file.Name())+"\"")

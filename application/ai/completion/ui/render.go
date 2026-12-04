@@ -89,12 +89,16 @@ type historyView struct {
 	// their clocks show.
 	live map[string]liveTask
 	now  time.Time
+
+	// files reads the attachments, which the messages reference, see [attachments.mediaView].
+	files attachments
 }
 
 // renderHistory turns the stateless message history into chat bubbles. Consecutive tool calls are shown as one
 // collapsed section and reasoning as a collapsed section; tool results (which live inside follow-up user messages) and the prompts
 // the loop injects on its own (see [completion.IsLoopPrompt]) are omitted. Calls of the delegation tools are
-// shown as a collapsible list of their sub tasks.
+// shown as a collapsible list of their sub tasks. The files of a message, which the user attached, are shown in its
+// bubble, images as pictures, and the images, which tools gave the model, in the section of the tool calls.
 func renderHistory(wnd core.Window, history []completion.Message, hv historyView) []core.View {
 	// ask_user calls are a dialog with the user, so question and answer are shown as regular bubbles.
 	askCalls := map[string]bool{}
@@ -133,26 +137,42 @@ func renderHistory(wnd core.Window, history []completion.Message, hv historyView
 		views = append(views, v)
 	}
 
-	// Consecutive texts of a message are one bubble: a provider splits an answer at every citation.
+	// Consecutive texts of a message are one bubble: a provider splits an answer at every citation. The files, which
+	// the user attached, go into the bubble of their message.
 	var texts []completion.Text
+	var files []core.View
 	flushTexts := func(role completion.Role) {
-		if text := joinTexts(texts); strings.TrimSpace(text) != "" {
-			add(chatBubble(role, text))
+		if text := joinTexts(texts); strings.TrimSpace(text) != "" || len(files) > 0 {
+			add(chatBubble(role, text, files))
 		}
 		texts = nil
+		files = nil
 	}
 
 	for i, m := range history {
 		if completion.IsLoopPrompt(m) {
 			continue
 		}
+		// the media of a message with tool results are files, which tools gave the model, not attachments
+		toolTurn := slices.ContainsFunc(m.Content, func(c completion.Content) bool {
+			_, ok := c.(completion.ToolResult)
+			return ok
+		})
 		for j, c := range m.Content {
 			id := fmt.Sprintf("%suicompletion-%d-%d", hv.idPrefix, i, j)
 			if t, ok := c.(completion.Text); ok {
-				// the situation of the user, which the application gave the model, see completion.Text.Situation
-				if !t.Situation {
+				switch {
+				case t.Situation:
+					// the situation of the user, which the application gave the model, see completion.Text.Situation
+				case !t.Attachment.IsZero():
+					files = append(files, textAttachmentView(wnd, id, t))
+				default:
 					texts = append(texts, t)
 				}
+				continue
+			}
+			if md, ok := c.(completion.Media); ok && !toolTurn {
+				files = append(files, hv.files.mediaView(wnd, id, md))
 				continue
 			}
 			flushTexts(m.Role)
@@ -167,7 +187,7 @@ func renderHistory(wnd core.Window, history []completion.Message, hv historyView
 				if v.Name == askUserToolName {
 					if q, ok := askQuestion(v); ok {
 						askCalls[v.ID] = true
-						add(chatBubble(completion.Assistant, q))
+						add(chatBubble(completion.Assistant, q, nil))
 						continue
 					}
 				}
@@ -190,12 +210,21 @@ func renderHistory(wnd core.Window, history []completion.Message, hv historyView
 				}
 				res, done := serverResults[call.ID]
 				group = append(group, groupItem{id: id, tool: serverCallLabel(call), server: true, serverResult: res, serverDone: done})
+			case completion.Media:
+				group = append(group, groupItem{id: id, file: hv.files.mediaView(wnd, id, v)})
 			case completion.ToolResult:
+				// the images, which a tool gave the model, e.g. a rendered page
+				for k, rc := range v.Content {
+					if md, ok := rc.(completion.Media); ok {
+						mid := fmt.Sprintf("%s-%d", id, k)
+						group = append(group, groupItem{id: mid, file: hv.files.mediaView(wnd, mid, md)})
+					}
+				}
 				if !askCalls[v.ToolCallID] || v.IsError {
 					continue
 				}
 				if a, ok := askAnswer(v); ok {
-					add(chatBubble(completion.User, a))
+					add(chatBubble(completion.User, a, nil))
 				}
 			}
 		}
@@ -255,6 +284,7 @@ type groupItem struct {
 	tool     string
 	thinking string
 	view     core.View // the view of the tool call, see [completion.Tool.View]
+	file     core.View // a file, which a tool gave the model, see [attachments.mediaView]
 
 	// server is set for the call of a server tool, which the provider ran, see [completion.ServerBlock]
 	server       bool
@@ -276,6 +306,10 @@ func groupView(wnd core.Window, items []groupItem) []core.View {
 	if len(tools) == 0 {
 		var views []core.View
 		for _, it := range items {
+			if it.file != nil {
+				views = append(views, it.file)
+				continue
+			}
 			views = append(views, thinkingView(wnd, it.id+"-thinking", it.thinking))
 		}
 		return views
@@ -299,6 +333,10 @@ func groupView(wnd core.Window, items []groupItem) []core.View {
 		}
 		if it.tool != "" {
 			body = append(body, ui.Text("→ "+it.tool).Font(ui.Small))
+			continue
+		}
+		if it.file != nil {
+			body = append(body, it.file)
 			continue
 		}
 		body = append(body, ui.Text(strings.TrimSpace(it.thinking)).Font(ui.Small).Color(ui.M8))
@@ -392,13 +430,23 @@ func modelText(text string) ui.TRichText {
 	return markdown.RichText(text).ConfirmExternalLinks(true)
 }
 
-func chatBubble(role completion.Role, text string) core.View {
+// chatBubble shows a message with the files attached to it, see [attachments.mediaView].
+func chatBubble(role completion.Role, text string, files []core.View) core.View {
 	bg := ui.M3
 	if role == completion.User {
 		bg = ui.M4
 	}
 
-	bubble := ui.VStack(modelText(text)).
+	var content []core.View
+	if len(files) > 0 {
+		content = append(content, ui.HStack(files...).Gap(ui.L8).Wrap(true).Alignment(ui.Leading))
+	}
+	if strings.TrimSpace(text) != "" {
+		content = append(content, modelText(text))
+	}
+
+	bubble := ui.VStack(content...).
+		Gap(ui.L8).
 		Alignment(ui.Leading).
 		BackgroundColor(bg).
 		Border(ui.Border{}.Radius(ui.L8)).

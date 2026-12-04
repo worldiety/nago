@@ -135,9 +135,43 @@ type Text struct {
 	// is empty, thus the bubble of the chat, the preview of the session and the transcript for its title leave it out;
 	// the providers read Text. It is kept with the session. Optional.
 	Situation bool `json:"situation,omitzero"`
+	// Attachment marks a text, which stands in for a file the user attached, e.g. a CSV or an SVG, which the model
+	// reads as text. The chat shows the file instead of the text: an image like an SVG as a picture, any other file
+	// as a chip, and offers its preview and download. The providers read Text. It is kept with the session. Optional.
+	Attachment TextAttachment `json:"attachment,omitzero"`
 }
 
 func (Text) isContent() {}
+
+// TextAttachment describes the file, for which a [Text] stands in, see [Text.Attachment]. The zero value is no file.
+type TextAttachment struct {
+	// Name is the file name, e.g. "logo.svg".
+	Name string `json:"name,omitzero"`
+	// MimeType classifies the file, e.g. "image/svg+xml". Optional.
+	MimeType file.Type `json:"mimeType,omitzero"`
+	// Start and End are the byte offsets of the file within [Text.Text], which surrounds it with a header and, if
+	// the file is cut, a notice.
+	Start int `json:"start,omitzero"`
+	End   int `json:"end,omitzero"`
+	// Truncated tells that the text holds only the beginning of the file, which therefore cannot be shown as a
+	// picture.
+	Truncated bool `json:"truncated,omitzero"`
+}
+
+// IsZero tells, whether the text stands in for no file.
+func (a TextAttachment) IsZero() bool {
+	return a.Name == ""
+}
+
+// Content returns the file within the text, see [TextAttachment.Start], or false, if the text stands in for no file
+// or the offsets do not fit the text.
+func (a TextAttachment) Content(text string) (string, bool) {
+	if a.IsZero() || a.Start < 0 || a.End < a.Start || a.End > len(text) {
+		return "", false
+	}
+
+	return text[a.Start:a.End], true
+}
 
 // Shown returns the text, which the user sees: nothing for a [Text.Situation], else Display if set, else Text.
 func (t Text) Shown() string {

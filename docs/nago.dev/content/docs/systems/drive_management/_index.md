@@ -52,7 +52,13 @@ show up as a resource in its editor.
 | `Delete`           | Deletes a file, optionally recursive.                                          |
 | `GrantFileAccess`, `RevokeFileAccess`, `ReadFileGrants` | Manage the access grants of a file.       |
 
-Files are downloaded through `/api/nago/v1/drive/file?fid=<id>`, which checks the read permission.
+Files are downloaded through `/api/nago/v1/drive/file?fid=<id>`, which checks the read permission. The endpoint
+delivers a file with `X-Content-Type-Options: nosniff` and, except for a PDF, `Content-Security-Policy: sandbox`, so
+that a file of a user, e.g. an SVG or an HTML file, opened as a page of its own runs without scripts and without the
+origin of the application.
+
+A click on a file opens the [File Preview](/docs/components/composite/file_preview/): images, videos, PDFs,
+markdown and other UTF-8 text are shown full screen, every other file offers its download.
 
 ## Permissions
 

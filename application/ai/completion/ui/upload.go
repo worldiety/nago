@@ -229,19 +229,65 @@ func buildUploadContent(subject auth.Subject, target uploadTarget, owner file.Ow
 
 		// Text files are inlined directly (no upload needed, works with every provider), checkUpload let only
 		// text pass.
-		data := truncateUTF8(sf.Data, maxInlineUploadTextBytes)
-		var sb strings.Builder
-		sb.WriteString("--- Datei: ")
-		sb.WriteString(sf.Name)
-		sb.WriteString(" ---\n")
-		sb.Write(data)
-		if len(data) < len(sf.Data) {
-			fmt.Fprintf(&sb, "\n--- gekürzt: nur die ersten %d KB von %d KB ---", len(data)/1024, len(sf.Data)/1024)
-		}
-		content = append(content, completion.Text{Text: sb.String()})
+		content = append(content, inlineText(sf))
 	}
 
 	return content, nil
+}
+
+// inlineText is the text, which stands in for a text file, e.g. a CSV or an SVG: the model reads its content,
+// at most maxInlineUploadTextBytes of it, the user sees the file, see [completion.Text.Attachment].
+func inlineText(sf stagedFile) completion.Text {
+	data := truncateUTF8(sf.Data, maxInlineUploadTextBytes)
+	var sb strings.Builder
+	sb.WriteString("--- Datei: ")
+	sb.WriteString(sf.Name)
+	sb.WriteString(" ---\n")
+	start := sb.Len()
+	sb.Write(data)
+	end := sb.Len()
+	truncated := len(data) < len(sf.Data)
+	if truncated {
+		fmt.Fprintf(&sb, "\n--- gekürzt: nur die ersten %d KB von %d KB ---", len(data)/1024, len(sf.Data)/1024)
+	}
+
+	return completion.Text{
+		Text:    sb.String(),
+		Display: "📎 " + sf.Name,
+		Attachment: completion.TextAttachment{
+			Name:      sf.Name,
+			MimeType:  sf.Mime,
+			Start:     start,
+			End:       end,
+			Truncated: truncated,
+		},
+	}
+}
+
+// optimisticContent is what the bubble of the user shows of the attached files, until the turn is stored: the
+// content of the files as it is, because they are uploaded only by the turn, see buildUploadContent.
+func optimisticContent(staged []stagedFile) []completion.Content {
+	content := make([]completion.Content, 0, len(staged))
+	for _, sf := range staged {
+		if file.IsText(sf.Mime) || (!isMedia(sf.Mime) && isProbablyText(sf.Data)) {
+			content = append(content, inlineText(sf))
+			continue
+		}
+
+		content = append(content, completion.Media{MimeType: sf.Mime, Name: sf.Name, Source: completion.Source{Data: sf.Data}})
+	}
+
+	return content
+}
+
+// isMedia tells, whether a type is an image or a document, which a model may read as an attachment.
+func isMedia(t file.Type) bool {
+	switch t {
+	case file.PNG, file.JPEG, file.GIF, file.WEBP, file.PDF, file.DOCX, file.XLSX, file.PPTX:
+		return true
+	default:
+		return false
+	}
 }
 
 // mediaNames lists the media types for the user, e.g. "PNG, JPEG oder PDF", or "keine Dateien".

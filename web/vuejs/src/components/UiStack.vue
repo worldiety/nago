@@ -19,7 +19,7 @@ import { cssLengthValue } from '@/components/shared/length';
 import { paddingCSS } from '@/components/shared/padding';
 import { positionCSS } from '@/components/shared/position';
 import { transformationCSS } from '@/components/shared/transformation';
-import { handlesKeysItself, isForwardedLabelClick } from '@/components/shared/stackActivation';
+import { handlesKeysItself, isForwardedLabelClick, keepsKey } from '@/components/shared/stackActivation';
 import { randomStr } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID, routeLinkClick } from '@/eventhandling';
@@ -293,14 +293,12 @@ function onClick(event: MouseEvent) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-	if (props.ui.action) {
-		event.stopPropagation();
-		if (handlesKeysItself(event.target as Element | null, event.currentTarget as Element)) return;
+	if (!props.ui.action || !keepsKey(event.code)) return;
 
-		if (event.code === 'Enter' || event.code === 'Space') {
-			serviceAdapter.sendEvent(new FunctionCallRequested(props.ui.action, nextRID()));
-		}
-	}
+	event.stopPropagation();
+	if (handlesKeysItself(event.target as Element | null, event.currentTarget as Element)) return;
+
+	serviceAdapter.sendEvent(new FunctionCallRequested(props.ui.action, nextRID()));
 }
 </script>
 

@@ -1012,14 +1012,14 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 
 		prevHistory := history.Get()
 		short := compacted.Get()
-		// Optimistic user bubble: the typed text plus a short hint per attached file.
-		optimisticText := question
-		for _, sf := range stagedFiles {
-			optimisticText = strings.TrimSpace(optimisticText + "\n\n📎 " + sf.Name)
+		// Optimistic user bubble: the attached files and the typed text.
+		optimisticInput := optimisticContent(stagedFiles)
+		if question != "" {
+			optimisticInput = append(optimisticInput, completion.Text{Text: question})
 		}
 		optimistic := append(slices.Clone(prevHistory), completion.Message{
 			Role:    completion.User,
-			Content: []completion.Content{completion.Text{Text: optimisticText}},
+			Content: optimisticInput,
 		})
 		prompt.Set("")
 		staged.Set(nil)
@@ -1263,7 +1263,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 			return fn(wnd, call.Arguments, toolResultJSON(result))
 		}
 		return nil
-	}, live: board.get().snapshot(), now: time.Now()}
+	}, live: board.get().snapshot(), now: time.Now(), files: attachmentsOf(prov)}
 	if opts.History {
 		hv.openChild = func(id session.ID) {
 			childID.Set(id)
@@ -1383,7 +1383,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 
 	var subDialog core.View
 	if opts.History {
-		subDialog = childDialog(wnd, opts.Sessions, childID, showChild)
+		subDialog = childDialog(wnd, opts.Sessions, hv.files, childID, showChild)
 	}
 
 	return ui.VStack(

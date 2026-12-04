@@ -552,11 +552,13 @@ func (c *Configurator) newHandler() http.Handler {
 		}
 		defer core.Release(reader)
 
-		if mt, ok := reader.(core.ReaderWithMimeType); ok {
-			w.Header().Set("Content-Type", mt.MimeType())
-		} else {
-			w.Header().Set("Content-Type", "application/octet-stream")
+		// a stream may be the file of a user, e.g. an SVG, which must not run in the origin of the application, if
+		// someone opens its address as a page
+		mediaType := "application/octet-stream"
+		if mt, ok := reader.(core.ReaderWithMimeType); ok && mt.MimeType() != "" {
+			mediaType = mt.MimeType()
 		}
+		http2.IsolateContent(w.Header(), mediaType)
 
 		w.Header().Set("Cache-Control", "No-Store")
 		if _, err := io.Copy(w, reader); err != nil {

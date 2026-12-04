@@ -6,6 +6,7 @@
  *
  * SPDX-License-Identifier: Custom-License
  */
+import { nextTick } from 'vue';
 import { UploadRepository } from '@/api/upload/uploadRepository';
 import { Channel } from '@/shared/network/serviceAdapter';
 import {
@@ -1020,13 +1021,22 @@ async function unregisterInputEvents(chan: Channel, evt: CallRequested, args: Un
 }
 
 async function callRequestFocus(chan: Channel, evt: CallRequested, args: CallRequestFocus) {
-	if (args.iD) {
-		const elem = document.getElementById(args.iD);
-		if (elem) {
-			elem.focus();
-		}
+	if (!args.iD) {
+		return;
+	}
+
+	// The element may be part of the rendering, which arrived just before, e.g. the close button of an overlay, which
+	// has just been opened. Vue writes a rendering into the DOM with the next tick, but a component, which is loaded
+	// lazily the first time, follows some frames later.
+	await nextTick();
+	const elem = await waitForElement(args.iD, focusWaitMillis);
+	if (elem instanceof HTMLElement) {
+		elem.focus();
 	}
 }
+
+/** focusWaitMillis is how long a focus request waits at most for its element. */
+const focusWaitMillis = 1000;
 
 async function callMediaDevicesEnumerate(chan: Channel, evt: CallRequested, args: CallMediaDevicesEnumerate) {
 	const withAudio = args.withAudio ?? false;

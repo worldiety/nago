@@ -142,3 +142,13 @@ shots:
   - example: example/gallery/composite
     path: /color-picker-field
     out: content/docs/components/composite/color_picker_field/color_picker_field.webp
+  - example: example/gallery/composite
+    path: /file-preview
+    out: content/docs/components/composite/file_preview/file_preview.webp
+  - example: example/gallery/composite
+    path: /file-preview
+    out: content/docs/components/composite/file_preview/file_preview_open.webp
+    crop: viewport
+    steps:
+      - click: '[id$="gallery-chart.opener"]'
+      - wait: 800ms

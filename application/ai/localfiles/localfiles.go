@@ -5,10 +5,16 @@
 //
 // SPDX-License-Identifier: Custom-License
 
-// Package localfiles keeps the files of a provider, whose API takes a file only inline with every request, like
-// Ollama, see [provider.InlineFiles]. The decorated provider gets [provider.Files], which store the files in nago,
-// and completions, which put the files of the provider into the request as inline data. Thus the chat, the file
-// tools and the deletion of the files with their conversation work as with a provider which has files of its own.
+// Package localfiles keeps the files of the providers in nago.
+//
+// A provider, whose API takes a file only inline with every request, like Ollama, see [provider.InlineFiles], gets
+// [provider.Files], which store the files in nago, and completions, which put the files of the provider into the
+// request as inline data. Thus the chat, the file tools and the deletion of the files with their conversation work as
+// with a provider which has files of its own.
+//
+// Of the files of any other provider, the store keeps a copy, because a provider does not give back every file it
+// took, e.g. Anthropic and OpenAI keep an uploaded attachment to themselves. The Get of the files of the provider reads
+// the copy, thus the chat shows the attachments of a conversation, and the Delete deletes it with the file.
 package localfiles
 
 import (
@@ -39,6 +45,18 @@ type Entry struct {
 	MimeType  file.Type   `json:"mimeType,omitempty"`
 	Size      int64       `json:"size"`
 	CreatedAt time.Time   `json:"createdAt"`
+	// Blob is the key of the content in the blob store, if it is not the id, which is the case for the copy of a file
+	// of a provider with files of its own, see copyFiles.
+	Blob string `json:"blob,omitempty"`
+}
+
+// blobKey returns the key of the content in the blob store.
+func (e Entry) blobKey() string {
+	if e.Blob != "" {
+		return e.Blob
+	}
+
+	return string(e.ID)
 }
 
 func (e Entry) Identity() file.ID {
@@ -67,10 +85,15 @@ func New(repo Repository, blobs blob.Store) *Store {
 }
 
 // Decorate gives a provider with [provider.InlineFiles] files of its own, kept by the store, and puts them into its
-// requests. Any other provider is returned as it is. Apply it before every other decorator, because only the
-// provider itself tells its capability.
+// requests. Of the files of a provider with files of its own, the store keeps a copy, see copyFiles. Any other
+// provider is returned as it is. Apply it before every other decorator, because only the provider itself tells its
+// capability.
 func (s *Store) Decorate(p provider.Provider) (provider.Provider, error) {
-	if _, ok := p.(provider.InlineFiles); !ok || p.Files().IsSome() {
+	if optFiles := p.Files(); optFiles.IsSome() {
+		return copyProvider{Provider: p, files: copyFiles{Files: optFiles.Unwrap(), store: s, provider: p.Identity()}}, nil
+	}
+
+	if _, ok := p.(provider.InlineFiles); !ok {
 		return p, nil
 	}
 
@@ -186,7 +209,8 @@ func (f files) All(subject auth.Subject) iter.Seq2[file.File, error] {
 				return
 			}
 
-			if e.Provider != f.provider {
+			// a copy belongs to a provider with files of its own, see copyFiles
+			if e.Provider != f.provider || e.Blob != "" {
 				continue
 			}
 

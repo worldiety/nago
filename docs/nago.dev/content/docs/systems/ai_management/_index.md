@@ -345,6 +345,12 @@ reads. `UploadHint` shows a short notice next to the upload button, e.g. that at
 provider. The files a conversation uploaded to a provider are deleted there together with the conversation; the
 deletion is retried until it succeeds.
 
+The chat shows the attachments in the bubble of their message: images, including SVG, as small pictures, other files
+as chips with their name. A click opens a large preview with a download. Anthropic and OpenAI do not give an uploaded
+file back, thus AI Management keeps a copy of every file a conversation uploads to a provider and deletes it together
+with the file. Images which a tool gave the model, e.g. a rendered page, appear in the collapsed section of the tool
+calls. An SVG is shown only as an image, so a script in it never runs.
+
 A provider declares the types per model in `model.Model.Media`; without a declaration, PNG, JPEG, GIF and PDF
 apply. A provider whose API takes files only within the request, like Ollama, implements `provider.InlineFiles`,
 and AI Management keeps its files.

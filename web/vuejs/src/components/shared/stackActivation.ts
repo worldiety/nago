@@ -61,3 +61,12 @@ export function handlesKeysItself(target: ElementLike | null, stack: ElementLike
 	);
 	return !!control && control !== stack && stack.contains(control);
 }
+
+/**
+ * keepsKey tells, whether a clickable stack keeps a key to itself: enter and space, which activate it, so that a
+ * clickable stack around it does not send its action for the same key, too. Any other key goes on, e.g. escape to a
+ * dialog or an overlay, which closes on it, while the stack, which opened it, still has the focus.
+ */
+export function keepsKey(code: string): boolean {
+	return code === 'Enter' || code === 'Space';
+}

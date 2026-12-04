@@ -644,7 +644,7 @@ func stepView(s liveStep) core.View {
 }
 
 // childDialog shows the persisted transcript of a sub-agent read-only while present is set.
-func childDialog(wnd core.Window, sessions session.UseCases, childID *core.State[session.ID], present *core.State[bool]) core.View {
+func childDialog(wnd core.Window, sessions session.UseCases, files attachments, childID *core.State[session.ID], present *core.State[bool]) core.View {
 	id := childID.Get()
 	if !present.Get() || id == "" {
 		return nil
@@ -662,6 +662,7 @@ func childDialog(wnd core.Window, sessions session.UseCases, childID *core.State
 
 	body := conversationView(wnd, child.Messages, "Die Teilaufgabe hat noch keinen Verlauf.", ui.L400, historyView{
 		idPrefix: "child-" + string(id) + "-",
+		files:    files,
 		// A sub-agent may have delegated on its own; its children open in the same dialog.
 		openChild: func(next session.ID) {
 			childID.Set(next)

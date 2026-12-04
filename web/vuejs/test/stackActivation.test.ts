@@ -14,6 +14,7 @@ import {
 	type ElementLike,
 	handlesKeysItself,
 	isForwardedLabelClick,
+	keepsKey,
 } from '../src/components/shared/stackActivation.ts';
 
 /** FakeElement mimics just enough of the DOM: a tag, a parent and for labels the associated control. */
@@ -121,5 +122,22 @@ describe('handlesKeysItself', () => {
 		const button = new FakeElement('button');
 		const stack = new FakeElement('div', button);
 		assert.equal(handlesKeysItself(stack, stack), false);
+	});
+});
+
+describe('keepsKey', () => {
+	test('enter and space activate the stack and stay with it', () => {
+		assert.equal(keepsKey('Enter'), true);
+		assert.equal(keepsKey('Space'), true);
+	});
+
+	test('escape goes on, so that an overlay opened by the stack closes', () => {
+		assert.equal(keepsKey('Escape'), false);
+	});
+
+	test('other keys go on as well', () => {
+		for (const code of ['Tab', 'ArrowDown', 'KeyA']) {
+			assert.equal(keepsKey(code), false, code);
+		}
 	});
 });

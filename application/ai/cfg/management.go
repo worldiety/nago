@@ -153,8 +153,9 @@ func Enable(cfg *application.Configurator) (Management, error) {
 		return ucAI.FindProviderByID(cfg.SysUser(), id)
 	}, cfg.SysUser)
 
-	// A provider whose API takes files only inline, like Ollama, gets files kept by nago, see the localfiles package.
-	// It is the innermost decorator, because only the provider itself tells that capability.
+	// A provider whose API takes files only inline, like Ollama, gets files kept by nago, and of the files of any
+	// other provider nago keeps a copy, which the chat shows, see the localfiles package. It is the innermost
+	// decorator, because only the provider itself tells its capability, and the ledger deletes the copy with the file.
 	repoLocalFiles, err := application.JSONRepository[localfiles.Entry](cfg, "nago.ai.local_file")
 	if err != nil {
 		return Management{}, err
