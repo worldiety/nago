@@ -59,7 +59,7 @@
 	</div>
 </template>
 <script lang="ts" setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import UiGeneric from '@/components/UiGeneric.vue';
 import { frameCSS } from '@/components/shared/frame';
 import { randomStr } from '@/components/shared/util';
@@ -89,6 +89,7 @@ const activeId = ref(props.ui.value);
 const activeToggleBgStyles = ref('');
 const loadedImages = ref<string[]>([]);
 const switcherHeight = ref(0);
+const keyboardNavigation = ref(false);
 
 const pages = computed<NagoSwitcherPage[]>(() => props.ui.pages?.value.filter((p) => !!p.content && !!p.id) ?? []);
 
@@ -108,6 +109,7 @@ const classes = computed<string[]>(() => {
 	classes.push(CssClasses.getOrCreate(styles));
 	classes.push(props.ui.orientation === OrientationValues.Horizontal ? 'horizontal' : 'vertical');
 	if (props.ui.dynamicHeight) classes.push('dynamic-height');
+	if (keyboardNavigation.value) classes.push('keyboard-navigation');
 	return classes;
 });
 
@@ -168,9 +170,27 @@ function calcMaxHeight(pageId?: string, minHeight = 0): number {
 	return maxHeight;
 }
 
+// iOS VoiceOver focuses a tab, but does not move the focus on, when its cursor moves to the non-focusable content of
+// the panel. Thus, the focus outline would stay on the tab. On devices without hover, the outline is only shown after
+// a hardware keyboard has been used, as VoiceOver draws its own frame anyway.
+function onKeydown() {
+	keyboardNavigation.value = true;
+}
+
+function onPointerdown() {
+	keyboardNavigation.value = false;
+}
+
 onMounted(() => {
 	calcSwitcherHeight();
 	calcActiveToggleStyles();
+	addEventListener('keydown', onKeydown, true);
+	addEventListener('pointerdown', onPointerdown, true);
+});
+
+onBeforeUnmount(() => {
+	removeEventListener('keydown', onKeydown, true);
+	removeEventListener('pointerdown', onPointerdown, true);
 });
 
 watch(() => props.ui.value, onValueChange);
@@ -215,6 +235,12 @@ addEventListener('resize', onWindowResize);
 
 		.content {
 			@apply relative w-full min-h-full;
+		}
+	}
+
+	@media (hover: none) {
+		&:not(.keyboard-navigation) .toggles-container .toggles .toggle:focus-visible {
+			@apply outline-none;
 		}
 	}
 
