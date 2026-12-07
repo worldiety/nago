@@ -70,6 +70,10 @@
     "17": {
       "name": "Movable",
       "type": "Bool"
+    },
+    "18": {
+      "name": "HideAttribution",
+      "type": "Bool"
     }
   }
 }

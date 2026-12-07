@@ -90,6 +90,7 @@ type TFlowChart struct {
 	menu               Menu
 	readOnly           bool
 	movable            bool
+	hideAttribution    bool
 }
 
 // FlowChart creates a new flowchart component for the given model.
@@ -206,6 +207,14 @@ func (c TFlowChart) Movable(val bool) TFlowChart {
 	return c
 }
 
+// HideAttribution hides the "Vue Flow" attribution link, which is shown by default. The library is MIT licensed, so
+// hiding it is allowed, but its maintainers ask to support them with a Vue Flow Pro subscription in that case, see
+// https://vueflow.dev/remove-attribution.
+func (c TFlowChart) HideAttribution(val bool) TFlowChart {
+	c.hideAttribution = val
+	return c
+}
+
 func (c TFlowChart) AutoLayout(wnd core.Window) {
 	core.AsyncCall(wnd, &proto.FlowChartAutoLayout{
 		Dummy: 1,
@@ -242,9 +251,10 @@ func (c TFlowChart) Render(ctx core.RenderContext) core.RenderNode {
 			Orientation: proto.Orientation(c.toolbar.Orientation),
 			Actions:     make(proto.FlowChartToolbarActions, 0),
 		},
-		Menu:     c.menu.render(ctx),
-		ReadOnly: proto.Bool(c.readOnly),
-		Movable:  proto.Bool(c.movable),
+		Menu:            c.menu.render(ctx),
+		ReadOnly:        proto.Bool(c.readOnly),
+		Movable:         proto.Bool(c.movable),
+		HideAttribution: proto.Bool(c.hideAttribution),
 	}
 
 	for _, node := range m.Nodes {

@@ -1,24 +1,26 @@
 import dagre from '@dagrejs/dagre';
-import { Node, Position, useVueFlow, VueFlow } from '@vue-flow/core';
+import { type Edge, type Node, Position, type VueFlowInstance } from '@xyflow/vue';
 import { ref } from 'vue';
 import { FlowChartNode, FlowChartPoint, OrientationValues } from '@/shared/proto/nprotoc_gen';
+
+// the node data are protocol class instances, which don't satisfy Vue Flow's Record<string, unknown> constraint
+export type ChartNode = Node<any>;
+export type ChartEdge = Edge<any>;
 
 /**
  * Composable to run the layout algorithm on the graph.
  * It uses the `dagre` library to calculate the layout of the nodes and edges.
  */
 export function useLayout() {
-	const { findNode } = useVueFlow();
-
 	const graph = ref(new dagre.graphlib.Graph());
 
 	const previousDirection = ref(OrientationValues.Horizontal);
 
-	function layout(flowChart: InstanceType<typeof VueFlow>, direction: OrientationValues): Node[] {
+	function layout(flow: VueFlowInstance<ChartNode, ChartEdge>, direction: OrientationValues): ChartNode[] {
 		// we create a new graph instance, in case some nodes/edges were removed, otherwise dagre would act as if they were still there
 		const dagreGraph = new dagre.graphlib.Graph();
-		const nodes = flowChart.nodes;
-		const edges = flowChart.edges;
+		const nodes = flow.getNodes.value;
+		const edges = flow.getEdges.value;
 
 		graph.value = dagreGraph;
 
@@ -30,13 +32,12 @@ export function useLayout() {
 		previousDirection.value = direction;
 
 		for (const node of nodes) {
-			// if you need width+height of nodes for your layout, you can use the dimensions property of the internal node (`GraphNode` type)
-			const graphNode = findNode(node.id);
-			if (!graphNode) continue;
+			const internalNode = flow.getInternalNode(node.id);
+			if (!internalNode) continue;
 
 			dagreGraph.setNode(node.id, {
-				width: graphNode.dimensions.width || 150,
-				height: graphNode.dimensions.height || 50,
+				width: internalNode.measured.width || 150,
+				height: internalNode.measured.height || 50,
 			});
 		}
 

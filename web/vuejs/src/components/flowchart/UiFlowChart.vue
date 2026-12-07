@@ -10,7 +10,7 @@
 <template>
 	<div ref="flowChartContainer" class="ui-flow-chart" :style="frameStyles" @keydown="onContainerKeyDown">
 		<FlowChartActions
-			v-if="flowChart && ui.toolbar && ui.toolbar.actions"
+			v-if="flowReady && ui.toolbar && ui.toolbar.actions"
 			:toolbar="ui.toolbar"
 			:orientation="ui.orientation ?? OrientationValues.Horizontal"
 			@action:auto-layout="autoLayout"
@@ -19,23 +19,26 @@
 			@action:fit-view="fitView"
 		/>
 		<VueFlow
-			ref="flowChart"
+			v-model:nodes="nodes"
+			v-model:edges="edges"
 			class="ui-flow-chart__canvas"
 			:class="{
 				dark: themeManager.getActiveThemeKey() === ThemeKey.DARK,
 				ungrabbable: ui.readOnly || !ui.nodesDraggable,
 			}"
-			:nodes="nodes"
-			:edges="edges"
 			:nodes-draggable="!ui.readOnly && !!ui.nodesDraggable"
 			:nodes-connectable="!ui.readOnly && !!ui.nodesConnectable"
-			:edges-updatable="!ui.readOnly && !!ui.edgesEditable"
+			:edges-reconnectable="!ui.readOnly && !!ui.edgesEditable"
 			:elements-selectable="!!ui.elementsSelectable"
 			:select-nodes-on-drag="false"
+			:connection-mode="ConnectionMode.Loose"
+			:aria-label-config="ariaLabelConfig"
+			:pro-options="{ hideAttribution: !!ui.hideAttribution }"
 			:min-zoom="ui.minZoom || 0.2"
 			:max-zoom="ui.maxZoom || 2"
-			:default-viewport="{ zoom: 1 }"
-			:fit-view-on-init="nodes.length > 0"
+			:default-viewport="{ x: 0, y: 0, zoom: 1 }"
+			:fit-view="nodes.length > 0"
+			:fit-view-options="{ padding: fitViewPadding }"
 			:prevent-scrolling="!ui.movable"
 			:pan-on-drag="!!ui.movable"
 			:pan-on-scroll="!!ui.movable"
@@ -43,7 +46,7 @@
 			:zoom-on-scroll="!!ui.movable"
 			:zoom-on-pinch="!!ui.movable"
 			@move="enforceViewportLock"
-			@pane-ready="onPaneReady"
+			@init="onInit"
 			@nodes-change="onNodesUpdate"
 			@edges-change="onEdgesUpdate"
 			@connect="onNodesConnect"
@@ -56,7 +59,7 @@
 		>
 			<Background
 				v-if="ui.background"
-				:pattern-color="
+				:color="
 					ui.background.gridColor
 						? colorValue(ui.background.gridColor)
 						: themeManager.getActiveThemeKey() === ThemeKey.DARK
@@ -87,37 +90,38 @@
 			</template>
 		</VueFlow>
 
-		<span id="aria-description-edge" class="aria-hidden">
-			{{ $t('flowChart.edge.accessibilityDescription') }}
-		</span>
-		<span id="aria-description-node" class="aria-hidden">
-			{{ $t('flowChart.node.accessibilityDescription') }}
-		</span>
 		<span class="aria-hidden" role="status" aria-live="polite" aria-atomic="true">
 			{{ selectionAnnouncement }}
 		</span>
 	</div>
 </template>
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import FlowChartCustomNode from '@/components/flowchart/FlowChartCustomNode.vue';
 import { colorValue } from '@/components/shared/colors';
 import { frameCSS } from '@/components/shared/frame';
 import { randomStr } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
-import { Background } from '@vue-flow/background';
-import type { Connection, EdgeChange, EdgeMouseEvent, NodeChange, NodeMouseEvent, Styles } from '@vue-flow/core';
+import type {
+	AriaLabelConfig,
+	Connection,
+	EdgeChangeset,
+	EdgeMouseEvent,
+	NodeChangeset,
+	NodeMouseEvent,
+	Styles,
+	Viewport,
+} from '@xyflow/vue';
 import {
-	type Edge,
+	Background,
+	ConnectionMode,
 	type EdgeMarkerType,
 	MarkerType,
-	type Node,
-	type ViewportTransform,
 	Position,
 	VueFlow,
-	useVueFlow,
-} from '@vue-flow/core';
+	setupVueFlow,
+} from '@xyflow/vue';
 import {
 	CallRequested,
 	Component,
@@ -141,11 +145,10 @@ import {
 	UpdateStateValueRequested,
 } from '@/shared/proto/nprotoc_gen';
 import { ThemeKey, useThemeManager } from '@/shared/themeManager';
-import '@vue-flow/core/dist/style.css';
-import '@vue-flow/core/dist/theme-default.css';
+import '@xyflow/vue/style.css';
 import FlowChartActions from '@/components/flowchart/FlowChartActions.vue';
 import ConnectionHandler from '@/shared/network/connectionHandler';
-import { useLayout } from '@/components/flowchart/useLayout';
+import { type ChartEdge, type ChartNode, useLayout } from '@/components/flowchart/useLayout';
 import FlowChartCustomMenu from '@/components/flowchart/FlowChartCustomMenu.vue';
 import { useI18n } from 'vue-i18n';
 
@@ -156,23 +159,31 @@ const props = defineProps<{
 const { t } = useI18n();
 const themeManager = useThemeManager();
 const serviceAdapter = useServiceAdapter();
-const { project } = useVueFlow();
+const flow = setupVueFlow<ChartNode, ChartEdge>();
 let debounceTimer: number = 0;
 
 const { layout } = useLayout();
 
-const flowChart = ref<InstanceType<typeof VueFlow>>();
+// Vue Flow 2 reduced the default padding to 5 %, which often hits the max zoom, so the previous default is kept
+const fitViewPadding = 0.1;
+const flowReady = ref(false);
 const flowChartContainer = ref<HTMLElement>();
 
-const nodes = ref<Node[]>([]);
-const edges = ref<Edge[]>([]);
+const nodes = ref<ChartNode[]>([]);
+const edges = ref<ChartEdge[]>([]);
 
 let resizeObserver: ResizeObserver | undefined;
-const lockedViewport = ref<ViewportTransform>();
+const lockedViewport = ref<Viewport>();
 
-const currentZoom = computed<number | undefined>(() => {
-	return flowChart.value?.getViewport().zoom;
-});
+const currentZoom = computed<number>(() => flow.viewport.value.zoom);
+
+const ariaLabelConfig = computed<Partial<AriaLabelConfig>>(() => ({
+	'node.a11yDescription.default': t('flowChart.node.accessibilityDescription'),
+	'node.a11yDescription.keyboardDisabled': t('flowChart.node.accessibilityDescription'),
+	'node.a11yDescription.ariaLiveMessage': ({ direction, x, y }) =>
+		t('flowChart.node.moved', { direction: t(`flowChart.direction.${direction}`), x, y }),
+	'edge.a11yDescription.default': t('flowChart.edge.accessibilityDescription'),
+}));
 
 const frameStyles = computed<string>(() => {
 	const styles = frameCSS(props.ui.frame);
@@ -190,42 +201,41 @@ const frameStyles = computed<string>(() => {
 	return styles.join(';');
 });
 
-function onPaneReady(): void {
-	if (!props.ui.movable && flowChart.value) {
-		lockedViewport.value = flowChart.value.getViewport();
+function onInit(): void {
+	flowReady.value = true;
+	if (!props.ui.movable) {
+		lockedViewport.value = flow.getViewport();
 	}
 }
 
 function enforceViewportLock(): void {
-	if (props.ui.movable || !lockedViewport.value || !flowChart.value) return;
+	if (props.ui.movable || !lockedViewport.value || !flowReady.value) return;
 
-	const currentViewport = flowChart.value.getViewport();
+	const currentViewport = flow.getViewport();
 	const viewport = lockedViewport.value;
 	if (
 		currentViewport.x !== viewport.x ||
 		currentViewport.y !== viewport.y ||
 		currentViewport.zoom !== viewport.zoom
 	) {
-		flowChart.value.setViewport(viewport, { duration: 0 });
+		flow.setViewport(viewport, { duration: 0 });
 	}
 }
 
 async function fitViewOnResize(): Promise<void> {
-	if (!props.ui.readOnly || props.ui.movable || !flowChart.value) return;
+	if (!props.ui.readOnly || props.ui.movable || !flowReady.value) return;
 
 	lockedViewport.value = undefined;
-	await flowChart.value.fitView({ duration: 0 });
+	await flow.fitView({ padding: fitViewPadding, duration: 0 });
 
-	if (!props.ui.movable && flowChart.value) {
-		lockedViewport.value = flowChart.value.getViewport();
+	if (!props.ui.movable) {
+		lockedViewport.value = flow.getViewport();
 	}
 }
 
-function onUpdateNodes(updated: Node[]): void {
+function onUpdateNodes(updated: ChartNode[]): void {
 	nodes.value = updated;
-	nextTick(() => {
-		if (flowChart.value) flowChart.value.fitView();
-	});
+	flow.fitView({ padding: fitViewPadding });
 
 	const newValue = new FlowChartModel(
 		new FlowChartNodes(updated.map((u) => u.data as FlowChartNode)),
@@ -240,15 +250,18 @@ function setNodesAndEdges() {
 }
 
 function setNodes() {
-	props.ui.value?.nodes?.value.forEach((node, index) => {
+	const previousNodes = new Map(nodes.value.map((node) => [node.id, node]));
+
+	const newNodes: ChartNode[] = (props.ui.value?.nodes?.value ?? []).map((node, index) => {
 		const id = node.id?.trim() || `${index}`;
 		const customContent = props.ui.customContents?.value.find((cc) => cc.nodeId === node.id);
 		const hasMenu = !!customContent?.menu;
 		// "graphics-symbol" makes its children presentational, which would hide interactive custom content
 		// from screen readers, so nodes with custom content are exposed as a group instead.
 		const hasCustomContent = !!customContent?.content || hasMenu;
+		const previous = previousNodes.get(id);
 
-		const newNode: Node = {
+		return {
 			id: id,
 			type: 'custom',
 			data: node,
@@ -262,23 +275,20 @@ function setNodes() {
 			focusable: true,
 			class: nodeClass(node),
 			zIndex: hasMenu ? 1 : undefined,
+			// nodes are immutable, so the selection and the measured size of the replaced node have to be kept
+			selected: previous?.selected,
+			measured: previous?.measured,
 			domAttributes: {
-				'aria-describedby': props.ui.elementsSelectable ? 'aria-description-node' : undefined,
+				...withoutDescriptionIfNotSelectable(),
 				'role': hasCustomContent ? 'group' : 'graphics-symbol',
 				'aria-roledescription': t('flowChart.node.accessibilityRoleDescription'),
 				'tabindex': 0,
 			},
 		};
-
-		const idx = nodes.value.findIndex((e) => e.id === newNode.id);
-		if (idx < 0) nodes.value.push(newNode);
-		else nodes.value[idx] = newNode;
 	});
 
-	nodes.value = nodes.value.filter((node) => props.ui.value?.nodes?.value.some((n) => n.id === node.id));
-
 	if (props.ui.menu?.position && props.ui.menu.content) {
-		const newNode: Node = {
+		newNodes.push({
 			id: 'menu',
 			type: 'custom',
 			data: props.ui.menu,
@@ -292,14 +302,16 @@ function setNodes() {
 			focusable: false,
 			deletable: false,
 			zIndex: 2,
-		};
-
-		nodes.value.push(newNode);
+			measured: previousNodes.get('menu')?.measured,
+		});
 	}
+
+	nodes.value = withAriaSelected(newNodes);
 }
 
 function setEdges() {
 	const availableNodeIds = new Set(nodes.value.map((node) => node.id));
+	const previousEdges = new Map(edges.value.map((edge) => [edge.id, edge]));
 
 	const newEdges: FlowChartEdge[] =
 		props.ui.value?.edges?.value.filter((edge) => {
@@ -318,6 +330,7 @@ function setEdges() {
 		return {
 			id: edgeId,
 			data: edge,
+			selected: previousEdges.get(edgeId)?.selected,
 			source: source as string,
 			target: target as string,
 			label: edge.label?.trim(),
@@ -333,16 +346,23 @@ function setEdges() {
 			labelBgStyle: { fill: colorValue(edge.labelBgColor ?? props.ui.background?.color) },
 			labelStyle: { fill: edge.labelTextColor ? colorValue(edge.labelTextColor) : edgeColor },
 			domAttributes: {
-				'aria-describedby': props.ui.elementsSelectable ? 'aria-description-edge' : undefined,
+				...withoutDescriptionIfNotSelectable(),
 				'role': 'graphics-symbol',
 				'aria-roledescription': t('flowChart.edge.accessibilityRoleDescription'),
 				// Vue Flow sets "tabIndex" and "onKeyDown" on the edge's SVG element, which neither the browser
 				// (case-sensitive SVG attributes) nor Vue (event "key-down") recognize, so we set them correctly here.
 				'tabindex': 0,
 				'onKeydown': (event: KeyboardEvent) => onEdgeKeyDown(event, edgeId),
-			},
+				// the type omits "role", but Vue Flow applies the dom attributes after its own role
+			} as ChartEdge['domAttributes'],
 		};
 	});
+	edges.value = withAriaSelected(edges.value);
+}
+
+// Vue Flow describes how to select elements via the "ariaLabelConfig", which is wrong if nothing is selectable.
+function withoutDescriptionIfNotSelectable(): { 'aria-describedby'?: undefined } {
+	return props.ui.elementsSelectable ? {} : { 'aria-describedby': undefined };
 }
 
 function getNodeAccessibilityLabel(node: FlowChartNode): string {
@@ -425,26 +445,25 @@ function mapMarker(marker: number | undefined, color?: string): EdgeMarkerType |
 	}
 }
 
-function onNodesUpdate(changes: NodeChange[]) {
+function onNodesUpdate(changes: NodeChangeset<ChartNode>) {
 	const valueCopy = new FlowChartModel(props.ui.value?.nodes, props.ui.value?.edges);
 
-	changes.forEach((change) => {
-		if (!valueCopy.nodes) return;
+	for (const change of changes) {
+		if (!valueCopy.nodes) continue;
 
 		switch (change.type) {
-			case 'position':
-				if (!change.position) return;
+			case 'position': {
+				const position = change.position;
+				if (!position) continue;
 				valueCopy.nodes.value.forEach((node, index) => {
 					if (!valueCopy.nodes) return;
 					if (node.id === change.id) {
-						valueCopy.nodes.value[index].position = new FlowChartPoint(
-							change.position.x,
-							change.position.y
-						);
+						valueCopy.nodes.value[index].position = new FlowChartPoint(position.x, position.y);
 						debouncedInputModel(valueCopy);
 					}
 				});
 				break;
+			}
 			case 'remove':
 				valueCopy.nodes.value = valueCopy.nodes?.value.filter((node) => node.id !== change.id);
 				debouncedInputModel(valueCopy);
@@ -452,14 +471,14 @@ function onNodesUpdate(changes: NodeChange[]) {
 				restoreFocusAfterRemoval();
 				break;
 		}
-	});
+	}
 }
 
-function onEdgesUpdate(changes: EdgeChange[]) {
+function onEdgesUpdate(changes: EdgeChangeset<ChartEdge>) {
 	const valueCopy = new FlowChartModel(props.ui.value?.nodes, props.ui.value?.edges);
 
-	changes.forEach((change) => {
-		if (!valueCopy.edges) return;
+	for (const change of changes) {
+		if (!valueCopy.edges) continue;
 
 		switch (change.type) {
 			case 'remove':
@@ -469,7 +488,7 @@ function onEdgesUpdate(changes: EdgeChange[]) {
 				restoreFocusAfterRemoval();
 				break;
 		}
-	});
+	}
 }
 
 let focusRestorePending = false;
@@ -512,13 +531,15 @@ function restoreFocusAfterRemoval(): void {
 	});
 }
 
-function onSelectionChange(): void {
-	if (!flowChart.value) return;
+function selectedIds(): { selectedNodes: string[]; selectedEdges: string[] } {
+	return {
+		selectedNodes: flow.getSelectedNodes.value.map((n) => n.id),
+		selectedEdges: flow.getSelectedEdges.value.map((e) => e.id),
+	};
+}
 
-	inputAction({
-		selectedNodes: flowChart.value.getSelectedNodes.map((n) => n.id),
-		selectedEdges: flowChart.value.getSelectedEdges.map((e) => e.id),
-	});
+function onSelectionChange(): void {
+	inputAction(selectedIds());
 }
 
 function onNodesConnect(connection: Connection) {
@@ -533,9 +554,7 @@ function onNodesConnect(connection: Connection) {
 	debouncedInputModel(valueCopy);
 }
 
-function onNodeClick(e: NodeMouseEvent, rightClick?: boolean) {
-	if (!flowChart.value) return;
-
+function onNodeClick(e: NodeMouseEvent<ChartNode>, rightClick?: boolean) {
 	const event = e.event as PointerEvent;
 	const node = e.node;
 
@@ -551,20 +570,17 @@ function onNodeClick(e: NodeMouseEvent, rightClick?: boolean) {
 		paneY: panePos.y,
 		viewX: viewPos.x,
 		viewY: viewPos.y,
-		selectedNodes: flowChart.value.getSelectedNodes.map((n) => n.id),
-		selectedEdges: flowChart.value.getSelectedEdges.map((e) => e.id),
+		...selectedIds(),
 		rightClick: rightClick,
 	});
 }
 
-function onNodeContextMenu(e: NodeMouseEvent) {
+function onNodeContextMenu(e: NodeMouseEvent<ChartNode>) {
 	e.event.preventDefault();
 	onNodeClick(e, true);
 }
 
-function onEdgeClick(e: EdgeMouseEvent, rightClick?: boolean) {
-	if (!flowChart.value) return;
-
+function onEdgeClick(e: EdgeMouseEvent<ChartEdge>, rightClick?: boolean) {
 	const event = e.event as PointerEvent;
 	const edge = e.edge;
 
@@ -580,16 +596,15 @@ function onEdgeClick(e: EdgeMouseEvent, rightClick?: boolean) {
 		paneY: panePos.y,
 		viewX: viewPos.x,
 		viewY: viewPos.y,
-		selectedNodes: flowChart.value.getSelectedNodes.map((n) => n.id),
-		selectedEdges: flowChart.value.getSelectedEdges.map((e) => e.id),
+		...selectedIds(),
 		rightClick: rightClick,
 	});
 }
 
 function onEdgeKeyDown(event: KeyboardEvent, edgeId: string) {
-	if (!flowChart.value || !['Enter', ' ', 'Escape'].includes(event.key)) return;
+	if (!['Enter', ' ', 'Escape'].includes(event.key)) return;
 
-	const edge = flowChart.value.findEdge(edgeId);
+	const edge = flow.getEdge(edgeId);
 	if (!edge) return;
 
 	event.preventDefault();
@@ -598,13 +613,13 @@ function onEdgeKeyDown(event: KeyboardEvent, edgeId: string) {
 
 	if (event.key === 'Escape') {
 		if (!selectable) return;
-		flowChart.value.removeSelectedEdges([edge]);
+		flow.removeSelectedEdges([edge]);
 		onSelectionChange();
 		return;
 	}
 
 	if (selectable) {
-		flowChart.value.addSelectedEdges([edge]);
+		flow.addSelectedEdges([edge]);
 	}
 
 	const bounds = (event.currentTarget as Element).getBoundingClientRect();
@@ -612,7 +627,7 @@ function onEdgeKeyDown(event: KeyboardEvent, edgeId: string) {
 		x: bounds.left + bounds.width / 2,
 		y: bounds.top + bounds.height / 2,
 	};
-	const panePos = getPanePosFromClientPos({ ...viewPos });
+	const panePos = getPanePosFromClientPos(viewPos);
 
 	inputAction({
 		edge: edge.data,
@@ -620,20 +635,17 @@ function onEdgeKeyDown(event: KeyboardEvent, edgeId: string) {
 		paneY: panePos.y,
 		viewX: viewPos.x,
 		viewY: viewPos.y,
-		selectedNodes: flowChart.value.getSelectedNodes.map((n) => n.id),
-		selectedEdges: flowChart.value.getSelectedEdges.map((e) => e.id),
+		...selectedIds(),
 	});
 }
 
-function onEdgeContextMenu(e: EdgeMouseEvent) {
+function onEdgeContextMenu(e: EdgeMouseEvent<ChartEdge>) {
 	e.event.preventDefault();
 	onEdgeClick(e, true);
 }
 
 function onPaneClick(e: MouseEvent, rightClick?: boolean) {
 	nextTick(() => {
-		if (!flowChart.value) return;
-
 		const viewPos = {
 			x: e.clientX,
 			y: e.clientY,
@@ -645,8 +657,7 @@ function onPaneClick(e: MouseEvent, rightClick?: boolean) {
 			paneY: panePos.y,
 			viewX: viewPos.x,
 			viewY: viewPos.y,
-			selectedNodes: flowChart.value.getSelectedNodes.map((n) => n.id),
-			selectedEdges: flowChart.value.getSelectedEdges.map((e) => e.id),
+			...selectedIds(),
 			rightClick: rightClick,
 		});
 	});
@@ -657,13 +668,9 @@ function onPaneContextMenu(e: MouseEvent) {
 }
 
 function getPanePosFromClientPos(clientPos: { x: number; y: number }): { x: number; y: number } {
-	if (!flowChart.value) return { x: 0, y: 0 };
+	if (!flowReady.value) return { x: 0, y: 0 };
 
-	const flowChartBounds = flowChart.value.$el.getBoundingClientRect();
-	clientPos.x -= flowChartBounds.left;
-	clientPos.y -= flowChartBounds.top;
-
-	return project(clientPos);
+	return flow.screenToFlowPosition(clientPos);
 }
 
 function inputAction(action: object) {
@@ -688,23 +695,23 @@ function debouncedInputModel(value: FlowChartModel) {
 }
 
 function autoLayout() {
-	if (!flowChart.value) return;
-	const nodes = layout(flowChart.value, props.ui.orientation ?? OrientationValues.Horizontal);
+	if (!flowReady.value) return;
+	const nodes = layout(flow, props.ui.orientation ?? OrientationValues.Horizontal);
 	onUpdateNodes(nodes);
 }
 
 const viewportAnimation = { duration: 200 };
 
 function zoomIn() {
-	flowChart.value?.zoomIn(viewportAnimation);
+	flow.zoomIn(viewportAnimation);
 }
 
 function zoomOut() {
-	flowChart.value?.zoomOut(viewportAnimation);
+	flow.zoomOut(viewportAnimation);
 }
 
 function fitView() {
-	flowChart.value?.fitView(viewportAnimation);
+	flow.fitView({ ...viewportAnimation, padding: fitViewPadding });
 }
 
 function onNagoEvent(invoke: NagoEvent): void {
@@ -719,18 +726,29 @@ function init() {
 }
 
 // Vue Flow only reflects the selection state as a CSS class, so it is mirrored to "aria-selected" for screen readers.
-watchEffect(() => {
-	const chart = flowChart.value;
-	if (!chart) return;
-
-	[...chart.getNodes, ...chart.getEdges].forEach((element) => {
-		if (!element.domAttributes) return;
+// Elements are immutable, so changed elements are replaced by copies.
+function withAriaSelected<T extends ChartNode | ChartEdge>(elements: T[]): T[] {
+	let changed = false;
+	const result = elements.map((element) => {
+		if (!element.domAttributes) return element;
 		const selectable = element.selectable ?? !!props.ui.elementsSelectable;
-		const ariaSelected = selectable ? element.selected : undefined;
-		if (element.domAttributes['aria-selected'] !== ariaSelected) {
-			element.domAttributes['aria-selected'] = ariaSelected;
-		}
+		const ariaSelected = selectable ? !!element.selected : undefined;
+		if (element.domAttributes['aria-selected'] === ariaSelected) return element;
+
+		changed = true;
+		return { ...element, domAttributes: { ...element.domAttributes, 'aria-selected': ariaSelected } };
 	});
+	return changed ? result : elements;
+}
+
+watch(nodes, (current) => {
+	const updated = withAriaSelected(current);
+	if (updated !== current) nodes.value = updated;
+});
+
+watch(edges, (current) => {
+	const updated = withAriaSelected(current);
+	if (updated !== current) edges.value = updated;
 });
 
 interface SelectedElement {
@@ -744,13 +762,11 @@ let previousSelection = new Map<string, SelectedElement>();
 
 function currentSelection(): Map<string, SelectedElement> {
 	const selection = new Map<string, SelectedElement>();
-	const chart = flowChart.value;
-	if (!chart) return selection;
 
-	chart.getSelectedNodes.forEach((n) =>
+	flow.getSelectedNodes.value.forEach((n) =>
 		selection.set(`node:${n.id}`, { kind: 'node', id: n.id, label: n.ariaLabel ?? n.id })
 	);
-	chart.getSelectedEdges.forEach((e) =>
+	flow.getSelectedEdges.value.forEach((e) =>
 		selection.set(`edge:${e.id}`, { kind: 'edge', id: e.id, label: e.ariaLabel ?? e.id })
 	);
 	return selection;
@@ -758,9 +774,6 @@ function currentSelection(): Map<string, SelectedElement> {
 
 // Screen readers don't announce "aria-selected" changes on graphics roles, so changes are announced via a live region.
 function announceSelectionChange(): void {
-	const chart = flowChart.value;
-	if (!chart) return;
-
 	const selection = currentSelection();
 	const messages: string[] = [];
 
@@ -770,7 +783,7 @@ function announceSelectionChange(): void {
 	previousSelection.forEach((element, key) => {
 		if (selection.has(key)) return;
 		// removed elements are not announced as deselected
-		const stillExists = element.kind === 'node' ? chart.findNode(element.id) : chart.findEdge(element.id);
+		const stillExists = element.kind === 'node' ? flow.getNode(element.id) : flow.getEdge(element.id);
 		if (stillExists) messages.push(t('flowChart.selection.deselected', { element: element.label }));
 	});
 
@@ -792,8 +805,8 @@ watch(
 	(movable) => {
 		if (movable) {
 			lockedViewport.value = undefined;
-		} else if (flowChart.value) {
-			lockedViewport.value = flowChart.value.getViewport();
+		} else if (flowReady.value) {
+			lockedViewport.value = flow.getViewport();
 		}
 	},
 	{ immediate: true }

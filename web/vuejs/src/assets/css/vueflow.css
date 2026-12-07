@@ -1,3 +1,37 @@
+/*
+ * Vue Flow 2 styles live in "@layer xyflow", so Tailwind's unlayered preflight overrides their borders, margins and
+ * paddings, and its light-dark() palette would switch to an own dark theme. Both are restored to the former look here.
+ */
+.ui-flow-chart__canvas {
+	--xy-background-color: transparent;
+	--xy-edge-stroke: #b1b1b7;
+	--xy-edge-stroke-selected: #555;
+	--xy-connectionline-stroke: #b1b1b7;
+	--xy-handle-background-color: #1a192b;
+	--xy-handle-border-color: #fff;
+	--xy-attribution-background-color: rgba(255, 255, 255, 0.5);
+	--xy-selection-background-color: rgba(0, 89, 220, 0.08);
+	--xy-selection-border: 1px dotted rgba(0, 89, 220, 0.8);
+
+	.vue-flow__handle {
+		border: 1px solid var(--xy-handle-border-color);
+	}
+
+	.vue-flow__panel {
+		margin: 15px;
+	}
+
+	.vue-flow__attribution {
+		margin: 0;
+		padding: 2px 3px;
+	}
+
+	.vue-flow__selection,
+	.vue-flow__nodesselection-rect {
+		border: var(--xy-selection-border);
+	}
+}
+
 .ui-flow-chart__canvas {
 	.vue-flow__node {
 		&.vue-flow__node-custom {

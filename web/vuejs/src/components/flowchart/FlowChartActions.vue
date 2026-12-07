@@ -47,7 +47,7 @@ import {
 	FlowChartToolbarPositionValues,
 	OrientationValues,
 } from '@/shared/proto/nprotoc_gen';
-import { Panel, PanelPositionType } from '@vue-flow/core';
+import { Panel, type PanelPosition } from '@xyflow/vue';
 import IconArrowLeftRight from '@/assets/svg/arrow-left-right.svg';
 import IconArrowUpDown from '@/assets/svg/arrow-up-down.svg';
 import IconFitView from '@/assets/svg/fit-view.svg';
@@ -70,10 +70,10 @@ interface Emits {
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
 
-const position = computed<PanelPositionType>(() => {
+const position = computed<PanelPosition>(() => {
 	switch (props.toolbar.position) {
 		case FlowChartToolbarPositionValues.FlowChartToolbarPositionCenterRight:
-			return 'center-right' as PanelPositionType;
+			return 'center-right' as PanelPosition;
 		case FlowChartToolbarPositionValues.FlowChartToolbarPositionBottomRight:
 			return 'bottom-right';
 		case FlowChartToolbarPositionValues.FlowChartToolbarPositionBottomCenter:
@@ -81,7 +81,7 @@ const position = computed<PanelPositionType>(() => {
 		case FlowChartToolbarPositionValues.FlowChartToolbarPositionBottomLeft:
 			return 'bottom-left';
 		case FlowChartToolbarPositionValues.FlowChartToolbarPositionCenterLeft:
-			return 'center-left' as PanelPositionType;
+			return 'center-left' as PanelPosition;
 		case FlowChartToolbarPositionValues.FlowChartToolbarPositionTopLeft:
 			return 'top-left';
 		case FlowChartToolbarPositionValues.FlowChartToolbarPositionTopCenter:
