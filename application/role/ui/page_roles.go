@@ -8,13 +8,14 @@
 package uirole
 
 import (
-	"fmt"
+	"cmp"
 	"strings"
 
 	"github.com/worldiety/i18n"
 	"github.com/worldiety/option"
 	"go.wdy.de/nago/application/localization/rstring"
 	"go.wdy.de/nago/application/role"
+	"go.wdy.de/nago/pkg/std"
 	"go.wdy.de/nago/presentation/core"
 	"go.wdy.de/nago/presentation/ui"
 	"go.wdy.de/nago/presentation/ui/alert"
@@ -31,6 +32,8 @@ var (
 		language.German:  "Diese Rolle wird von der Anwendung verwaltet. Ihre Berechtigungen gehören zu der Funktion, die sie bereitstellt, und lassen sich hier nicht ändern. Weisen Sie die Rolle einfach den Nutzern zu, die die Funktion verwenden sollen.",
 		language.English: "This role is maintained by the application. Its permissions belong to the feature providing it and cannot be changed here. Simply assign the role to the users who should use that feature.",
 	})
+
+	StrRoleNotDeletable = i18n.MustString("nago.role.not_deletable", i18n.Values{language.German: "Rolle nicht löschbar", language.English: "Role cannot be deleted"})
 
 	StrManagedRoleHint = i18n.MustString("nago.role.managed_role_hint", i18n.Values{
 		language.German:  "Diese Rolle wird von der Anwendung verwaltet. Name, Beschreibung und Berechtigungen legt die Anwendung fest, und nur sie kann die Rolle löschen. Mitglieder und Gruppen können Sie hier weiterhin zuweisen.",
@@ -89,8 +92,8 @@ func PageRoles(wnd core.Window, pages Pages, useCases role.UseCases) core.View {
 					ID:   "system",
 					Name: role.StrLabelSystem.Get(wnd),
 					Map: func(obj role.Role) core.View {
-						// Shown as a column rather than hidden, so it is obvious up front why a role cannot
-						// be selected for deletion.
+						// Shown as a column rather than hidden, so it is obvious up front why deleting the
+						// role is refused (see errNotDeletable); the data view cannot keep a row from being selected.
 						if !obj.IsSystem() {
 							return nil
 						}
@@ -142,12 +145,8 @@ func PageRoles(wnd core.Window, pages Pages, useCases role.UseCases) core.View {
 						return err
 					}
 
-					if optRole.IsSome() && optRole.Unwrap().IsSystem() {
-						return fmt.Errorf("%s: %s", optRole.Unwrap().Name, StrSystemRoleHint.Get(wnd))
-					}
-
-					if optRole.IsSome() && optRole.Unwrap().IsManaged() {
-						return fmt.Errorf("%s: %s", optRole.Unwrap().Name, StrManagedRoleHint.Get(wnd))
+					if err := errNotDeletable(wnd, optRole); err != nil {
+						return err
 					}
 				}
 
@@ -162,6 +161,26 @@ func PageRoles(wnd core.Window, pages Pages, useCases role.UseCases) core.View {
 		),
 	).FullWidth().
 		Alignment(ui.Leading)
+}
+
+// errNotDeletable is the refusal to delete a system role or a managed role from the list, with the name of the role
+// and the reason, else nil. It is a localized error, because the banner of the data view shows only recognized errors
+// and replaces any other one by a generic message with a code.
+func errNotDeletable(wnd core.Window, optRole option.Opt[role.Role]) error {
+	if optRole.IsNone() {
+		return nil
+	}
+
+	r := optRole.Unwrap()
+	name := cmp.Or(r.Name, string(r.ID))
+	switch {
+	case r.IsSystem():
+		return std.NewLocalizedError(StrRoleNotDeletable.Get(wnd), name+": "+StrSystemRoleHint.Get(wnd))
+	case r.IsManaged():
+		return std.NewLocalizedError(StrRoleNotDeletable.Get(wnd), name+": "+StrManagedRoleHint.Get(wnd)).WithError(role.ErrManagedRole)
+	default:
+		return nil
+	}
 }
 
 func dialogCreate(wnd core.Window, useCases role.UseCases, customID bool, presented *core.State[bool]) core.View {
