@@ -111,6 +111,9 @@
 		"node": {
 			"moved": "Moved selected node {direction}. New position, x: {x}, y: {y}"
 		},
+		"handle": {
+			"accessibilityLabel": "Connection point"
+		},
 		"direction": {
 			"up": "up",
 			"down": "down",
