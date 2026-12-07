@@ -63,54 +63,72 @@ func PageRole(wnd core.Window, pages Pages, uc role.UseCases, users user.UseCase
 		return tmp
 	})
 
+	// A managed role belongs to its module entirely (see [role.Role.Managed]): its master data is shown read-only,
+	// without the permission picker, which would always be empty, and without a save button, which every use case
+	// would refuse. Its members are assigned below as for any other role.
+	managed := uRole.IsManaged()
+
+	var permPicker core.View
+	if !managed {
+		permPicker = picker.Picker[permission.Permission](rstring.LabelPermission.Get(wnd), slices.Collect(permission.All()), statePerms).
+			MultiSelect(true).
+			Disabled(uRole.IsSystem()).
+			FullWidth()
+	}
+
+	var saveButton core.View
+	if !managed {
+		saveButton = ui.PrimaryButton(func() {
+			uRole.Name = stateName.Get()
+			uRole.Description = stateDesc.Get()
+
+			if err := uc.Update(wnd.Subject(), uRole); err != nil {
+				alert.ShowBannerError(wnd, err)
+				return
+			}
+
+			// A system role owns its permissions; only name and description are editable here, so the
+			// call is skipped rather than issued and refused.
+			if !uRole.IsSystem() {
+				var pids []permission.ID
+				for _, perm := range statePerms.Get() {
+					pids = append(pids, perm.ID)
+				}
+				if err := uc.UpdatePermissions(wnd.Subject(), uRole.ID, pids); err != nil {
+					alert.ShowBannerError(wnd, err)
+					return
+				}
+			}
+
+			wnd.Navigation().BackwardTo(pages.Roles, wnd.Values())
+		}).Title(rstring.ActionSave.Get(wnd))
+	}
+
 	return ui.VStack(
 		ui.H1(uRole.Name),
 		systemRoleHint(wnd, uRole),
+		managedRoleHint(wnd, uRole),
 		form.Card(
 			ui.TextField(rstring.LabelIdentifier.Get(wnd), string(uRole.ID)).
 				FullWidth().
 				Disabled(true),
 			ui.TextField(rstring.LabelName.Get(wnd), stateName.Get()).
 				FullWidth().
+				Disabled(managed).
 				InputValue(stateName),
 			ui.TextField(rstring.LabelDescription.Get(wnd), stateDesc.Get()).
 				FullWidth().
 				Lines(3).
+				Disabled(managed).
 				InputValue(stateDesc),
-			picker.Picker[permission.Permission](rstring.LabelPermission.Get(wnd), slices.Collect(permission.All()), statePerms).
-				MultiSelect(true).
-				Disabled(uRole.IsSystem()).
-				FullWidth(),
+			permPicker,
 		).Title(StrMasterData.Get(wnd)).Gap(ui.L8),
 		ui.HLine(),
 		ui.HStack(
 			ui.SecondaryButton(func() {
 				wnd.Navigation().Back()
 			}).Title(rstring.ActionBack.Get(wnd)),
-			ui.PrimaryButton(func() {
-				uRole.Name = stateName.Get()
-				uRole.Description = stateDesc.Get()
-
-				if err := uc.Update(wnd.Subject(), uRole); err != nil {
-					alert.ShowBannerError(wnd, err)
-					return
-				}
-
-				// A system role owns its permissions; only name and description are editable here, so the
-				// call is skipped rather than issued and refused.
-				if !uRole.IsSystem() {
-					var pids []permission.ID
-					for _, perm := range statePerms.Get() {
-						pids = append(pids, perm.ID)
-					}
-					if err := uc.UpdatePermissions(wnd.Subject(), uRole.ID, pids); err != nil {
-						alert.ShowBannerError(wnd, err)
-						return
-					}
-				}
-
-				wnd.Navigation().BackwardTo(pages.Roles, wnd.Values())
-			}).Title(rstring.ActionSave.Get(wnd)),
+			saveButton,
 		).FullWidth().Alignment(ui.Trailing).Gap(ui.L8),
 		viewRoleMembers(wnd, uRole.ID, users),
 		viewRoleGroups(wnd, uRole.ID, users, findGroups),
@@ -127,4 +145,13 @@ func systemRoleHint(wnd core.Window, r role.Role) core.View {
 	}
 
 	return alert.Banner(role.StrLabelSystem.Get(wnd), StrSystemRoleHint.Get(wnd))
+}
+
+// managedRoleHint explains why a managed role offers neither editing nor permissions.
+func managedRoleHint(wnd core.Window, r role.Role) core.View {
+	if !r.IsManaged() {
+		return nil
+	}
+
+	return alert.Banner(role.StrLabelManaged.Get(wnd), StrManagedRoleHint.Get(wnd))
 }

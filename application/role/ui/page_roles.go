@@ -31,6 +31,11 @@ var (
 		language.German:  "Diese Rolle wird von der Anwendung verwaltet. Ihre Berechtigungen gehören zu der Funktion, die sie bereitstellt, und lassen sich hier nicht ändern. Weisen Sie die Rolle einfach den Nutzern zu, die die Funktion verwenden sollen.",
 		language.English: "This role is maintained by the application. Its permissions belong to the feature providing it and cannot be changed here. Simply assign the role to the users who should use that feature.",
 	})
+
+	StrManagedRoleHint = i18n.MustString("nago.role.managed_role_hint", i18n.Values{
+		language.German:  "Diese Rolle wird von der Anwendung verwaltet. Name, Beschreibung und Berechtigungen legt die Anwendung fest, und nur sie kann die Rolle löschen. Mitglieder und Gruppen können Sie hier weiterhin zuweisen.",
+		language.English: "This role is managed by the application. Its name, description and permissions are defined by the application, and only the application can delete it. You can still assign members and groups here.",
+	})
 )
 
 func PageRoles(wnd core.Window, pages Pages, useCases role.UseCases) core.View {
@@ -63,6 +68,17 @@ func PageRoles(wnd core.Window, pages Pages, useCases role.UseCases) core.View {
 					},
 				},
 				{
+					// Shown, because names are free text: two roles may share a name, but never an identifier.
+					ID:   "id",
+					Name: rstring.LabelIdentifier.Get(wnd),
+					Map: func(obj role.Role) core.View {
+						return ui.Text(string(obj.ID))
+					},
+					Comparator: func(a, b role.Role) int {
+						return strings.Compare(string(a.ID), string(b.ID))
+					},
+				},
+				{
 					ID:   "description",
 					Name: rstring.LabelDescription.Get(wnd),
 					Map: func(obj role.Role) core.View {
@@ -80,6 +96,18 @@ func PageRoles(wnd core.Window, pages Pages, useCases role.UseCases) core.View {
 						}
 
 						return ui.Text(role.StrLabelSystem.Get(wnd))
+					},
+				},
+				{
+					ID:   "managed",
+					Name: role.StrLabelManaged.Get(wnd),
+					Map: func(obj role.Role) core.View {
+						// like the system column: explains up front why the role cannot be edited or deleted
+						if !obj.IsManaged() {
+							return nil
+						}
+
+						return ui.Text(role.StrLabelManaged.Get(wnd))
 					},
 				},
 			},
@@ -117,6 +145,10 @@ func PageRoles(wnd core.Window, pages Pages, useCases role.UseCases) core.View {
 					if optRole.IsSome() && optRole.Unwrap().IsSystem() {
 						return fmt.Errorf("%s: %s", optRole.Unwrap().Name, StrSystemRoleHint.Get(wnd))
 					}
+
+					if optRole.IsSome() && optRole.Unwrap().IsManaged() {
+						return fmt.Errorf("%s: %s", optRole.Unwrap().Name, StrManagedRoleHint.Get(wnd))
+					}
 				}
 
 				for _, id := range selected {
@@ -140,9 +172,9 @@ func dialogCreate(wnd core.Window, useCases role.UseCases, customID bool, presen
 	state := core.AutoState[role.Role](wnd)
 	errState := core.AutoState[error](wnd)
 
-	// The System flag is set by [Configurator.DeclareSystemRole], never by hand, so it must not appear as a
-	// checkbox in the create dialog.
-	ignore := []string{"System"}
+	// The System flag is set by [Configurator.DeclareSystemRole] and the Managed key by [role.DeclareManaged], never
+	// by hand, so neither may appear in the create dialog.
+	ignore := []string{"System", "Managed"}
 	if !customID {
 		ignore = append(ignore, "ID")
 	}

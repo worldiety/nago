@@ -102,6 +102,13 @@ func checkboxOf(w *nagotest.Window, text string) nagotest.Selection {
 // browser.
 func newAdminApp(t *testing.T) (*nagotest.App, *application.Configurator, auth.Subject) {
 	t.Helper()
+	return newAdminAppWith(t, nil)
+}
+
+// newAdminAppWith is newAdminApp, which additionally configures the application by more before the administrator
+// is created, so that the administrator has their permissions, too.
+func newAdminAppWith(t *testing.T, more func(c *application.Configurator) error) (*nagotest.App, *application.Configurator, auth.Subject) {
+	t.Helper()
 
 	var cfg *application.Configurator
 	app := nagotest.New(t, func(c *application.Configurator) {
@@ -109,6 +116,12 @@ func newAdminApp(t *testing.T) (*nagotest.App, *application.Configurator, auth.S
 		c.SetApplicationID("de.worldiety.rolepagetest")
 		if err := c.StandardSystems(); err != nil {
 			t.Fatal(err)
+		}
+
+		if more != nil {
+			if err := more(c); err != nil {
+				t.Fatal(err)
+			}
 		}
 	})
 
