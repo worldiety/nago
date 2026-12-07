@@ -578,6 +578,7 @@ func (c TPicker) Render(ctx core.RenderContext) core.RenderNode {
 				}).Title(rstring.ActionApply.Get(wnd)).Key(keyApply, c.id)
 			})),
 		).
+			ID(c.id + "-trigger").
 			Action(func() {
 				if c.disabled {
 					return

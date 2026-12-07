@@ -191,7 +191,8 @@ function toggleDropdown(visible?: boolean) {
 	}
 	if (!dropdownVisible.value) {
 		const hadFocus = !!dropdown.value?.contains(document.activeElement);
-		if (dropdown.value) ModalManager.popDialog(dropdown.value);
+		// the combobox gets the focus back below, but only if the focus was within the dropdown
+		if (dropdown.value) ModalManager.popDialog(dropdown.value, false);
 		resetDropdown();
 		if (hadFocus) combobox.value?.focus();
 	}
@@ -377,7 +378,7 @@ onUnmounted(() => {
 	window.removeEventListener('pointerdown', onWindowPointerDown);
 	window.removeEventListener('blur', onWindowBlur);
 	removeEventListener('keydown', onWindowKeyDown, true);
-	if (dropdown.value) ModalManager.popDialog(dropdown.value);
+	if (dropdown.value) ModalManager.popDialog(dropdown.value, false);
 	resetTypeahead();
 });
 </script>

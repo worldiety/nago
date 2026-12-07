@@ -98,7 +98,11 @@ func FromData[E data.Aggregate[ID], ID ~string](label string, selectedState *cor
 // the unique set of selected elements and coordinate that with the UI state.
 func Picker[T any](label string, values []T, selectedState *core.State[[]T]) TPicker[T] {
 	c := TPicker[T]{
-		id:                fmt.Sprintf("picker%d", rand.Intn(999999999999)),
+		// keep the id stable across render cycles, otherwise the focus cannot return to the picker after closing
+		// the dialog and labels lose their input reference
+		id: core.DerivedState[string](selectedState, ".pck.id").Init(func() string {
+			return fmt.Sprintf("picker%d", rand.Intn(999999999999))
+		}).Get(),
 		selectAllCheckbox: core.DerivedState[bool](selectedState, "pck.all"),
 		multiselect:       core.DerivedState[bool](selectedState, ".pck.ms"),
 		// warning: do not reference this from constructor, because it may get overridden from outside
@@ -533,6 +537,7 @@ func (c TPicker[T]) Render(ctx core.RenderContext) core.RenderNode {
 							FullWidth(),
 					).Hidden(true),
 				).
+					ID(c.id+"-trigger").
 					Action(func() {
 						if c.disabled {
 							return

@@ -111,11 +111,13 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 // the dialog container only exists, if this is a dialog with content. While it exists, the focus is trapped in it.
+// Once it is gone, the ModalManager returns the focus to the element which had it before the dialog has been opened.
 watch(dialogContainer, (newContainer, oldContainer) => {
-	if (oldContainer) ModalManager.popDialog(oldContainer);
+	// a replaced container keeps the opener of the previous one and must not return the focus yet
+	const opener = oldContainer ? ModalManager.popDialog(oldContainer, !newContainer) : undefined;
 
 	if (newContainer) {
-		ModalManager.pushDialog(newContainer);
+		ModalManager.pushDialog(newContainer, opener);
 		setTimeout(captureFocusInDialog, 100); // wait for dialog content to be rendered
 	}
 });

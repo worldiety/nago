@@ -121,6 +121,13 @@ func (c TPalettePicker) Disabled(disabled bool) TPalettePicker {
 
 func (c TPalettePicker) Render(ctx core.RenderContext) core.RenderNode {
 	id := fmt.Sprintf("palette-picker-%d", rand.Intn(999999999))
+	if c.state != nil {
+		// keep the id stable across render cycles, otherwise the focus cannot return to the button after closing the
+		// dialog and the label loses its reference
+		id = core.DerivedState[string](c.state, "palette-picker-id").Init(func() string {
+			return id
+		}).Get()
+	}
 
 	isCustomColor := c.state.Get() != "" && !slices.Contains(c.palette, c.state.Get())
 	c.customColorState = core.AutoState[string](ctx.Window()).Init(func() string {

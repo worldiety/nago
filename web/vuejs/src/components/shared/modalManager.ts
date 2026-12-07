@@ -1,5 +1,12 @@
 type ScrollEvent = WheelEvent | TouchEvent;
 
+// the element which had the focus before a dialog has been opened. The id is kept, because a rendering may replace
+// the element while the dialog is open.
+export interface DialogOpener {
+	element: HTMLElement;
+	id: string;
+}
+
 export class ModalManager {
 	// containers which must stay interactive, even if a dialog is open
 	static readonly keepInteractiveSelector = '#ora-notifications';
@@ -37,20 +44,115 @@ export class ModalManager {
 		}
 	}
 
+	// the element which had the focus before a dialog has been opened, e.g. the button which opened it.
+	private static readonly openers = new WeakMap<HTMLElement, DialogOpener>();
+
 	// registers the container as the topmost dialog. While it is the topmost dialog, the background is inert and the
 	// tab order cycles within the container.
-	static pushDialog(container: HTMLElement): void {
+	// The currently focused element is remembered as the opener of the dialog, so that the focus can return to it
+	// once the dialog closes. Pass the opener explicitly, if the dialog only replaces another dialog container.
+	// Must be called before the focus is moved into the dialog.
+	static pushDialog(container: HTMLElement, opener?: DialogOpener): void {
+		if (!ModalManager.openers.has(container)) {
+			const o = opener ?? ModalManager.currentOpener(container);
+			if (o) ModalManager.openers.set(container, o);
+		}
+
 		ModalManager.removeFromStack(container);
 		ModalManager.dialogStack.push(container);
 		ModalManager.updateInert();
 		ModalManager.updateFocusTrap();
 	}
 
-	static popDialog(container: HTMLElement): void {
-		if (!ModalManager.removeFromStack(container)) return;
+	// unregisters the dialog container. By default, the focus returns to the element which had the focus before the
+	// dialog has been opened, unless something else took the focus in the meantime. Returns the opener, e.g. to
+	// hand it over to a replacing dialog container.
+	static popDialog(container: HTMLElement, returnFocus = true): DialogOpener | undefined {
+		const opener = ModalManager.openers.get(container);
+		ModalManager.openers.delete(container);
+		if (!ModalManager.removeFromStack(container)) return opener;
 
 		ModalManager.updateInert();
 		ModalManager.updateFocusTrap();
+		if (returnFocus && opener) ModalManager.returnFocus(opener, container);
+
+		return opener;
+	}
+
+	private static currentOpener(container: HTMLElement): DialogOpener | undefined {
+		const active = document.activeElement;
+		if (active instanceof HTMLElement && active !== document.body && active.isConnected) {
+			return container.contains(active) ? undefined : ModalManager.openerOf(active);
+		}
+
+		// the rendering, which shows the dialog, may also have replaced the opener, so that the focus is already lost
+		const last = ModalManager.lastFocused;
+		if (!last || container.contains(last.element)) return undefined;
+
+		return last;
+	}
+
+	// returns the element, to which the focus returns. An element, which is only focusable by a click, like the
+	// hidden input within the trigger of a picker, is replaced by its closest tabbable ancestor, i.e. the trigger.
+	private static openerOf(el: HTMLElement): DialogOpener {
+		let target = el;
+		if (el.tabIndex < 0) {
+			for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+				if (p.tabIndex >= 0 && p.matches(ModalManager.focusableSelector)) {
+					target = p;
+					break;
+				}
+			}
+		}
+
+		return { element: target, id: target.id };
+	}
+
+	// the element which had the focus most recently. It may already have been removed from the document.
+	private static lastFocused: DialogOpener | undefined;
+
+	// tracks the most recently focused element, because opening a dialog may replace the element which had the focus.
+	static trackFocus(): void {
+		document.addEventListener(
+			'focusin',
+			(e) => {
+				if (e.target instanceof HTMLElement && e.target !== document.body) {
+					ModalManager.lastFocused = ModalManager.openerOf(e.target);
+				}
+			},
+			true
+		);
+
+		// Safari does not focus buttons on click, thus a pressed focusable element counts as focused as well. A press
+		// elsewhere forgets the last focused element, so that a dialog does not return the focus to an outdated one.
+		document.addEventListener(
+			'pointerdown',
+			(e) => {
+				const target = e.target instanceof Element ? e.target.closest(ModalManager.focusableSelector) : null;
+				ModalManager.lastFocused = target instanceof HTMLElement ? ModalManager.openerOf(target) : undefined;
+			},
+			true
+		);
+	}
+
+	// moves the focus back to the opener, once the dialog has been removed. A rendering may have replaced the opener
+	// in the meantime, thus it is looked up by its id, if the original element is gone.
+	private static returnFocus(opener: DialogOpener, container: HTMLElement): void {
+		setTimeout(() => {
+			const active = document.activeElement;
+			const focusLost = !active || active === document.body || !active.isConnected || container.contains(active);
+			if (!focusLost) return; // someone else took the focus
+
+			let elem: HTMLElement | null = opener.element.isConnected ? opener.element : null;
+			if (!elem && opener.id) elem = document.getElementById(opener.id);
+			if (!elem || (elem as HTMLButtonElement).disabled || elem.closest('[inert]')) return;
+
+			// a dialog, which has been opened in the meantime, keeps the focus
+			const top = ModalManager.topmostDialog();
+			if (top && !top.contains(elem)) return;
+
+			elem.focus({ preventScroll: true });
+		});
 	}
 
 	private static focusTrapActive = false;
@@ -276,3 +378,5 @@ export class ModalManager {
 		return false;
 	}
 }
+
+ModalManager.trackFocus();

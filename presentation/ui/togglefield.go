@@ -120,7 +120,10 @@ func (c TToggleField) Disabled(disabled bool) TToggleField {
 // Render builds and returns the visual representation of the toggle field.
 func (c TToggleField) Render(context core.RenderContext) core.RenderNode {
 	if c.id == "" && c.inputValue != nil {
-		c.id = fmt.Sprintf("cb%d", rand.Intn(999999999999)) // random id fallback
+		// random id fallback, which is kept stable across render cycles, so that the focus can be restored
+		c.id = core.DerivedState[string](c.inputValue, ".tgf.id").Init(func() string {
+			return fmt.Sprintf("cb%d", rand.Intn(999999999999))
+		}).Get()
 	}
 
 	labelFor := c.id
