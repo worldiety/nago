@@ -25,6 +25,7 @@ import (
 	"syscall"
 
 	"go.wdy.de/nago/application/admin"
+	"go.wdy.de/nago/application/backup"
 	httpimage "go.wdy.de/nago/application/image/http"
 	"go.wdy.de/nago/application/migration"
 	"go.wdy.de/nago/application/rebac"
@@ -71,6 +72,8 @@ type Configurator struct {
 	restoreMutex               sync.Mutex
 	restoreChecked             map[string]bool // the data directories, whose pending restore has been completed
 	restart                    atomic.Bool     // Run starts the application again, see requestRestart
+	backupSourcesMutex         sync.Mutex
+	addedBackupSources         []backup.Source // the sources of the application, see AddBackupSource
 	factories                  map[proto.RootViewID]func(wnd core.Window) core.View
 	rootViewMeta               map[proto.RootViewID]RootViewMeta
 	rootViewInterceptors       []RootViewInterceptor

@@ -28,6 +28,10 @@ application keeps working meanwhile:
   all its columns at that moment, also the points, which only the memory holds.
 - Every other file is copied as it is, e.g. logs of the scheduler or an ndb database, which is not open.
 
+An application registers a directory of its own, whose files only it can copy consistently, e.g. a SQLite database,
+with `cfg.AddBackupSource(backup.Source{Dir: "my-db", Copy: …})`, typically while configuring: the backup copies it
+after the sources of Nago at a moment of its own and copies no file of that directory as it is.
+
 The backup leaves out the entries of the data directory which belong to the installation and not to its data: the
 master key `.masterkey`, the temporary files in `tmp`, the commands of the admin tool in `adm` and the directory of
 the restores `restore`. It keeps only the names of the files in memory, thus it also works for databases with

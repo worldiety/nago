@@ -15,7 +15,10 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/worldiety/option"
@@ -95,9 +98,84 @@ func (c *Configurator) BackupManagement() (BackupManagement, error) {
 	return *c.backupManagement, nil
 }
 
+// AddBackupSource lets every backup copy the directory src.Dir of the data directory with src.Copy, e.g. the files of
+// a database of the application, which only the application can copy consistently, see [backup.Source]. The source
+// contributes every file of its directory; the backup copies none of them as it is. A backup copies the sources of
+// Nago first, then the added ones in their order, each at a moment of its own, and then every other file as it is.
+//
+// It rejects an empty directory, the data directory itself, a directory which is not a clean relative path within the
+// data directory, separated by slashes, an entry of the data directory which a backup leaves out, e.g. tmp, and a
+// directory which overlaps with a source added before: the same directory, one within it or one which contains it. A
+// backup fails, if an added source overlaps with a source of Nago, e.g. the entity stores in tdb, the file stores in
+// files or an ndb database opened with [Configurator.OpenNDB]. It is typically called while configuring, before those
+// exist.
+func (c *Configurator) AddBackupSource(src backup.Source) error {
+	dir := src.Dir
+	switch {
+	case dir == "":
+		return fmt.Errorf("backup source: empty directory")
+	case dir == ".":
+		// it would overlap with every other source, but no comparison of the paths sees that
+		return fmt.Errorf("backup source %q: the whole data directory", dir)
+	case src.Copy == nil:
+		return fmt.Errorf("backup source %q: no Copy", dir)
+	case strings.Contains(dir, `\`) || path.Clean(dir) != dir || !filepath.IsLocal(filepath.FromSlash(dir)):
+		return fmt.Errorf("backup source %q: not a clean relative path within the data directory, separated by slashes", dir)
+	}
+
+	top, _, _ := strings.Cut(dir, "/")
+	if top == backupRestoreDir || slices.Contains(localDataDirEntries, top) {
+		return fmt.Errorf("backup source %q: a backup leaves out %s", dir, top)
+	}
+
+	c.backupSourcesMutex.Lock()
+	defer c.backupSourcesMutex.Unlock()
+
+	for _, other := range c.addedBackupSources {
+		if backupDirsOverlap(dir, other.Dir) {
+			return fmt.Errorf("backup source %q overlaps with the source %q", dir, other.Dir)
+		}
+	}
+
+	c.addedBackupSources = append(c.addedBackupSources, src)
+	return nil
+}
+
+// backupRestoreDir is the directory of the restores in the data directory, which a backup always leaves out.
+const backupRestoreDir = "restore"
+
+// backupDirsOverlap tells, whether the clean directories a and b, separated by slashes, are the same or one contains
+// the other, segment by segment.
+func backupDirsOverlap(a, b string) bool {
+	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
+}
+
 // backupSources returns the directories of the data directory, which a backup copies consistently: the entity
-// stores at one moment, each file store and each engine instance of an open ndb database at a moment of its own.
+// stores at one moment, each file store and each engine instance of an open ndb database at a moment of its own, and
+// then the sources of the application, see [Configurator.AddBackupSource].
 func (c *Configurator) backupSources() ([]backup.Source, error) {
+	sources, err := c.nagoBackupSources()
+	if err != nil {
+		return nil, err
+	}
+
+	c.backupSourcesMutex.Lock()
+	added := slices.Clone(c.addedBackupSources)
+	c.backupSourcesMutex.Unlock()
+
+	for _, src := range added {
+		for _, own := range sources {
+			if backupDirsOverlap(src.Dir, own.Dir) {
+				return nil, fmt.Errorf("the backup source %q of the application overlaps with %q of Nago", src.Dir, own.Dir)
+			}
+		}
+	}
+
+	return append(sources, added...), nil
+}
+
+// nagoBackupSources returns the sources of Nago itself, see [Configurator.backupSources].
+func (c *Configurator) nagoBackupSources() ([]backup.Source, error) {
 	s, err := c.Stores()
 	if err != nil {
 		return nil, err
