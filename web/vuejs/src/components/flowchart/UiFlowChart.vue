@@ -447,7 +447,7 @@ function mapMarker(marker: number | undefined, color?: string): EdgeMarkerType |
 }
 
 function onNodesUpdate(changes: NodeChangeset<ChartNode>) {
-	const valueCopy = new FlowChartModel(props.ui.value?.nodes, props.ui.value?.edges);
+	const valueCopy = workingModel();
 
 	for (const change of changes) {
 		if (!valueCopy.nodes) continue;
@@ -467,8 +467,7 @@ function onNodesUpdate(changes: NodeChangeset<ChartNode>) {
 			}
 			case 'remove':
 				valueCopy.nodes.value = valueCopy.nodes?.value.filter((node) => node.id !== change.id);
-				debouncedInputModel(valueCopy);
-				onSelectionChange();
+				syncRemoval(valueCopy);
 				restoreFocusAfterRemoval();
 				break;
 		}
@@ -476,7 +475,7 @@ function onNodesUpdate(changes: NodeChangeset<ChartNode>) {
 }
 
 function onEdgesUpdate(changes: EdgeChangeset<ChartEdge>) {
-	const valueCopy = new FlowChartModel(props.ui.value?.nodes, props.ui.value?.edges);
+	const valueCopy = workingModel();
 
 	for (const change of changes) {
 		if (!valueCopy.edges) continue;
@@ -484,12 +483,39 @@ function onEdgesUpdate(changes: EdgeChangeset<ChartEdge>) {
 		switch (change.type) {
 			case 'remove':
 				valueCopy.edges.value = valueCopy.edges?.value.filter((edge) => edge.id !== change.id);
-				debouncedInputModel(valueCopy);
-				onSelectionChange();
+				syncRemoval(valueCopy);
 				restoreFocusAfterRemoval();
 				break;
 		}
 	}
+}
+
+let pendingModel: FlowChartModel | undefined;
+let removalSyncScheduled = false;
+
+// Changes that have not been sent yet are the base for further changes, so that e.g. the removal of a node and of its
+// connected edges, which Vue Flow emits separately, don't overwrite each other.
+function workingModel(): FlowChartModel {
+	const base = pendingModel ?? props.ui.value;
+	return new FlowChartModel(
+		base?.nodes && new FlowChartNodes([...base.nodes.value]),
+		base?.edges && new FlowChartEdges([...base.edges.value])
+	);
+}
+
+// The removal is sent immediately and before the selection change. Otherwise, the backend would re-render the old model
+// in response to the selection change, so removed elements would briefly reappear until the debounced model is sent.
+function syncRemoval(value: FlowChartModel): void {
+	pendingModel = value;
+	if (removalSyncScheduled) return;
+
+	removalSyncScheduled = true;
+	queueMicrotask(() => {
+		removalSyncScheduled = false;
+		flushInputModel();
+		// the selection is read once Vue Flow has applied the removal
+		nextTick(onSelectionChange);
+	});
 }
 
 let focusRestorePending = false;
@@ -544,7 +570,7 @@ function onSelectionChange(): void {
 }
 
 function onNodesConnect(connection: Connection) {
-	const valueCopy = new FlowChartModel(props.ui.value?.nodes, props.ui.value?.edges);
+	const valueCopy = workingModel();
 	const newFlowChartEdge = new FlowChartEdge(
 		`edge-${connection.source}-${connection.target}-${randomStr(8)}`,
 		connection.source,
@@ -681,18 +707,25 @@ function inputAction(action: object) {
 function debouncedInputModel(value: FlowChartModel) {
 	const debounceTime = 100; // ms
 
+	pendingModel = value;
 	clearTimeout(debounceTimer);
-	debounceTimer = window.setTimeout(() => {
-		if (JSON.stringify(value) == JSON.stringify(props.ui)) return;
-		serviceAdapter.sendEvent(
-			new UpdateStateValueRequested(
-				props.ui.inputValue,
-				0,
-				nextRID(),
-				JSON.stringify({ nodes: value.nodes?.value, edges: value.edges?.value })
-			)
-		);
-	}, debounceTime);
+	debounceTimer = window.setTimeout(flushInputModel, debounceTime);
+}
+
+function flushInputModel(): void {
+	clearTimeout(debounceTimer);
+	const value = pendingModel;
+	pendingModel = undefined;
+	if (!value || JSON.stringify(value) == JSON.stringify(props.ui)) return;
+
+	serviceAdapter.sendEvent(
+		new UpdateStateValueRequested(
+			props.ui.inputValue,
+			0,
+			nextRID(),
+			JSON.stringify({ nodes: value.nodes?.value, edges: value.edges?.value })
+		)
+	);
 }
 
 function autoLayout() {
