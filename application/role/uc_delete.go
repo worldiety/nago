@@ -35,6 +35,11 @@ func NewDelete(mutex *sync.Mutex, repo Repository, bus events.Bus, rdb *rebac.DB
 			return errSystemRoleProtected(id)
 		}
 
+		// A managed role is removed by its module only, see [DeleteManaged].
+		if optRole.IsSome() && optRole.Unwrap().IsManaged() {
+			return errManagedRoleProtected(id)
+		}
+
 		if err := repo.DeleteByID(id); err != nil {
 			return err
 		}

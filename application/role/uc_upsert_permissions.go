@@ -8,11 +8,13 @@
 package role
 
 import (
+	"sync"
+
 	"go.wdy.de/nago/application/permission"
 	"go.wdy.de/nago/application/rebac"
 )
 
-func NewUpsertPermissions(rdb *rebac.DB) UpsertPermissions {
+func NewUpsertPermissions(mutex *sync.Mutex, repo Repository, rdb *rebac.DB) UpsertPermissions {
 	return func(subject permission.Auditable, id ID, permissions []permission.ID) error {
 		if err := subject.Audit(PermUpdate); err != nil {
 			return err
@@ -20,6 +22,20 @@ func NewUpsertPermissions(rdb *rebac.DB) UpsertPermissions {
 
 		if len(permissions) == 0 {
 			return nil
+		}
+
+		// see [NewUpdatePermissions] for the lock
+		mutex.Lock()
+		defer mutex.Unlock()
+
+		// A managed role never holds a permission of nago, see [Role.Managed].
+		optRole, err := repo.FindByID(id)
+		if err != nil {
+			return err
+		}
+
+		if optRole.IsSome() && optRole.Unwrap().IsManaged() {
+			return errManagedRoleProtected(id)
 		}
 
 		// Read the current grants first so an already satisfied role costs a single query and no write at

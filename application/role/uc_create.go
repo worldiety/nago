@@ -30,6 +30,10 @@ func NewCreate(mutex *sync.Mutex, repo Repository, bus events.Bus) Create {
 			role.ID = data.RandIdent[ID]()
 		}
 
+		// Only the managing module declares a managed role, see [DeclareManaged]; a role created here is always
+		// an ordinary one, whatever the caller put into the flag.
+		role.Managed = ""
+
 		optGroup, err := repo.FindByID(role.ID)
 		if err != nil {
 			return "", fmt.Errorf("cannot find group by id: %w", err)

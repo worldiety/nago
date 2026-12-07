@@ -47,7 +47,7 @@ func newTestUseCases(t *testing.T) (UseCases, *rebac.DB) {
 
 	repo := Repository(json.NewSloppyJSONRepository[Role, ID](mem.NewBlobStore(string(Namespace))))
 
-	return NewUseCases(repo, events.NewEventBus(), rdb), rdb
+	return NewUseCases(repo, events.NewEventBus(), rdb, isSystemUser), rdb
 }
 
 // permissionsOf collects the permissions currently granted to the role directly from the ReBAC database,

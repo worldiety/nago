@@ -43,6 +43,16 @@ func NewUpdate(mutex *sync.Mutex, repo Repository, bus events.Bus) Update {
 			role.System = false
 		}
 
+		// A managed role belongs to its module entirely, its wording included (see [Role.Managed]), and the
+		// Managed flag is owned by [DeclareManaged] just like the System flag is owned by the declaration. Both
+		// are refused or ignored here for every subject, so that neither the editing UI nor a super user can turn
+		// a managed role into an ordinary one or the other way round.
+		if optExisting.IsSome() && optExisting.Unwrap().IsManaged() {
+			return errManagedRoleProtected(role.ID)
+		}
+
+		role.Managed = ""
+
 		if err := repo.Save(role); err != nil {
 			return err
 		}
