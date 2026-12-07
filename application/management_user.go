@@ -41,6 +41,10 @@ type UserManagement struct {
 	// Registration is the self registration, which starts with the mail address, see [user.Settings.SelfRegistration].
 	Registration user.Registration
 	Pages        uiuser.Pages
+
+	// repository is the notifying repository of the use cases, which keeps their index of mail addresses up to date,
+	// see [testseam.SaveAccount].
+	repository data.NotifyRepository[user.User, user.ID]
 }
 
 func (c *Configurator) UserManagement() (UserManagement, error) {
@@ -127,6 +131,7 @@ func (c *Configurator) UserManagement() (UserManagement, error) {
 		}
 
 		c.userManagement = &UserManagement{
+			repository: userRepo,
 			UseCases: user.NewUseCases(
 				c.Context,
 				c.EventBus(),
