@@ -94,7 +94,7 @@ func (c *Configurator) RoleManagement() (RoleManagement, error) {
 
 		c.roleManagement = &RoleManagement{
 			roleRepository: roleRepo,
-			UseCases:       role.NewUseCases(roleRepo, c.EventBus(), rdb),
+			UseCases:       role.NewUseCases(roleRepo, c.EventBus(), rdb, isSystemUser),
 			Pages: uirole.Pages{
 				Roles: "admin/iam/roles",
 				Role:  "admin/iam/roles/role",
@@ -131,6 +131,13 @@ func (c *Configurator) RoleManagement() (RoleManagement, error) {
 	}
 
 	return *c.roleManagement, nil
+}
+
+// isSystemUser recognizes the system user as returned by [user.SU] and [Configurator.SysUser]. It is the only
+// subject, which may change a managed role, see [role.Role.Managed].
+func isSystemUser(subject permission.Auditable) bool {
+	usr, ok := subject.(user.Subject)
+	return ok && user.IsSU(usr)
 }
 
 // DeclareSystemRole ensures that the given role exists, is marked as a system role and holds at least the

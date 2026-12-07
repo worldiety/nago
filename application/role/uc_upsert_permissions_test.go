@@ -73,7 +73,7 @@ func newCountingUseCases(t *testing.T) (UseCases, *countingStore) {
 
 	repo := Repository(json.NewSloppyJSONRepository[Role, ID](mem.NewBlobStore(string(Namespace))))
 
-	return NewUseCases(repo, events.NewEventBus(), rdb), store
+	return NewUseCases(repo, events.NewEventBus(), rdb, isSystemUser), store
 }
 
 // listPermissions reads the permissions of a role through the use case.

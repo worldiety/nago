@@ -44,6 +44,14 @@ func NewUpsert(mutex *sync.Mutex, repo Repository, bus events.Bus) Upsert {
 			return "", fmt.Errorf("random id collision on upsert creation")
 		}
 
+		// A managed role belongs to its module (see [Role.Managed]): Upsert neither changes it nor turns another
+		// role into one, for every subject.
+		if optGroup.IsSome() && optGroup.Unwrap().IsManaged() {
+			return "", errManagedRoleProtected(role.ID)
+		}
+
+		role.Managed = ""
+
 		if err := repo.Save(role); err != nil {
 			return "", err
 		}
