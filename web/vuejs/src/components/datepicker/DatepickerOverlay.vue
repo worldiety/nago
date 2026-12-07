@@ -448,9 +448,6 @@ function showSelectedRange() {
 
 watch(() => props.selectedStartDate, showSelectedRange);
 
-// the element which had the focus before the overlay has been opened, to restore it when the overlay closes
-let previouslyFocused: HTMLElement | undefined;
-
 // closes the overlay on escape, if it is the topmost dialog. The event is not propagated any further, so that an
 // underlying modal is not dismissed as well.
 function onKeydown(e: KeyboardEvent): void {
@@ -472,7 +469,7 @@ function focusInitialElement(): void {
 
 onMounted(() => {
 	document.addEventListener('keydown', onKeydown, true);
-	if (document.activeElement instanceof HTMLElement) previouslyFocused = document.activeElement;
+	// the ModalManager remembers the focused element and returns the focus to it, once the overlay closes
 	if (datepicker.value) ModalManager.pushDialog(datepicker.value);
 	ModalManager.onModalOpen();
 	nextTick(focusInitialElement);
@@ -482,7 +479,6 @@ onBeforeUnmount(() => {
 	document.removeEventListener('keydown', onKeydown, true);
 	if (datepicker.value) ModalManager.popDialog(datepicker.value);
 	ModalManager.onModalClose();
-	previouslyFocused?.focus();
 });
 </script>
 

@@ -83,9 +83,6 @@ const canvas = ref<HTMLCanvasElement>();
 const signaturePad = ref<SignaturePad>();
 const color = ref('');
 
-// the element which had the focus before the overlay has been opened, to restore it when the overlay closes
-let previouslyFocused: HTMLElement | undefined;
-
 const clearButtonVisible = ref(false);
 
 const { t } = useI18n();
@@ -235,7 +232,7 @@ function onKeydown(e: KeyboardEvent): void {
 
 onMounted(() => {
 	document.addEventListener('keydown', onKeydown, true);
-	if (document.activeElement instanceof HTMLElement) previouslyFocused = document.activeElement;
+	// the ModalManager remembers the focused element and returns the focus to it, once the overlay closes
 	if (overlay.value) ModalManager.pushDialog(overlay.value);
 	ModalManager.onModalOpen();
 	canvas.value?.focus();
@@ -257,7 +254,6 @@ onBeforeUnmount(() => {
 	signaturePad.value?.off();
 	if (overlay.value) ModalManager.popDialog(overlay.value);
 	ModalManager.onModalClose();
-	previouslyFocused?.focus();
 });
 </script>
 <style scoped>

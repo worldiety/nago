@@ -50,7 +50,8 @@ const id = randomStr(16);
 <style scoped>
 @reference '@/assets/css/tailwind.css';
 .input-field {
-	@apply h-20 cursor-pointer;
+	/* the readonly input only opens the overlay, thus there is no text to place a caret into */
+	@apply h-20 cursor-pointer caret-transparent;
 }
 
 .signature {
