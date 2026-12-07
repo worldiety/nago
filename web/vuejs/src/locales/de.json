@@ -139,6 +139,9 @@
 			"accessibilityRoleDescription": "Knoten",
 			"moved": "Ausgewählten Knoten nach {direction} verschoben. Neue Position: x {x}, y {y}"
 		},
+		"handle": {
+			"accessibilityLabel": "Verbindungspunkt"
+		},
 		"direction": {
 			"up": "oben",
 			"down": "unten",

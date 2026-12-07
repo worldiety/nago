@@ -183,6 +183,7 @@ const ariaLabelConfig = computed<Partial<AriaLabelConfig>>(() => ({
 	'node.a11yDescription.ariaLiveMessage': ({ direction, x, y }) =>
 		t('flowChart.node.moved', { direction: t(`flowChart.direction.${direction}`), x, y }),
 	'edge.a11yDescription.default': t('flowChart.edge.accessibilityDescription'),
+	'handle.ariaLabel': t('flowChart.handle.accessibilityLabel'),
 }));
 
 const frameStyles = computed<string>(() => {
