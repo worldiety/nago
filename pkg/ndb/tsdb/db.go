@@ -74,6 +74,10 @@ func Open(dir string, opts Options) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tsdb: store already locked by another process: %w", err)
 	}
+	if err := ndb.RemoveSnapshotLeftovers(dir); err != nil {
+		lockFile.Close()
+		return nil, fmt.Errorf("tsdb: remove snapshot leftovers: %w", err)
+	}
 	db := &DB{
 		dir:      dir,
 		opts:     opts,

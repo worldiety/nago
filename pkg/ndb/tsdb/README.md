@@ -529,6 +529,29 @@ a pending chunk without an intact point is removed.
 Retention (`DropBefore`) removes a continued pending chunk like any other, only
 as a whole and only when all its points, in memory or on disk, are too old.
 
+### Snapshot
+
+`DB.Snapshot` (the `ndb.Snapshotter` of the engine, used by the backup of nago)
+copies all columns at one moment, while writers go on. It opens every column on
+the disk, then takes the lock of every column, of its head and of its dictionary
+(in this order, like a compaction, and under the lock of the opens, like
+`DB.Close`), so that writers wait only for that moment. At the moment it records:
+
+* `schema.json`, the header of the open chunk, whose slots a seal overwrites, and
+  its continuation records, which a seal overwrites with a block, in memory;
+* the points of the open block, which only the memory holds, as the continuation
+  record, which a `Column.Sync` would append, without writing it, so that the
+  image holds every point, whose put returned before the moment;
+* the sealed blocks of the open chunk, the finalized chunks, the WAL and the
+  dictionary up to where they are valid, as held files: a hard link in a
+  directory `.snapshot-<random>` of the instance, or an open handle where a link
+  is not possible, so that a compaction, a retention or a drop after the moment
+  replaces or removes them without changing the image. The open of an instance
+  removes such a directory, which a crash left.
+
+Then it copies the image. A column opened on it has the state of a crash at that
+moment after a Sync of every column.
+
 ### Compaction
 
 A compaction (the background folding of the head, `Column.Flush` and `DB.Close`)

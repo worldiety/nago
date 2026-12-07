@@ -37,6 +37,10 @@ type DB struct {
 	pool     *FilePool
 	ownPool  bool            // true only if pool was created by this DB (default); shared/injected pools are not closed here
 	notify   *notifyRegistry // live append/put subscribers
+
+	// snapMu is held for writing by Snapshot during the whole snapshot and for reading by DeleteType, DeleteSeq and
+	// RebuildTimeIndex, which remove or overwrite files in place.
+	snapMu sync.RWMutex
 }
 
 // Compile-time proof that the engine implements the full neutral contract as
@@ -87,6 +91,11 @@ func Open(dir string, opts Options) (*DB, error) {
 	lockFile, err := lockedfile.Create(lockPath)
 	if err != nil {
 		return nil, fmt.Errorf("msgstore: store already locked by another process: %w", err)
+	}
+
+	if err := ndb.RemoveSnapshotLeftovers(dir); err != nil {
+		lockFile.Close()
+		return nil, fmt.Errorf("msgstore: remove snapshot leftovers: %w", err)
 	}
 
 	pool := opts.FilePool
@@ -165,6 +174,12 @@ func (db *DB) getTypeState(typeID TypeID) (*typeState, error) {
 		return ts, nil
 	}
 
+	return db.newTypeStateLocked(typeID)
+}
+
+// newTypeStateLocked creates the state of a type, which has none yet, and continues its pending segment. Caller holds
+// typesMu for writing.
+func (db *DB) newTypeStateLocked(typeID TypeID) (*typeState, error) {
 	if !ndb.ValidTypeID(string(typeID)) {
 		return nil, fmt.Errorf("msgstore: invalid type id %q", string(typeID))
 	}
@@ -221,7 +236,7 @@ func (db *DB) getTypeState(typeID TypeID) (*typeState, error) {
 		seg.info.FirstTimestamp = firstTS
 	}
 
-	ts = &typeState{
+	ts := &typeState{
 		dir:           typeDir,
 		seg:           seg,
 		writeOffset:   seg.info.ByteSize,
@@ -696,6 +711,9 @@ func (db *DB) Close() error {
 // The caller must ensure that no concurrent Append calls are in progress
 // during the rebuild.
 func (db *DB) RebuildTimeIndex() error {
+	db.snapMu.RLock()
+	defer db.snapMu.RUnlock()
+
 	// flush pending time index entries before tearing down
 	if err := db.tindex.Flush(); err != nil {
 		return fmt.Errorf("msgstore: flush time index before rebuild: %w", err)
@@ -745,6 +763,9 @@ func (db *DB) RebuildTimeIndex() error {
 //
 // This implements [ndb.Pruner].
 func (db *DB) DeleteType(typeID TypeID) error {
+	db.snapMu.RLock()
+	defer db.snapMu.RUnlock()
+
 	// remove from in-memory map first
 	db.typesMu.Lock()
 	ts, ok := db.types[typeID]
@@ -785,6 +806,9 @@ func (db *DB) DeleteType(typeID TypeID) error {
 //
 // This implements [ndb.Pruner].
 func (db *DB) DeleteSeq(typeID TypeID, seq Seq) error {
+	db.snapMu.RLock()
+	defer db.snapMu.RUnlock()
+
 	seqID := uint64(seq)
 	typeDir := filepath.Join(db.dir, "events", string(typeID))
 

@@ -120,6 +120,17 @@ Ein Produktiv-Betrieb auf MacOS oder Window oder anderen Linux Versionen ist aus
 * Data-Korruption-Fälle sollen als Fehler zurückgegeben oder geloggt werden, aber den Weiterbetrieb im Allgemeinen nicht blockieren.
 Der konsistente Weiterbetrieb wird höher priorisiert, als die Wiedergabe aller Events, damit beispielsweise Bitrot-Fehler nicht zu einem Stillstand der Datenverarbeitung führen.
 
+## Snapshot
+
+`DB.Snapshot` (der `ndb.Snapshotter` der Engine, den das Backup von nago nutzt) kopiert den Store, während weiter geschrieben wird.
+Für den Moment des Snapshots hält er die Sperre aller Typen, sodass Append und Put nur so lange warten.
+In diesem Moment legt er für jeden Typ ohne Zustand einen an, damit kein späterer Schreiber das offene Segment repariert und überschreibt.
+Er merkt sich die finalisierten Segmente, das offene Segment bis zum geschriebenen Ende und den Zeitindex nach einem Flush.
+Den Anfang des offenen Segments mit der ersten Nachricht, die ein Put an Ort und Stelle überschreibt, hält er im Speicher.
+Das offene Segment selbst, das ein Split umbenennt, hält er als Hardlink in einem Verzeichnis `.snapshot-<zufall>` oder als offenes Handle.
+Danach kopiert er. DeleteType, DeleteSeq und RebuildTimeIndex warten, bis der Snapshot fertig ist, weil sie Dateien entfernen oder an Ort und Stelle überschreiben.
+Ein Store auf dem Abbild hat den Zustand eines Absturzes in diesem Moment: jede Nachricht, deren Sequenznummer vorher vergeben war, und keine danach.
+
 ## Skalierbarkeit
 
 Das System skaliert nur vertikal und benötigt schnellen SSD Speicher mit kurzen Zugriffszeiten.

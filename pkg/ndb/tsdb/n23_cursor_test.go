@@ -8,7 +8,9 @@
 package tsdb_test
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -311,6 +313,12 @@ func n23CurRows() []n23CurRow {
 			}
 		}},
 		{method: "DB.SeriesColumns", name: "SeriesColumns", act: func(e *n23CurEnv) { _, _ = e.db.SeriesColumns() }},
+		{method: "DB.Snapshot", name: "Snapshot", act: func(e *n23CurEnv) {
+			must(e.t, e.db.Snapshot(context.Background(), func(_ string, _ int64, r io.Reader) error {
+				_, err := io.Copy(io.Discard, r)
+				return err
+			}))
+		}},
 	}
 }
 
