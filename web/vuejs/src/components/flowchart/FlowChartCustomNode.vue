@@ -41,7 +41,7 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
 import UiGeneric from '@/components/UiGeneric.vue';
-import { Handle, Position } from '@vue-flow/core';
+import { Handle, Position } from '@xyflow/vue';
 import {
 	FlowChartCustomContent,
 	FlowChartCustomContents,

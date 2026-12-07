@@ -107,6 +107,15 @@
 		"selection": {
 			"selected": "{element} selected",
 			"deselected": "{element} deselected"
+		},
+		"node": {
+			"moved": "Moved selected node {direction}. New position, x: {x}, y: {y}"
+		},
+		"direction": {
+			"up": "up",
+			"down": "down",
+			"left": "left",
+			"right": "right"
 		}
 	},
 	"weekcal": {
