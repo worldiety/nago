@@ -9,26 +9,18 @@ package cfgai
 
 // Acceptance tests of the heads of the sessions through the real wiring (wokoda R-DEC-ASSISTANT-SESSION-HEADS,
 // requirements/dec/R-DEC-ASSISTANT-SESSION-HEADS/detail.md, „Rücksicherung“): a Configurator with Enable keeps the
-// heads in nago.ai.session.head, the backup leaves them out, and after a restore, succeeded, aborted or crashed in the
-// middle, every search equals reading every session and the heads are built again from the restored conversations.
-// They use the API of nago before the heads only, so that they run against the former version and fail there at
-// their statement; the names of the message and the mark of a restore are not known to them.
+// heads in nago.ai.session.head. A backup copies the database with the conversations and their heads at one moment,
+// like a crash, and a restore replaces the data at the next start. Afterwards, every search equals reading every
+// session and the heads are those of the restored conversations, none of the former ones. A crash while the start
+// replaces the data is covered by the tests of application/backup.
 
 import (
-	"archive/zip"
-	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	stdjson "encoding/json"
-	"fmt"
 	"io"
-	"os"
-	"os/exec"
 	"runtime"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -36,7 +28,6 @@ import (
 	"go.wdy.de/nago/application"
 	"go.wdy.de/nago/application/ai/completion"
 	"go.wdy.de/nago/application/ai/session"
-	"go.wdy.de/nago/application/backup"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/blob"
@@ -117,13 +108,37 @@ func (a *headsApp) heads() blob.Store {
 	return o.Unwrap()
 }
 
-func (a *headsApp) restore(ctx context.Context, zipped []byte) error {
+// restore unpacks the backup and confirms it; the next start replaces the data, see reopen.
+func (a *headsApp) restore(zipped []byte) {
 	a.t.Helper()
 	bm, err := a.cfg.BackupManagement()
 	if err != nil {
 		a.t.Fatal(err)
 	}
-	return bm.UseCases.Restore(ctx, user.SU(), bytes.NewReader(zipped))
+
+	if _, err := bm.UseCases.Restore(context.Background(), user.SU(), bytes.NewReader(zipped)); err != nil {
+		a.t.Fatal(err)
+	}
+
+	if err := bm.UseCases.ApplyRestore(user.SU()); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+// backup returns a backup of the application.
+func (a *headsApp) backup() []byte {
+	a.t.Helper()
+	bm, err := a.cfg.BackupManagement()
+	if err != nil {
+		a.t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	if err := bm.UseCases.Backup(context.Background(), user.SU(), &buf); err != nil {
+		a.t.Fatal(err)
+	}
+
+	return buf.Bytes()
 }
 
 // all reads every session, children included.
@@ -276,67 +291,33 @@ func plainSession(id session.ID, by user.ID, updated int, parent session.ID) ses
 		Messages: []completion.Message{{Role: completion.User, Content: []completion.Content{completion.Text{Text: "question " + string(id)}}}}}
 }
 
-// backupOf is a backup of the store of the conversations with the given sessions, in this order, in the format of
-// application/backup.
-func backupOf(t *testing.T, sessions ...session.Session) []byte {
+// seed writes the sessions into the store of the conversations of the data directory, without the AI management,
+// thus without heads, like a former version. The next start of the AI management builds their heads.
+func seed(t *testing.T, dir string, sessions ...session.Session) {
 	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	st := backup.Store{Name: string(session.Namespace), Stereotype: backup.StereotypeDocument}
-	for i, s := range sessions {
-		b, err := stdjson.Marshal(&s)
-		if err != nil {
-			t.Fatal(err)
-		}
-		path := fmt.Sprintf("data/%d", i+1)
-		w, err := zw.Create(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Write(b); err != nil {
-			t.Fatal(err)
-		}
-		sum := sha256.Sum256(b)
-		st.Blobs = append(st.Blobs, backup.Blob{ID: string(s.ID), Size: int64(len(b)), Sha256: hex.EncodeToString(sum[:]), Path: path})
-	}
-	idx, err := stdjson.Marshal(backup.Index{CreatedAt: time.Now(), Stores: []backup.Store{st}})
+	cfg := application.NewConfigurator()
+	cfg.SetDataDir(dir)
+	cfg.SetApplicationID("de.worldiety.ai.headstest")
+	store, err := cfg.EntityStore(string(session.Namespace))
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, err := zw.Create("index.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write(idx); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
 
-// storesOfBackup returns the names of the stores in a backup.
-func storesOfBackup(t *testing.T, zipped []byte) []string {
-	t.Helper()
-	zr, err := zip.NewReader(bytes.NewReader(zipped), int64(len(zipped)))
+	repo := session.Repository(json.NewSloppyJSONRepository[session.Session, session.ID](store))
+	for _, s := range sessions {
+		if err := repo.Save(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stores, err := cfg.Stores()
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := zr.Open("index.json")
-	if err != nil {
+
+	if err := stores.(io.Closer).Close(); err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	var idx backup.Index
-	if err := stdjson.NewDecoder(f).Decode(&idx); err != nil {
-		t.Fatal(err)
-	}
-	var res []string
-	for _, s := range idx.Stores {
-		res = append(res, s.Name)
-	}
-	return res
 }
 
 // oldSessions writes conversations of alice and bob through the AI management.
@@ -360,208 +341,70 @@ func restoredSessions() []session.Session {
 	}
 }
 
-// TestHeads_BackupLeavesOutTheHeads (R-DEC-ASSISTANT-SESSION-HEADS, „die Sicherung lässt sie aus“): the AI management
-// keeps a head of every conversation it writes in nago.ai.session.head, and a backup of the application contains the
-// conversations, not the heads. Counter row: nago.ai.session is in the backup.
-func TestHeads_BackupLeavesOutTheHeads(t *testing.T) {
-	a := openHeadsApp(t, t.TempDir())
-	a.oldSessions()
-	if got, want := headKeys(t, a.heads()), a.wantHeads(); !slices.Equal(got, want) {
-		t.Fatalf("premise: the heads are %q, not those of the conversations %q", got, want)
-	}
-
-	bm, err := a.cfg.BackupManagement()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var buf bytes.Buffer
-	if err := bm.UseCases.Backup(context.Background(), user.SU(), &buf); err != nil {
-		t.Fatal(err)
-	}
-	stores := storesOfBackup(t, buf.Bytes())
-	if slices.Contains(stores, headStoreName) {
-		t.Errorf("the backup contains %s: %q", headStoreName, stores)
-	}
-	if !slices.Contains(stores, string(session.Namespace)) {
-		t.Errorf("counter row: the backup lacks %s: %q", session.Namespace, stores)
-	}
-}
-
-// stopCtx runs check on every Done and Err, i.e. at the points where the restore asks its context.
-type stopCtx struct {
-	context.Context
-	check func()
-}
-
-func (c stopCtx) Done() <-chan struct{} {
-	c.check()
-	return c.Context.Done()
-}
-
-func (c stopCtx) Err() error {
-	c.check()
-	return c.Context.Err()
-}
-
-// written counts the given conversations in the store.
-func written(store blob.Store, sessions []session.Session) int {
-	n := 0
+func ids(sessions []session.Session) []session.ID {
+	var res []session.ID
 	for _, s := range sessions {
-		if ok, _ := store.Exists(context.Background(), string(s.ID)); ok {
-			n++
-		}
+		res = append(res, s.ID)
 	}
-	return n
+
+	slices.Sort(res)
+	return res
 }
 
-// TestHeads_RestoreRebuildsTheHeads (R-DEC-ASSISTANT-SESSION-HEADS, row „Rücksicherung gelungen und abgebrochen“):
-// after a restore which succeeded, of a backup of another application, and after one which was aborted after its
-// first conversation, every search equals reading every session, at once and after the heads have been built again,
-// and the heads are those of the restored conversations: none is left of the former ones. Counter row: before the
-// restore, the heads are those of the former conversations, which the searches find.
-func TestHeads_RestoreRebuildsTheHeads(t *testing.T) {
-	t.Run("succeeded", func(t *testing.T) {
-		src := openHeadsApp(t, t.TempDir())
-		for _, s := range restoredSessions() {
-			if err := session.Repository(json.NewSloppyJSONRepository[session.Session, session.ID](src.content)).Save(s); err != nil {
-				t.Fatal(err)
-			}
-		}
-		bm, err := src.cfg.BackupManagement()
-		if err != nil {
-			t.Fatal(err)
-		}
-		var zipped bytes.Buffer
-		if err := bm.UseCases.Backup(context.Background(), user.SU(), &zipped); err != nil {
-			t.Fatal(err)
-		}
+// TestHeads_RestoreKeepsTheHeads (R-DEC-ASSISTANT-SESSION-HEADS, row „Rücksicherung gelungen“): after a restore of a
+// backup, whose heads have been built, every search equals reading every session, and the heads are those of the
+// restored conversations: none is left of the former ones. Counter row: before the restore, the heads are those of the
+// former conversations, which the searches find.
+func TestHeads_RestoreKeepsTheHeads(t *testing.T) {
+	srcDir := t.TempDir()
+	seed(t, srcDir, restoredSessions()...)
+	src := openHeadsApp(t, srcDir)
+	src.awaitHeads("the heads of the backup")
+	zipped := src.backup()
+	src.close()
 
-		a := openHeadsApp(t, t.TempDir())
-		a.oldSessions()
-		a.awaitHeads("counter row: before the restore")
-		a.same("counter row: before the restore")
-		if err := a.restore(context.Background(), zipped.Bytes()); err != nil {
-			t.Fatal(err)
-		}
-		if n := written(a.content, restoredSessions()); n != len(restoredSessions()) {
-			t.Fatalf("premise: %d of %d conversations restored", n, len(restoredSessions()))
-		}
-		a.same("right after the restore")
-		a.awaitHeads("after the restore")
-		a.same("after the build")
-	})
-
-	t.Run("aborted", func(t *testing.T) {
-		a := openHeadsApp(t, t.TempDir())
-		a.oldSessions()
-		a.awaitHeads("counter row: before the restore")
-		restored := restoredSessions()
-		inner, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		ctx := stopCtx{Context: inner, check: func() {
-			if written(a.content, restored) > 0 {
-				cancel()
-			}
-		}}
-		if err := a.restore(ctx, backupOf(t, restored...)); err == nil {
-			t.Fatalf("premise: the restore was not aborted")
-		}
-		if n := written(a.content, restored); n == 0 || n == len(restored) {
-			t.Fatalf("premise: the restore was not aborted in the middle: %d of %d conversations restored", n, len(restored))
-		}
-		a.same("right after the aborted restore")
-		a.awaitHeads("after the aborted restore")
-		a.same("after the build")
-	})
-}
-
-const crashHelperEnv = "NAGO_HEADS_CRASH_HELPER"
-
-// TestHeads_HelperProcessCrashWhileRestoring is the process TestHeads_CrashWhileRestoring kills; it is skipped
-// otherwise. It writes conversations through the AI management, then restores a backup and stops for good after the
-// first restored conversation, telling so on its standard output.
-func TestHeads_HelperProcessCrashWhileRestoring(t *testing.T) {
-	dir, zipPath, ok := strings.Cut(os.Getenv(crashHelperEnv), string(os.PathListSeparator))
-	if !ok {
-		t.Skip("only run as the process TestHeads_CrashWhileRestoring kills")
-	}
-	zipped, err := os.ReadFile(zipPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := t.TempDir()
 	a := openHeadsApp(t, dir)
 	a.oldSessions()
-	a.awaitHeads("before the restore")
-	restored := restoredSessions()
-	ctx := stopCtx{Context: context.Background(), check: func() {
-		if n := written(a.content, restored); n > 0 && n < len(restored) {
-			fmt.Println("HEADS-PAUSED")
-			_ = os.Stdout.Sync()
-			select {}
-		}
-	}}
-	err = a.restore(ctx, zipped)
-	fmt.Println("HEADS-NOT-PAUSED", err)
+	a.awaitHeads("counter row: before the restore")
+	a.same("counter row: before the restore")
+	former := ids(a.all())
+	a.restore(zipped)
+	if got := ids(a.all()); !slices.Equal(got, former) {
+		t.Fatalf("premise: the restore changed the data before the start: %q", got)
+	}
+
+	// the start replaces the data
+	a.close()
+	a = openHeadsApp(t, dir)
+	if got, want := ids(a.all()), ids(restoredSessions()); !slices.Equal(got, want) {
+		t.Fatalf("premise: the conversations are %q, not the restored ones %q", got, want)
+	}
+
+	a.same("right after the start")
+	a.awaitHeads("after the start")
+	a.same("after the build")
 }
 
-// TestHeads_CrashWhileRestoring (R-DEC-ASSISTANT-SESSION-HEADS, row „Absturz mitten im Leeren einer Rücksicherung“): a
-// process which crashes during a restore, after it has cleared the store of the conversations and written the first
-// restored one, leaves a store whose former heads would hide the restored conversation. The next start on the same
-// directory searches like reading every session at once, and it builds the heads of the restored conversations,
-// none of the former ones. The crash is real: the test kills a process of its own binary, which stopped there.
-func TestHeads_CrashWhileRestoring(t *testing.T) {
+// TestHeads_RestoreBuildsMissingHeads (R-DEC-ASSISTANT-SESSION-HEADS, row „Rücksicherung gelungen“): a backup, which
+// is taken while the start builds the heads of conversations of a former version, is restored, and the start builds
+// the rest of the heads of the restored conversations.
+func TestHeads_RestoreBuildsMissingHeads(t *testing.T) {
+	srcDir := t.TempDir()
+	seed(t, srcDir, restoredSessions()...)
+	seeded := openHeadsApp(t, srcDir)
+	zipped := seeded.backup()
+	seeded.close()
+
 	dir := t.TempDir()
-	zipPath := dir + ".zip"
-	if err := os.WriteFile(zipPath, backupOf(t, restoredSessions()...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Remove(zipPath) })
-
-	cmd := exec.Command(os.Args[0], "-test.run=^TestHeads_HelperProcessCrashWhileRestoring$", "-test.count=1")
-	cmd.Env = append(os.Environ(), crashHelperEnv+"="+dir+string(os.PathListSeparator)+zipPath)
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd.Stderr = io.Discard
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	paused := make(chan string, 1)
-	go func() {
-		sc := bufio.NewScanner(out)
-		var seen []string
-		for sc.Scan() {
-			line := sc.Text()
-			if strings.HasPrefix(line, "HEADS-") {
-				paused <- line
-				break
-			}
-			seen = append(seen, line)
-			if len(seen) > 50 {
-				seen = seen[1:]
-			}
-		}
-		paused <- "EOF " + strings.Join(seen, "\n")
-		_, _ = io.Copy(io.Discard, out)
-	}()
-	var line string
-	select {
-	case line = <-paused:
-	case <-time.After(2 * headsPatience):
-		line = "no answer"
-	}
-	_ = cmd.Process.Kill()
-	_ = cmd.Wait()
-	if line != "HEADS-PAUSED" {
-		t.Fatalf("premise: the helper process did not stop in the middle of the restore: %s", line)
-	}
-
 	a := openHeadsApp(t, dir)
-	if n := written(a.content, restoredSessions()); n == 0 || n == len(restoredSessions()) {
-		t.Fatalf("premise: the crash did not happen in the middle of the restore: %d of %d conversations restored", n, len(restoredSessions()))
-	}
-	a.same("right after the start after the crash")
-	a.awaitHeads("after the start after the crash")
+	a.oldSessions()
+	a.awaitHeads("counter row: before the restore")
+	a.restore(zipped)
+	a.close()
+
+	a = openHeadsApp(t, dir)
+	a.same("right after the start")
+	a.awaitHeads("after the start")
 	a.same("after the build")
 }

@@ -24,8 +24,12 @@ The directory is created with mode `0700`, so only the owner can access it. Its 
 | `ndb/`               | the default ndb database, once you use `cfg.NDB()`                         |
 | `.masterkey`         | the generated master key, unless `NAGO_MASTER_KEY` is set                  |
 | `adm/once-after-cfg` | administrative commands which are applied once on the next start           |
+| `tmp/`               | temporary files                                                            |
+| `restore/`           | a backup, which is being restored, and the data it replaces                |
 
-`cfg.Directory(name)` allocates a further directory below the data directory for your own purposes.
+`cfg.Directory(name)` allocates a further directory below the data directory for your own purposes. A
+[backup](/docs/systems/backup_management/) contains every file of the data directory except `.masterkey`, `adm`,
+`tmp` and `restore`.
 
 ## Blob stores
 
@@ -94,6 +98,10 @@ holds named engines of a kind:
   projections),
 - `tsdb` – compressed time series.
 
+`db.Snapshot` copies a consistent image of every engine of a database while it is in use, each engine at a moment
+of its own; the [backup](/docs/systems/backup_management/) uses it for every database below the data directory,
+which is opened through the configurator.
+
 See [tutorial-103-ndb](/docs/examples/tutorial-103-ndb/) and
 [tutorial-85-eventsourcing-decide-evolve](/docs/examples/tutorial-85-eventsourcing-decide-evolve/).
 
@@ -114,10 +122,14 @@ if err != nil {
 }
 ```
 
-A backup leaves a derived store out, because it would not fit the restored data. Before a restore clears the first
-store, it writes the key `blob.InvalidKey` into every derived store. While this key exists, you must not trust the
-derived data. At the end of the restore, also of a failed one, `backup.Restored` is published on the event bus.
-Rebuild the store then, and also at the start, if a restore did not end:
+A backup copies a derived store like any other store: all entity stores at one moment, like a crash, and the files
+of the file stores one by one. Keep a derived store in the same kind of store as its sources, e.g. an index of
+entity stores in an entity store, and let it survive a crash, e.g. by marking a write until both the source and the
+derived data are written. Then a restore needs no rebuild.
+
+To rebuild a derived store, e.g. after you changed its layout, mark it with `blob.Invalidate`, which writes the key
+`blob.InvalidKey`. While this key exists, you must not trust the derived data. Rebuild the store with `blob.Derive`,
+and also at the start, if a rebuild did not end:
 
 ```go
 rebuild := func() {
@@ -131,28 +143,25 @@ rebuild := func() {
 	}
 }
 
-events.SubscribeFor(cfg.EventBus(), func(backup.Restored) { go rebuild() })
-
-// a restore which did not end leaves the mark behind
+// a rebuild which did not end leaves the mark behind
 if invalid, err := index.Exists(cfg.Context(), blob.InvalidKey); err == nil && invalid {
 	go rebuild()
 }
 ```
 
-`blob.Derive` runs at most one rebuild per store at a time and none while a restore invalidates the store. A
-restore which begins during a rebuild cancels its context with the cause `blob.ErrInvalidated` and waits until it
-has returned. Remove `blob.InvalidKey` only after the store has been rebuilt completely.
+`blob.Derive` runs at most one rebuild per store at a time and none while an invalidation runs. An invalidation
+which begins during a rebuild cancels its context with the cause `blob.ErrInvalidated` and waits until it has
+returned. Remove `blob.InvalidKey` only after the store has been rebuilt completely.
 
-Whether a store is derived is not persisted: the process knows it from the call of `Open`. Open a derived store
-while configuring the application, so that every backup and restore knows it. Opening it again without `Derived`
-keeps it derived. The AI assistant keeps the heads of its conversations in such a store.
+Whether a store is derived is not persisted: the process knows it from the call of `Open`. Opening it again without
+`Derived` keeps it derived. The AI assistant keeps the heads of its conversations in such a store.
 
 ## Encryption and backups
 
 Sensitive built-in data, e.g. secrets and sessions, is stored encrypted with the master key of the application,
 see [Configuration and deployment](../deployment/#master-key). The
-[backup system](/docs/systems/backup_management/) exports and restores the blob stores except the derived ones;
-encrypted stores stay encrypted and the master key is not part of the backup, so keep it separately.
+[backup system](/docs/systems/backup_management/) saves and restores the files of the data directory; encrypted
+stores stay encrypted and the master key is not part of the backup, so keep it separately.
 
 ## Related
 

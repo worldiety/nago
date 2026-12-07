@@ -68,6 +68,9 @@ type Configurator struct {
 	applicationSemanticVersion string
 	pwaIcon                    core.URI
 	dataDir                    string
+	restoreMutex               sync.Mutex
+	restoreChecked             map[string]bool // the data directories, whose pending restore has been completed
+	restart                    atomic.Bool     // Run starts the application again, see requestRestart
 	factories                  map[proto.RootViewID]func(wnd core.Window) core.View
 	rootViewMeta               map[proto.RootViewID]RootViewMeta
 	rootViewInterceptors       []RootViewInterceptor
@@ -357,6 +360,7 @@ func (c *Configurator) DataDir() string {
 		c.SetDataDir(dataDir)
 	}
 
+	c.applyPendingRestore(c.dataDir)
 	return c.dataDir
 }
 

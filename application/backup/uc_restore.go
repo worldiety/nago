@@ -10,247 +10,395 @@ package backup
 import (
 	"archive/zip"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"go.wdy.de/nago/auth"
-	"go.wdy.de/nago/pkg/blob"
-	"go.wdy.de/nago/pkg/data"
-	"go.wdy.de/nago/pkg/events"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/worldiety/option"
+	"go.wdy.de/nago/auth"
+	"go.wdy.de/nago/pkg/data"
+	"go.wdy.de/nago/pkg/std"
+	"go.wdy.de/nago/pkg/xstrings"
+	"golang.org/x/text/language"
 )
 
-// NewRestore returns a [Restore] into dst. Before it clears the first store, it invalidates every derived store of dst,
-// see [blob.Invalidate], and it restores none of them, should the backup contain one. At its end, whether it succeeded or
-// failed, it publishes [Restored] on bus, which may be nil, and lets the owners of the derived stores rebuild them.
-func NewRestore(dst blob.Stores, bus events.Bus) Restore {
-	return func(ctx context.Context, subject auth.Subject, src io.Reader) error {
-		if err := subject.Audit(PermRestore); err != nil {
-			return err
-		}
+var (
+	// ErrFormerFormat rejects a backup of the former format, which had an index.json instead of a manifest.
+	ErrFormerFormat = std.NewLocalizedError("Veraltetes Backup", "Das Backup hat das frühere Format, das nicht mehr eingespielt werden kann. Erstellen Sie ein neues Backup mit der aktuellen Version.")
+	// ErrNoBackup rejects a zip file without a manifest.
+	ErrNoBackup = std.NewLocalizedError("Kein Backup", "Die Datei ist kein Backup dieser Anwendung.")
+	// ErrNewerFormat rejects a backup of a newer version of the format.
+	ErrNewerFormat = std.NewLocalizedError("Neueres Backup", "Das Backup stammt von einer neueren Version und kann mit dieser Version nicht eingespielt werden.")
+	// ErrRestorePending rejects a restore, while a confirmed one waits for the next start.
+	ErrRestorePending = std.NewLocalizedError("Wiederherstellung läuft", "Eine Wiederherstellung ist bestätigt und wird beim nächsten Start ausgeführt.")
+	// ErrNothingStaged rejects to apply a restore without an unpacked backup.
+	ErrNothingStaged = std.NewLocalizedError("Kein Backup", "Es ist kein Backup für die Wiederherstellung vorbereitet.")
+)
 
-		if bus != nil {
-			defer bus.Publish(Restored{})
-		}
-
-		slog.Info("restore", "action", "started", "userID", subject.ID(), "userEMail", subject.Email())
-
-		// for security, we need to consume and unpack the entire zip file at first, otherwise we
-		// may get interrupted in the middle of a restore leaving the system in a broken state, e.g.
-		// without a valid user table. This happens often for large backups when uploaded.
-		tempFilename := filepath.Join(os.TempDir(), data.RandIdent[string]()+".restore.zip")
-		tmpFile, err := os.OpenFile(tempFilename, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0600)
-		if err != nil {
-			return fmt.Errorf("could not create temp file: %w", err)
-		}
-
-		defer func() {
-			_ = tmpFile.Close()
-			if err := os.Remove(tempFilename); err != nil {
-				slog.Error("cannot remove temp zip file", "err", err)
-			}
-		}()
-
-		slog.Info("restore", "action", "receiving zip file")
-		srcSize, err := io.Copy(tmpFile, src)
-		if err != nil {
-			return fmt.Errorf("could not copy to temp file: %w", err)
-		}
-
-		if _, err := tmpFile.Seek(0, io.SeekStart); err != nil {
-			return fmt.Errorf("could not seek temp file: %w", err)
-		}
-
-		slog.Info("restore", "action", "copied zip file into temporary file", "file", tempFilename, "size", srcSize)
-		// copy is complete, now let us verify the zip file for any obvious corruptions
-		zipReader, err := zip.NewReader(tmpFile, srcSize)
-		if err != nil {
-			return fmt.Errorf("could not open zip reader: %w", err)
-		}
-
-		// read index
-		index, err := decodeIndex(zipReader)
-		if err != nil {
-			return fmt.Errorf("could not decode index: %w", err)
-		}
-
-		// validate that we have all files available and that they have not seen bitrot
-		slog.Info("restore", "action", "validation started")
-
-		totalBytes := int64(0)
-		for _, store := range index.Stores {
-			for _, file := range store.Blobs {
-				r, err := zipReader.Open(file.Path)
-				if err != nil {
-					return fmt.Errorf("could not open zip file entry %s: %w", file.Path, err)
-				}
-
-				hasher := sha256.New()
-
-				n, err := io.Copy(hasher, r)
-				if err != nil {
-					return fmt.Errorf("reading zip file entry %s failed: %w", file.Path, err)
-				}
-
-				if n != file.Size {
-					return fmt.Errorf("checking zip file entry %s size failed: expected %d, got %d file size", file.Path, file.Size, n)
-				}
-
-				hash := hex.EncodeToString(hasher.Sum(nil))
-				if hash != file.Sha256 {
-					return fmt.Errorf("invalid checksum %s", file.Path)
-				}
-
-				totalBytes += file.Size
-			}
-		}
-
-		slog.Info("restore", "action", "validation successful", "totalBytes", totalBytes, "size", index.Size(), "count", index.Count())
-
-		// The derived stores do not fit the restored data, and a crash at any later point must leave them invalid. Their
-		// owners rebuild them, after the restore has ended.
-		derived, endInvalidation, err := invalidateDerived(dst)
-		defer endInvalidation()
-		if err != nil {
-			return err
-		}
-
-		// check is complete now, let us destroy some bytes...
-		for _, idxStore := range index.Stores {
-			if derived[idxStore.Name] {
-				slog.Info("restore", "action", "derived store left out", "name", idxStore.Name)
-				continue
-			}
-
-			slog.Info("restore", "action", "clearing store", "name", idxStore.Name, "stereotype", idxStore.Stereotype)
-			var store blob.Store
-			switch idxStore.Stereotype {
-			case StereotypeDocument:
-				store, err = dst.Open(idxStore.Name, blob.OpenStoreOptions{Type: blob.EntityStore})
-				if err != nil {
-					return fmt.Errorf("could not create entity store %s: %w", idxStore.Name, err)
-				}
-
-			case StereotypeBlob:
-				store, err = dst.Open(idxStore.Name, blob.OpenStoreOptions{Type: blob.FileStore})
-				if err != nil {
-					return fmt.Errorf("could not create blob store %s: %w", idxStore.Name, err)
-				}
-
-			default:
-				return fmt.Errorf("unknown stereotype %s", idxStore.Stereotype)
-			}
-
-			if err := blob.DeleteAll(store); err != nil {
-				return fmt.Errorf("could not clear store %s: %w", idxStore.Name, err)
-			}
-
-			slog.Info("restore", "action", "clearing complete", "name", idxStore.Name)
-
-			slog.Info("restore", "action", "copy new data", "name", idxStore.Name)
-
-			for _, b := range idxStore.Blobs {
-				cancelWriteCtx, cancelWrite := context.WithCancel(ctx)
-				writer, err := store.NewWriter(cancelWriteCtx, b.ID)
-				if err != nil {
-					cancelWrite()
-					return fmt.Errorf("could not create new blob writer in store %s: %w", idxStore.Name, err)
-				}
-
-				reader, err := zipReader.Open(b.Path)
-				if err != nil {
-					cancelWrite()
-					_ = writer.Close()
-					return fmt.Errorf("could not open zip file entry %s: %w", b.Path, err)
-				}
-
-				if _, err := io.Copy(writer, reader); err != nil {
-					cancelWrite()
-					_ = writer.Close()
-					_ = reader.Close()
-					return fmt.Errorf("could not restore blob %s: %w", b.Path, err)
-				}
-
-				_ = reader.Close()
-
-				if err := writer.Close(); err != nil {
-					cancelWrite()
-					return fmt.Errorf("could not close writer: %w", err)
-				}
-
-				// need to free resources, even though writer has closed successfully
-				cancelWrite()
-			}
-
-			slog.Info("restore", "action", "complete", "name", idxStore.Name, "blobs", len(idxStore.Blobs))
-		}
-
-		slog.Info("restore", "action", "complete", "totalBytes", totalBytes, "size", index.Size())
-
-		return nil
-	}
+// restorer implements the use cases of a restore, which are mutually exclusive within the process.
+type restorer struct {
+	settings Settings
+	mutex    sync.Mutex
 }
 
-// invalidateDerived invalidates every derived store of dst and returns their names. end ends the invalidations, also
-// after an error.
-func invalidateDerived(dst blob.Stores) (derived map[string]bool, end func(), err error) {
-	derived = map[string]bool{}
-	var ends []func()
-	end = func() {
-		for _, fn := range ends {
-			fn()
+func (r *restorer) dir(elem ...string) string {
+	return filepath.Join(append([]string{r.settings.DataDir, restoreDir}, elem...)...)
+}
+
+func (r *restorer) restore(ctx context.Context, subject auth.Subject, src io.Reader) (Staged, error) {
+	if err := subject.Audit(PermRestore); err != nil {
+		return Staged{}, err
+	}
+
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+
+	slog.Info("restore", "action", "unpacking started", "userID", subject.ID(), "userEMail", subject.Email())
+
+	if err := r.checkNotPending(); err != nil {
+		return Staged{}, err
+	}
+
+	if err := r.removeStaged(); err != nil {
+		return Staged{}, err
+	}
+
+	if err := os.MkdirAll(r.dir(), 0700); err != nil {
+		return Staged{}, err
+	}
+
+	ra, size, cleanup, err := r.readerAt(src)
+	if err != nil {
+		return Staged{}, err
+	}
+
+	defer cleanup()
+
+	staged, err := r.unpack(ctx, ra, size)
+	if err != nil {
+		if rerr := r.removeStaged(); rerr != nil {
+			slog.Error("restore", "action", "cannot remove the unpacked files", "err", rerr)
+		}
+
+		slog.Error("restore", "action", "unpacking failed", "err", err)
+		return Staged{}, err
+	}
+
+	slog.Info("restore", "action", "unpacking complete", "application", staged.Manifest.Application, "createdAt", staged.Manifest.CreatedAt, "files", staged.Manifest.Files, "bytes", staged.Manifest.Bytes)
+	return staged, nil
+}
+
+// readerAt returns src for random access, if it allows it, e.g. an uploaded file, or a copy in the directory of the
+// restores, which cleanup removes.
+func (r *restorer) readerAt(src io.Reader) (io.ReaderAt, int64, func(), error) {
+	if ra, ok := src.(interface {
+		io.ReaderAt
+		io.Seeker
+	}); ok {
+		size, err := ra.Seek(0, io.SeekEnd)
+		if err == nil {
+			return ra, size, func() {}, nil
 		}
 	}
 
-	for name, err := range dst.All() {
-		if err != nil {
-			return derived, end, err
-		}
+	f, err := os.CreateTemp(r.dir(), uploadPrefix+"*.zip")
+	if err != nil {
+		return nil, 0, nil, err
+	}
 
-		optStat, err := dst.Stat(name)
-		if err != nil {
-			return derived, end, err
-		}
+	cleanup := func() {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+	}
 
-		if optStat.IsNone() || !optStat.Unwrap().Derived {
+	size, err := io.Copy(f, src)
+	if err != nil {
+		cleanup()
+		return nil, 0, nil, fmt.Errorf("cannot receive the backup: %w", err)
+	}
+
+	return f, size, cleanup, nil
+}
+
+// unpack checks the backup and writes its files into the staging directory. Reading a file of a zip to its end
+// checks its CRC-32.
+func (r *restorer) unpack(ctx context.Context, ra io.ReaderAt, size int64) (Staged, error) {
+	zr, err := zip.NewReader(ra, size)
+	if err != nil {
+		return Staged{}, fmt.Errorf("%w: %w", ErrNoBackup, err)
+	}
+
+	manifest, err := readManifest(zr)
+	if err != nil {
+		return Staged{}, err
+	}
+
+	// check every name, before anything is written
+	var need uint64
+	for _, f := range zr.File {
+		if f.Name == manifestName {
 			continue
 		}
 
-		stat := optStat.Unwrap()
-		store, err := dst.Open(name, blob.OpenStoreOptions{Type: stat.Type, Derived: true})
-		if err != nil {
-			return derived, end, fmt.Errorf("cannot open derived store %s: %w", name, err)
+		rel, ok := strings.CutPrefix(f.Name, dataPrefix)
+		rel = strings.TrimSuffix(rel, "/")
+		if !ok || !validName(rel) {
+			return Staged{}, fmt.Errorf("%w: invalid entry %q", ErrNoBackup, f.Name)
 		}
 
-		endStore, err := blob.Invalidate(store)
-		if err != nil {
-			return derived, end, fmt.Errorf("cannot invalidate derived store %s: %w", name, err)
+		if !f.Mode().IsRegular() && !f.Mode().IsDir() {
+			return Staged{}, fmt.Errorf("%w: entry %q is no regular file", ErrNoBackup, f.Name)
 		}
 
-		ends = append(ends, endStore)
-		derived[name] = true
-		slog.Info("restore", "action", "derived store invalidated", "name", name)
+		need += f.UncompressedSize64
 	}
 
-	return derived, end, nil
+	staging := r.dir(stagingDir)
+	if err := os.MkdirAll(staging, 0700); err != nil {
+		return Staged{}, err
+	}
+
+	if free, ok := freeSpace(staging); ok && need > free {
+		return Staged{}, std.NewLocalizedError("Zu wenig Speicherplatz", fmt.Sprintf("Das entpackte Backup braucht %s, frei sind %s.", xstrings.FormatByteSize(language.German, int64(need), 1), xstrings.FormatByteSize(language.German, int64(free), 1)))
+	}
+
+	var files, bytes int64
+	for _, f := range zr.File {
+		if err := ctx.Err(); err != nil {
+			return Staged{}, err
+		}
+
+		if f.Name == manifestName || f.Mode().IsDir() {
+			continue
+		}
+
+		rel := strings.TrimPrefix(f.Name, dataPrefix)
+		if isLocal(r.settings.Local, rel) {
+			slog.Warn("restore", "action", "local file of the backup left out", "file", rel)
+			continue
+		}
+
+		n, err := unpackFile(f, filepath.Join(staging, filepath.FromSlash(rel)))
+		if err != nil {
+			return Staged{}, fmt.Errorf("cannot unpack %s: %w", rel, err)
+		}
+
+		files++
+		bytes += n
+	}
+
+	if files > manifest.Files || bytes > manifest.Bytes {
+		return Staged{}, fmt.Errorf("%w: it has more files than its manifest", ErrNoBackup)
+	}
+
+	staged := Staged{
+		Manifest:         manifest,
+		OtherApplication: manifest.Application != r.settings.Application,
+	}
+
+	buf, err := json.Marshal(staged)
+	if err != nil {
+		return Staged{}, err
+	}
+
+	if err := writeFileAtomic(r.dir(stagedName), buf); err != nil {
+		return Staged{}, err
+	}
+
+	return staged, nil
 }
 
-func decodeIndex(zipReader *zip.Reader) (Index, error) {
-	var index Index
-	reader, err := zipReader.Open("index.json")
+func readManifest(zr *zip.Reader) (Manifest, error) {
+	var manifest Manifest
+	mf, err := zr.Open(manifestName)
 	if err != nil {
-		return index, fmt.Errorf("could not open index.json: %w", err)
+		if _, ferr := zr.Open(formerIndexName); ferr == nil {
+			return manifest, ErrFormerFormat
+		}
+
+		return manifest, ErrNoBackup
 	}
 
-	defer reader.Close()
+	defer mf.Close()
 
-	if err := json.NewDecoder(reader).Decode(&index); err != nil {
-		return index, fmt.Errorf("could not decode index.json: %w", err)
+	if err := json.NewDecoder(io.LimitReader(mf, 1024*1024)).Decode(&manifest); err != nil {
+		return manifest, fmt.Errorf("%w: %w", ErrNoBackup, err)
 	}
 
-	return index, nil
+	if manifest.Format != manifestFormat {
+		return manifest, ErrNoBackup
+	}
+
+	if manifest.Version > manifestVersion {
+		return manifest, ErrNewerFormat
+	}
+
+	return manifest, nil
+}
+
+func unpackFile(f *zip.File, dst string) (int64, error) {
+	if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+		return 0, err
+	}
+
+	rc, err := f.Open()
+	if err != nil {
+		return 0, err
+	}
+
+	defer rc.Close()
+
+	// O_EXCL rejects a name, which the zip contains twice
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return 0, err
+	}
+
+	n, err := io.Copy(out, rc)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+
+	return n, err
+}
+
+func (r *restorer) findStaged(subject auth.Subject) (option.Opt[Staged], error) {
+	if err := subject.Audit(PermRestore); err != nil {
+		return option.None[Staged](), err
+	}
+
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+
+	return r.staged()
+}
+
+func (r *restorer) staged() (option.Opt[Staged], error) {
+	buf, err := os.ReadFile(r.dir(stagedName))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return option.None[Staged](), nil
+		}
+
+		return option.None[Staged](), err
+	}
+
+	var staged Staged
+	if err := json.Unmarshal(buf, &staged); err != nil {
+		return option.None[Staged](), err
+	}
+
+	return option.Some(staged), nil
+}
+
+func (r *restorer) apply(subject auth.Subject) error {
+	if err := subject.Audit(PermRestore); err != nil {
+		return err
+	}
+
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+
+	if err := r.checkNotPending(); err != nil {
+		return err
+	}
+
+	optStaged, err := r.staged()
+	if err != nil {
+		return err
+	}
+
+	if optStaged.IsNone() {
+		return ErrNothingStaged
+	}
+
+	// the unpacked files must be on disk, before the state lets the start replace the data by them
+	syncFilesystems()
+
+	if err := writeFileAtomic(r.dir(stateName), []byte(stateStaged)); err != nil {
+		return err
+	}
+
+	staged := optStaged.Unwrap()
+	slog.Warn("restore", "action", "confirmed, restarting", "userID", subject.ID(), "userEMail", subject.Email(), "application", staged.Manifest.Application, "createdAt", staged.Manifest.CreatedAt)
+
+	if r.settings.Restart != nil {
+		r.settings.Restart()
+	} else {
+		slog.Warn("restore", "action", "restart the application to complete the restore")
+	}
+
+	return nil
+}
+
+func (r *restorer) discard(subject auth.Subject) error {
+	if err := subject.Audit(PermRestore); err != nil {
+		return err
+	}
+
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+
+	if err := r.checkNotPending(); err != nil {
+		return err
+	}
+
+	slog.Info("restore", "action", "discarded", "userID", subject.ID(), "userEMail", subject.Email())
+	return r.removeStaged()
+}
+
+func (r *restorer) checkNotPending() error {
+	if _, err := os.Stat(r.dir(stateName)); err == nil {
+		return ErrRestorePending
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	return nil
+}
+
+// removeStaged removes an unpacked backup: first the mark of its completion, then its files.
+func (r *restorer) removeStaged() error {
+	if err := os.Remove(r.dir(stagedName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	return os.RemoveAll(r.dir(stagingDir))
+}
+
+// writeFileAtomic writes the file by renaming a temporary one, which it has synced, and syncs the directory.
+func writeFileAtomic(name string, buf []byte) error {
+	tmp := name + "." + data.RandIdent[string]() + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+
+	_, err = f.Write(buf)
+	if err == nil {
+		err = f.Sync()
+	}
+
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+
+	if err == nil {
+		err = os.Rename(tmp, name)
+	}
+
+	if err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+
+	syncDir(filepath.Dir(name))
+	return nil
 }

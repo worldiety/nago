@@ -9,19 +9,27 @@ package backup
 
 import (
 	"archive/zip"
+	"compress/flate"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"go.wdy.de/nago/auth"
-	"go.wdy.de/nago/pkg/blob"
 	"io"
+	"io/fs"
 	"log/slog"
+	"os"
+	"path"
+	"path/filepath"
 	"time"
+
+	"go.wdy.de/nago/auth"
 )
 
-func NewBackup(src blob.Stores) Backup {
+// NewBackup returns a [Backup] of the data directory of s. It first copies the [Source] directories, each at a moment
+// of its own, and then the other files as they are, except the local ones. Thus, a file, which a database refers to,
+// is rather there twice than missing, if it is replaced meanwhile. The backup runs while the application keeps
+// working. It keeps only the names of the entries in memory.
+func NewBackup(s Settings) Backup {
 	return func(ctx context.Context, subject auth.Subject, dst io.Writer) (err error) {
 		if err := subject.Audit(PermBackup); err != nil {
 			return err
@@ -29,148 +37,197 @@ func NewBackup(src blob.Stores) Backup {
 
 		slog.Info("backup", "action", "started", "userID", subject.ID(), "userEMail", subject.Email())
 
-		zipWriter := zip.NewWriter(dst)
+		var sources []Source
+		if s.Sources != nil {
+			if sources, err = s.Sources(); err != nil {
+				return fmt.Errorf("cannot get the sources of the backup: %w", err)
+			}
+		}
+
+		w := &zipWriter{zip: zip.NewWriter(dst), ctx: ctx, createdAt: time.Now()}
+		// the files are often compressed already, e.g. images, thus a high compression would cost much time for little
+		w.zip.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
+			return flate.NewWriter(out, flate.BestSpeed)
+		})
+
 		defer func() {
-			if e := zipWriter.Close(); e != nil && err == nil {
+			if e := w.zip.Close(); e != nil && err == nil {
 				err = e
 			}
 		}()
 
-		index := &Index{
-			CreatedAt: time.Now(),
-		}
-
-		fileCounter := 0
-		for fileStoreName, err := range src.All() {
-			if err != nil {
-				return err
+		sourceDirs := map[string]bool{}
+		for _, src := range sources {
+			if !validName(src.Dir) || isLocal(s.Local, src.Dir) {
+				return fmt.Errorf("invalid directory of a source of the backup: %q", src.Dir)
 			}
 
-			optStat, err := src.Stat(fileStoreName)
-			if err != nil {
-				return err
-			}
+			sourceDirs[src.Dir] = true
+			slog.Info("backup", "action", "source started", "dir", src.Dir)
+			err := src.Copy(ctx, func(name string, size int64, r io.Reader) error {
+				if !validName(name) {
+					return fmt.Errorf("invalid name of a file of %s: %q", src.Dir, name)
+				}
 
-			if optStat.IsNone() {
-				return fmt.Errorf("file store %s is empty", fileStoreName)
-			}
-
-			stat := optStat.Unwrap()
-			if stat.Derived {
-				// its owner rebuilds it from the other stores, and it would not even fit them, see blob.OpenStoreOptions
-				slog.Info("backup", "action", "derived store left out", "store", fileStoreName)
-				continue
-			}
-
-			slog.Info("backup", "action", "blob store started", "store", fileStoreName)
-
-			storeIdx := Store{
-				Name: fileStoreName,
-			}
-
-			switch stat.Type {
-			case blob.FileStore:
-				storeIdx.Stereotype = StereotypeBlob
-			case blob.EntityStore:
-				storeIdx.Stereotype = StereotypeDocument
-			default:
-				return fmt.Errorf("unknown store type: %v", stat.Type)
-			}
-
-			store, err := src.Open(fileStoreName, blob.OpenStoreOptions{
-				Type: stat.Type,
+				return w.add(path.Join(src.Dir, name), size, r)
 			})
+
 			if err != nil {
-				return fmt.Errorf("cannot open store %s: %w", fileStoreName, err)
+				return fmt.Errorf("cannot back up %s: %w", src.Dir, err)
+			}
+		}
+
+		err = walkFiles(ctx, s.DataDir, func(rel string, d fs.DirEntry) bool {
+			if isLocal(s.Local, rel) {
+				return true
 			}
 
-			if err := addFilesFromStoreToZipStream(&storeIdx, &fileCounter, ctx, zipWriter, store); err != nil {
-				return fmt.Errorf("cannot add file store files to zip stream: %w", err)
-			}
+			return d.IsDir() && sourceDirs[rel]
+		}, w.add)
 
-			index.Stores = append(index.Stores, storeIdx)
-
-			slog.Info("backup", "action", "store completed", "store", fileStoreName, "blobs", len(storeIdx.Blobs))
-		}
-
-		// write backup index
-		bufIdx, err := json.Marshal(index)
 		if err != nil {
-			return fmt.Errorf("cannot marshal index: %w", err)
+			return fmt.Errorf("cannot back up the data directory: %w", err)
 		}
 
-		writer, err := zipWriter.Create("index.json")
+		manifest := Manifest{
+			Format:      manifestFormat,
+			Version:     manifestVersion,
+			Application: s.Application,
+			CreatedAt:   w.createdAt,
+			Files:       w.files,
+			Bytes:       w.bytes,
+		}
+
+		buf, err := json.MarshalIndent(manifest, "", "  ")
 		if err != nil {
-			return fmt.Errorf("cannot create index file: %w", err)
+			return err
 		}
 
-		if _, err := writer.Write(bufIdx); err != nil {
-			return fmt.Errorf("cannot write index: %w", err)
+		mw, err := w.zip.CreateHeader(w.header(manifestName))
+		if err != nil {
+			return err
 		}
 
-		slog.Info("backup", "action", "complete", "objects", fileCounter, "size", index.Size())
+		if _, err := mw.Write(buf); err != nil {
+			return err
+		}
 
+		slog.Info("backup", "action", "complete", "files", w.files, "bytes", w.bytes)
 		return nil
 	}
 }
 
-func addFilesFromStoreToZipStream(idx *Store, fileCounter *int, ctx context.Context, zipWriter *zip.Writer, store blob.Store) error {
-	for name, err := range store.List(ctx, blob.ListOptions{}) {
-		if err != nil {
-			return fmt.Errorf("cannot list %s: %w", name, err)
-		}
-
-		optR, err := store.NewReader(ctx, name)
-		if err != nil {
-			return fmt.Errorf("cannot read %s.%s: %w", name, name, err)
-		}
-
-		if optR.IsNone() {
-			// may be normal, due to concurrency
-			continue
-		}
-
-		*fileCounter++
-
-		reader := optR.Unwrap()
-		if err := addFileToZip(idx, *fileCounter, zipWriter, name, reader); err != nil {
-			_ = reader.Close()
-			return fmt.Errorf("cannot add %s.%s to zip: %w", name, name, err)
-		}
-
-		if err := reader.Close(); err != nil {
-			return fmt.Errorf("cannot close %s: %w", name, err)
-		}
+// CopyDir returns the Copy of a [Source], which copies the files of dir as they are, except those, for which skip,
+// which may be nil, returns true. It suits a directory, whose files are replaced, but never changed, e.g. by renaming
+// a temporary file, which skip leaves out.
+func CopyDir(dir string, skip func(name string) bool) func(ctx context.Context, add AddFunc) error {
+	return func(ctx context.Context, add AddFunc) error {
+		return walkFiles(ctx, dir, func(rel string, d fs.DirEntry) bool {
+			return skip != nil && !d.IsDir() && skip(rel)
+		}, add)
 	}
-
-	return nil
 }
 
-func addFileToZip(idx *Store, fileCounter int, zipWriter *zip.Writer, name string, reader io.Reader) error {
-	path := fmt.Sprintf("data/%d", fileCounter)
-	writer, err := zipWriter.Create(path)
-	if err != nil {
-		return fmt.Errorf("cannot create file entry for %s: %w", name, err)
-	}
+// walkFiles calls add for every regular file below dir, in lexical order, except those, for which skip returns true.
+// skip of a directory skips its files. It leaves out other files, e.g. symbolic links, and files, which disappear
+// meanwhile. A missing dir has no files.
+func walkFiles(ctx context.Context, dir string, skip func(rel string, d fs.DirEntry) bool, add AddFunc) error {
+	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
 
-	hash := sha256.New()
-	tee := io.TeeReader(reader, hash)
+			return err
+		}
 
-	n, err := io.Copy(writer, tee)
-	if err != nil {
-		return fmt.Errorf("cannot copy file entry for %s: %w", name, err)
-	}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 
-	hStr := hex.EncodeToString(hash.Sum(nil))
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
 
-	// we will not deduplicate stored data here, because this means at first we need to read everything twice
-	// and more importantly that hash sum is not stable, because we cannot backup a consistent state.
-	idx.Blobs = append(idx.Blobs, Blob{
-		ID:     name,
-		Size:   n,
-		Sha256: hStr,
-		Path:   path,
+		if rel == "." {
+			return nil
+		}
+
+		rel = filepath.ToSlash(rel)
+		if skip(rel, d) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+
+			return nil
+		}
+
+		if d.IsDir() {
+			return nil
+		}
+
+		if !d.Type().IsRegular() {
+			slog.Warn("backup", "action", "file left out, which is no regular file", "file", rel, "type", d.Type().String())
+			return nil
+		}
+
+		f, err := os.Open(p)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+
+			return err
+		}
+
+		defer f.Close()
+
+		info, err := f.Stat()
+		if err != nil {
+			return err
+		}
+
+		return add(rel, info.Size(), f)
 	})
+}
 
+// zipWriter writes the files of the data directory into a zip file.
+type zipWriter struct {
+	zip       *zip.Writer
+	ctx       context.Context
+	createdAt time.Time
+	files     int64
+	bytes     int64
+}
+
+func (w *zipWriter) header(name string) *zip.FileHeader {
+	h := &zip.FileHeader{Name: name, Method: zip.Deflate, Modified: w.createdAt}
+	h.SetMode(0600)
+	return h
+}
+
+// add writes the file at rel of the data directory. A file, which changes meanwhile, is written as it is read.
+func (w *zipWriter) add(rel string, size int64, r io.Reader) error {
+	if err := w.ctx.Err(); err != nil {
+		return err
+	}
+
+	fw, err := w.zip.CreateHeader(w.header(dataPrefix + rel))
+	if err != nil {
+		return err
+	}
+
+	n, err := io.Copy(fw, r)
+	if err != nil {
+		return fmt.Errorf("cannot copy %s: %w", rel, err)
+	}
+
+	if n != size {
+		slog.Info("backup", "action", "file changed while copying", "file", rel, "expected", size, "copied", n)
+	}
+
+	w.files++
+	w.bytes += n
 	return nil
 }

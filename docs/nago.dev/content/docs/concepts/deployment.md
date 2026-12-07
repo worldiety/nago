@@ -134,6 +134,11 @@ If the application cannot start, because a migration fails or the port is taken,
 `shutdown, the application could not start` and exits with code 1, so that systemd, Kubernetes or a hub treat it
 as a failure. A regular stop exits with code 0.
 
+After a restore has been confirmed in the [backup system](/docs/systems/backup_management/#restore), the
+application shuts down gracefully and replaces itself by a new process of the same executable, with the same
+arguments and environment. The process id stays the same, thus systemd, Kubernetes or a hub see no end. If that is
+not possible, e.g. on Windows, it exits with code 1, and `Restart=on-failure` starts it again.
+
 ## Reset the admin password
 
 A new instance gets its first account by the [onboarding](/docs/systems/onboarding_management/), if the

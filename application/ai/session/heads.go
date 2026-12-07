@@ -21,13 +21,10 @@ import (
 	"sync"
 
 	enumjson "github.com/worldiety/enum/json"
-	"go.wdy.de/nago/application/backup"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/pkg/blob"
 	"go.wdy.de/nago/pkg/data"
 	"go.wdy.de/nago/pkg/data/json"
-	"go.wdy.de/nago/pkg/events"
-	"go.wdy.de/nago/presentation/core"
 )
 
 // Heads keeps the heads of the sessions (see [Summary]) in store, so that [UseCases.FindResumable], the history
@@ -36,8 +33,8 @@ import (
 // [blob.OpenStoreOptions.Derived], ideally in the same database as the sessions, so that both share one log.
 //
 // The use cases write every session together with its head. They build the heads of the sessions in the background,
-// once for sessions which never had heads, after a [backup.Restored] on the event bus of ctx, if ctx carries one like
-// the context of the configurator, and at the start after an interrupted build or restore. Until a build has finished,
+// once for sessions which never had heads, and at the start after an interrupted build. A backup copies the heads
+// together with the sessions at the same moment, like a crash, thus a restore needs no build. Until a build has finished,
 // the searches read the sessions it has not reached yet, and while the heads are invalid, every session. ctx bounds
 // the builds. Without Heads, every use case reads every session.
 //
@@ -480,15 +477,6 @@ func undecodable(err error) bool {
 
 // start repairs the heads of the sessions with a mark and starts the build, which the store needs, see [Heads].
 func (h *heads) start() {
-	if bus, ok := core.FromContext[events.EventBus](h.ctx, ""); ok && bus != nil {
-		unsubscribe := events.SubscribeFor(bus, func(backup.Restored) {
-			if h.ctx.Err() == nil {
-				h.kick()
-			}
-		})
-		context.AfterFunc(h.ctx, unsubscribe)
-	}
-
 	h.repairMarks()
 
 	invalid, err := h.exists(blob.InvalidKey)
@@ -498,7 +486,7 @@ func (h *heads) start() {
 	}
 
 	if invalid {
-		// a restore did not end, or its end has not been seen
+		// an invalidation did not end, e.g. a restore of a former version, which was interrupted
 		h.kick()
 	} else {
 		var l layout

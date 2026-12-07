@@ -62,6 +62,11 @@ type BlobStore struct {
 	bucketNamePaths string
 	bucketNameRC    string
 	name            string
+
+	// backups counts the running backups, guarded by dirLock. While one runs, Delete keeps the data files, whose last
+	// reference it removes, in deferredDeletes, so that the backup finds every file of its image of the index.
+	backups         int
+	deferredDeletes []string
 }
 
 func NewBlobStore(baseDir string) (*BlobStore, error) {
@@ -173,6 +178,11 @@ func (b *BlobStore) Delete(ctx context.Context, key string) error {
 	if ifo.ReferenceCount <= 0 {
 		if err := b.db.Delete(b.bucketNameRC, ifoKey); err != nil {
 			return fmt.Errorf("rc dropped to 0, but cannot delete reference count from db: %w", err)
+		}
+
+		if b.backups > 0 {
+			b.deferredDeletes = append(b.deferredDeletes, ind.Sha512)
+			return nil
 		}
 
 		// this was the last reference, thus remove it also from the filesystem

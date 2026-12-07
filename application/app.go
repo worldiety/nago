@@ -16,6 +16,7 @@ import (
 
 	"github.com/joho/godotenv"
 	"go.wdy.de/nago/application/adm"
+	"go.wdy.de/nago/application/backup"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/internal/server"
 )
@@ -49,8 +50,18 @@ func (a *Application) Stop() {
 // server cannot open its port (e.g. it is taken), Run logs the error, cleans up and ends the process with exit code 1,
 // so that the operation (systemd, Kubernetes, a hub) sees the failure instead of a regular end. Every other end,
 // including one by an error while serving or shutting down, returns as before.
+//
+// After a restore has been confirmed, see [backup.ApplyRestore], Run starts the application again in the same process,
+// so that the start applies the restore. If it cannot, it ends the process with exit code 1, and the operation starts
+// it again.
 func (a *Application) Run() {
-	if err := a.run(); errors.Is(err, errStart) {
+	err := a.run()
+	if a.cfg.restart.Load() {
+		restartProcess()
+		os.Exit(1)
+	}
+
+	if errors.Is(err, errStart) {
 		os.Exit(1)
 	}
 }
@@ -74,8 +85,11 @@ func (a *Application) run() error {
 		}
 	}
 
+	// the application has started with the data of a restore, see backup.ApplyPending
+	backup.Finish(a.cfg.DataDir())
+
 	// apply adm commands
-	admDir := filepath.Join(a.cfg.DataDir(), "adm/once-after-cfg")
+	admDir := filepath.Join(a.cfg.DataDir(), dataDirAdm, "once-after-cfg")
 	slog.Info("checking adm once instructions", "dir", admDir)
 	cmds := adm.ReadCommands(admDir, adm.ReadCommandsOptions{DeleteAfterRead: true})
 	slog.Info("read adm once instructions complete", "found", len(cmds))

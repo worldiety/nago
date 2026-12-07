@@ -287,7 +287,7 @@ func (c *Configurator) newCoreApplication() *core.Application {
 		panic(fmt.Errorf("session management is not optional anymore: %v", err))
 	}
 
-	tmpDir := filepath.Join(c.dataDir, "tmp")
+	tmpDir := filepath.Join(c.dataDir, dataDirTmp)
 	slog.Info("tmp directory updated", "dir", tmpDir)
 	key, err := c.MasterKey()
 	if err != nil {
