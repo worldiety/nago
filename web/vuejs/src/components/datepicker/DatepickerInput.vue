@@ -26,6 +26,8 @@
 						:aria-invalid="!!errorText"
 						:aria-description="errorText || supportingText"
 						@input="onInputInput"
+						@beforeinput="onPartBeforeInput"
+						@paste="onPartPaste"
 						@blur="onInputBlur"
 						@click.stop
 					/>
@@ -44,6 +46,8 @@
 						:aria-invalid="!!errorText"
 						:aria-description="errorText || supportingText"
 						@input="onInputInput"
+						@beforeinput="onPartBeforeInput"
+						@paste="onPartPaste"
 						@blur="onInputBlur"
 						@click.stop
 					/>
@@ -62,6 +66,8 @@
 						:aria-invalid="!!errorText"
 						:aria-description="errorText || supportingText"
 						@input="onInputInput"
+						@beforeinput="onPartBeforeInput"
+						@paste="onPartPaste"
 						@blur="onInputBlur"
 						@click.stop
 					/>
@@ -84,6 +90,8 @@
 						:aria-description="errorText || supportingText"
 						onfocus="this.select()"
 						@input="onInputInput"
+						@beforeinput="onPartBeforeInput"
+						@paste="onPartPaste"
 						@blur="onInputBlur"
 						@click.stop
 					/>
@@ -102,6 +110,8 @@
 						:aria-description="errorText || supportingText"
 						onfocus="this.select()"
 						@input="onInputInput"
+						@beforeinput="onPartBeforeInput"
+						@paste="onPartPaste"
 						@blur="onInputBlur"
 						@click.stop
 					/>
@@ -120,6 +130,8 @@
 						:aria-description="errorText || supportingText"
 						onfocus="this.select()"
 						@input="onInputInput"
+						@beforeinput="onPartBeforeInput"
+						@paste="onPartPaste"
 						@blur="onInputBlur"
 						@click.stop
 					/>
@@ -153,6 +165,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUpdated, ref, useTemplateRef, watch } from 'vue';
 import Calendar from '@/assets/svg/calendar.svg';
+import {
+	type DatePart,
+	PartAdvance,
+	type TypedDate,
+	clampDay,
+	clampMonth,
+	isDateSeparator,
+	isPartComplete,
+	parseTypedDate,
+} from '@/components/datepicker/datepickerTyping';
 import { formatDateWithWeekday } from '@/components/datepicker/formatDate';
 import InputWrapper from '@/components/shared/InputWrapper.vue';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
@@ -194,6 +216,7 @@ const editableStartDay = ref<number>(1);
 const editableEndYear = ref<number>(0);
 const editableEndMonth = ref<number>(1);
 const editableEndDay = ref<number>(1);
+const partAdvance = new PartAdvance();
 
 const totalDaysForEditableStartMonth = computed((): number => {
 	const editableStartMonthDate = new Date(editableStartYear.value, editableStartMonth.value, 0, 0, 0, 0, 0);
@@ -294,6 +317,89 @@ function onInputInput(event: Event) {
 
 	fixInputRange(input);
 	fixAllInputDecimals();
+
+	// only typed digits move the focus on, not the arrow keys, which step the value
+	if ((event as InputEvent).inputType === 'insertText' && isPartComplete(datePartOf(input), input.value)) {
+		partAdvance.advancedAfterDigits();
+		focusNextPart(input);
+	}
+}
+
+// onPartBeforeInput sees every insertion into a part before the number input takes it, from a keyboard, a virtual
+// keyboard or an input method alike, which a keydown handler does not.
+function onPartBeforeInput(event: InputEvent) {
+	const input = event.target as HTMLInputElement;
+	if (!input) return;
+
+	if (event.inputType !== 'insertText' || !event.data) {
+		partAdvance.edited();
+		return;
+	}
+
+	if (event.data.length > 1) {
+		// several characters at once, from an input method or autofill: digits go into the part, a whole date into all
+		// parts, and anything else nowhere, because the number input would hold it as an invalid value
+		if (/^\d+$/.test(event.data)) return;
+
+		event.preventDefault();
+		const date = parseTypedDate(event.data);
+		if (date) {
+			setParts(input, date);
+		}
+		return;
+	}
+
+	if (isDateSeparator(event.data)) {
+		// a part never takes a decimal point or a sign, so a separator never reaches the number input
+		event.preventDefault();
+	}
+
+	if (partAdvance.typed(event.data)) {
+		focusNextPart(input);
+	}
+}
+
+function onPartPaste(event: ClipboardEvent) {
+	const input = event.target as HTMLInputElement;
+	const date = parseTypedDate(event.clipboardData?.getData('text') ?? '');
+	if (!input || !date) return;
+
+	event.preventDefault();
+	setParts(input, date);
+}
+
+// setParts sets the parts of the date, to which input belongs, to a whole typed or pasted date.
+function setParts(input: HTMLInputElement, date: TypedDate) {
+	const parts = partInputs();
+	if (props.rangeMode && parts.indexOf(input) >= 3) {
+		editableEndDay.value = date.day;
+		editableEndMonth.value = date.month;
+		editableEndYear.value = date.year;
+	} else {
+		editableStartDay.value = date.day;
+		editableStartMonth.value = date.month;
+		editableStartYear.value = date.year;
+	}
+	nextTick(fixAllInputDecimals);
+}
+
+function partInputs(): HTMLInputElement[] {
+	return Array.from(datepickerInputContainer.value?.querySelectorAll('input') ?? []);
+}
+
+function datePartOf(input: HTMLInputElement): DatePart {
+	if (input.classList.contains('input-day')) return 'day';
+	if (input.classList.contains('input-month')) return 'month';
+	return 'year';
+}
+
+function focusNextPart(input: HTMLInputElement) {
+	const parts = partInputs();
+	const next = parts[parts.indexOf(input) + 1];
+	if (!next) return;
+
+	next.focus();
+	next.select();
 }
 
 function onInputBlur(event: FocusEvent) {
@@ -302,6 +408,8 @@ function onInputBlur(event: FocusEvent) {
 
 	normalizeEditableValues();
 	fixInputDecimals(input);
+	// normalizing may have raised the value, which the input shows only after the next rendering
+	nextTick(fixAllInputDecimals);
 	trySubmitSelection(event);
 }
 
@@ -323,9 +431,13 @@ function normalizeEditableValues() {
 	if (!isValidDatePart(editableEndMonth.value)) editableEndMonth.value = end.getMonth() + 1;
 	if (!isValidDatePart(editableEndYear.value)) editableEndYear.value = end.getFullYear();
 
-	// the year is not limited to its minimum while typing, thus it must be clamped once the input is left
+	// no part is limited to its minimum while typing, thus each must be clamped once the input is left
 	editableStartYear.value = clampYear(editableStartYear.value);
 	editableEndYear.value = clampYear(editableEndYear.value);
+	editableStartMonth.value = clampMonth(editableStartMonth.value);
+	editableEndMonth.value = clampMonth(editableEndMonth.value);
+	editableStartDay.value = clampDay(editableStartDay.value, editableStartMonth.value, editableStartYear.value);
+	editableEndDay.value = clampDay(editableEndDay.value, editableEndMonth.value, editableEndYear.value);
 }
 
 function clampYear(year: number): number {
@@ -333,12 +445,9 @@ function clampYear(year: number): number {
 }
 
 function fixInputRange(input: HTMLInputElement) {
-	// a year below the minimum is valid while typing, because it is entered digit by digit
-	const min = input.classList.contains('input-year') ? undefined : input.min;
-	if (min && input.valueAsNumber < parseInt(min)) {
-		input.value = min;
-	}
-
+	// no part is limited to its minimum while typing: a day or month starts with 0 as in 05, which raising it to 1
+	// would turn into 15, and a year is entered digit by digit; normalizeEditableValues applies the minimum once the
+	// input is left
 	const max = input.max;
 	if (max && input.valueAsNumber > parseInt(max)) {
 		input.value = max;
