@@ -120,7 +120,7 @@ func Login(
 	return ui.VStack( // we don't have a scaffold
 		ui.VStack(
 			ui.WindowTitle(rstring.ActionLogin.Get(wnd)),
-			LoginRegisterCard(wnd, themeSettings.PageLogoLight, themeSettings.PageLogoDark, "Mit "+wnd.Application().Name()+"-Konto anmelden", "Bitte Zugangsdaten eingeben", content, actions...),
+			LoginRegisterCard(wnd, themeSettings.PageLogoLight, themeSettings.PageLogoDark, themeSettings.PageLogoAltText, "Mit "+wnd.Application().Name()+"-Konto anmelden", "Bitte Zugangsdaten eingeben", content, actions...),
 			ui.TextLayout(
 				ui.Text("Noch kein Konto? Hier gleich "),
 				ui.LinkWithAction("registrieren!", func() {

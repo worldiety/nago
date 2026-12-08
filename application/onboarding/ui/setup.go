@@ -252,7 +252,7 @@ func Setup(wnd core.Window, flow *Flow) core.View {
 			alert.BannerMessages(wnd),
 			ui.WindowTitle(title),
 			hints,
-			uisession.LoginRegisterCard(wnd, themeSettings.PageLogoLight, themeSettings.PageLogoDark, title, subtitle, body, actions...),
+			uisession.LoginRegisterCard(wnd, themeSettings.PageLogoLight, themeSettings.PageLogoDark, themeSettings.PageLogoAltText, title, subtitle, body, actions...),
 			legalLinks(wnd, flow.Legal()),
 		).Gap(ui.L16).FullWidth(),
 	).Frame(ui.Frame{}.MatchScreen())

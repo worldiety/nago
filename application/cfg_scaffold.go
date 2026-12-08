@@ -372,7 +372,11 @@ func (b *ScaffoldBuilder) Decorator() func(wnd core.Window, view core.View) core
 			//logo = ui.HStack(b.logoImage).Frame(ui.Frame{}.Size("", "6rem"))
 			logo = b.logoImage
 		} else {
-			logo = ui.Image().Adaptive(themeCfg.PageLogoLight, themeCfg.PageLogoDark).ObjectFit(ui.FitContain).Frame(ui.Frame{Height: ui.L80})
+			logo = ui.Image().
+				Adaptive(themeCfg.PageLogoLight, themeCfg.PageLogoDark).
+				ObjectFit(ui.FitContain).
+				AccessibilityLabel(themeCfg.PageLogoAltText).
+				Frame(ui.Frame{Height: ui.L80})
 		}
 
 		var menu []ui.ScaffoldMenuEntry
@@ -490,7 +494,7 @@ func (b *ScaffoldBuilder) Decorator() func(wnd core.Window, view core.View) core
 			} else if b.enableAutoFooter {
 
 				autoFooter := footer.Footer().
-					Logo(ui.Image().Adaptive(themeCfg.PageLogoLight, themeCfg.PageLogoDark).ObjectFit(ui.FitContain).Frame(ui.Frame{Height: ui.L64})).
+					Logo(ui.Image().Adaptive(themeCfg.PageLogoLight, themeCfg.PageLogoDark).ObjectFit(ui.FitContain).AccessibilityLabel(themeCfg.PageLogoAltText).Frame(ui.Frame{Height: ui.L64})).
 					Impress(themeCfg.Impress).
 					PrivacyPolicy(themeCfg.PrivacyPolicy).
 					TermsOfUse(themeCfg.TermsOfUse).

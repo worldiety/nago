@@ -27,10 +27,13 @@ type Colors struct {
 type Settings struct {
 	_ any `title:"Theme" description:"Theme und Einstellungen der Corporate Identity."`
 
-	PageLogoLight image.ID `json:"pageLogoLight" section:"Logos" label:"Seitenlogo Light-Mode"`
-	PageLogoDark  image.ID `json:"pageLogoDark" section:"Logos" label:"Seitenlogo Dark-Mode"`
-	AppIconLight  image.ID `json:"appIconLight" section:"Logos" label:"App Icon Light-Mode"`
-	AppIconDark   image.ID `json:"appIconDark" section:"Logos" label:"App Icon Dark-Mode"`
+	PageLogoLight   image.ID `json:"pageLogoLight" section:"Seitenlogo" label:"Seitenlogo Light-Mode"`
+	PageLogoDark    image.ID `json:"pageLogoDark" section:"Seitenlogo" label:"Seitenlogo Dark-Mode"`
+	PageLogoAltText string   `json:"pageLogoAltText" section:"Seitenlogo" label:"Seitenlogo Alt-Text" supportingText:"Alternativtext für das Seitenlogo"`
+
+	AppIconLight   image.ID `json:"appIconLight" section:"App Icon" label:"App Icon Light-Mode"`
+	AppIconDark    image.ID `json:"appIconDark" section:"App Icon" label:"App Icon Dark-Mode"`
+	AppIconAltText string   `json:"appIconAltText" section:"App Icon" label:"App Icon Alt-Text" supportingText:"Alternativtext für das App Icon"`
 
 	Impress                   string `json:"impress" section:"Rechtliches" label:"Impressum" supportingText:"Link zum Impressum. Dies muss entweder ein absoluter externer Link sein beginnend mit https:// oder eine interne Navigationsroute wie page/impressum."`
 	PrivacyPolicy             string `json:"privacyPolicy" section:"Rechtliches" label:"Datenschutz" supportingText:"Link zur Datenschutzerklärung. Dies muss entweder ein absoluter externer Link sein beginnend mit https:// oder eine interne Navigationsroute wie page/datenschutz."`
