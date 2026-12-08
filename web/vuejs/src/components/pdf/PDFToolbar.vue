@@ -19,8 +19,8 @@
 			>
 				<IconMinus />
 			</button>
-			<span class="pdf-zoom-level" role="status">
-				<span class="sr-only">{{ $t('pdf.zoomLevel') }}&nbsp;</span>
+			<span class="pdf-zoom-level" role="status" aria-atomic="true">
+				<span class="pdf-zoom-label">{{ $t('pdf.zoomLevel') }}&nbsp;</span>
 				{{ Math.round(zoom * 100) }}&nbsp;%
 			</span>
 			<button
@@ -102,7 +102,16 @@ const emit = defineEmits<{
 	}
 
 	.pdf-zoom-level {
-		@apply min-w-14 text-center text-sm tabular-nums;
+		@apply relative min-w-14 text-center text-sm tabular-nums;
+	}
+
+	/*
+	 * Visually hidden like sr-only, but VoiceOver adds the unclipped bounds of hidden text to the focus ring. With
+	 * sr-only, the text overflows the zoom level, so it is anchored inside it and kept tiny instead.
+	 */
+	.pdf-zoom-label {
+		@apply absolute top-0 left-0 size-0 overflow-hidden whitespace-nowrap text-[0px] leading-none;
+		clip-path: inset(50%);
 	}
 
 	button {
