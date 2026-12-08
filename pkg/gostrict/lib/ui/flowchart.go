@@ -455,13 +455,6 @@ func (c TFlowChart) Movable(val bool) TFlowChart {
 	return TFlowChart{ref: wrap(get[flowchart.TFlowChart](c.ref).Movable(val))}
 }
 
-// HideAttribution hides the "Vue Flow" attribution link, which is shown by default.
-//
-//gostrict:host
-func (c TFlowChart) HideAttribution(val bool) TFlowChart {
-	return TFlowChart{ref: wrap(get[flowchart.TFlowChart](c.ref).HideAttribution(val))}
-}
-
 // AutoLayout arranges the nodes automatically, like flowchart.TFlowChart.AutoLayout of nago, which returns nothing.
 //
 //gostrict:host

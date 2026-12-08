@@ -33,7 +33,7 @@
 			:select-nodes-on-drag="false"
 			:connection-mode="ConnectionMode.Loose"
 			:aria-label-config="ariaLabelConfig"
-			:pro-options="{ hideAttribution: !!ui.hideAttribution }"
+			:pro-options="{ hideAttribution: true }"
 			:min-zoom="ui.minZoom || 0.2"
 			:max-zoom="ui.maxZoom || 2"
 			:default-viewport="{ x: 0, y: 0, zoom: 1 }"
