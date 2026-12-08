@@ -2095,10 +2095,6 @@ func Host() gostrict.Funcs {
 			r0 := TFlowChart{ref: args[0].(js.Ref)}.Movable(args[1].(bool))
 			return []any{r0.ref}
 		},
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.HideAttribution": func(args []any) []any {
-			r0 := TFlowChart{ref: args[0].(js.Ref)}.HideAttribution(args[1].(bool))
-			return []any{r0.ref}
-		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.AutoLayout": func(args []any) []any {
 			TFlowChart{ref: args[0].(js.Ref)}.AutoLayout(Window{ref: args[1].(js.Ref)})
 			return nil

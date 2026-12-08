@@ -139,7 +139,7 @@ func TestViewsT1(t *testing.T) {
 		AppendCustomContent(FlowchartCustomContent("b", Text("content"))).
 		Background(FlowchartBackground{GridGap: 8}).Layout(FlowChartLayoutVertical).
 		NodesDraggable(true).NodesConnectable(true).EdgesEditable(true).ElementsSelectable(true).
-		MinZoom(0.5).MaxZoom(2).ReadOnly(false).Movable(true).HideAttribution(false).FullWidth().Frame(Frame{}).WithFrame(func(f Frame) Frame { return f })
+		MinZoom(0.5).MaxZoom(2).ReadOnly(false).Movable(true).FullWidth().Frame(Frame{}).WithFrame(func(f Frame) Frame { return f })
 	m := FlowchartModel{}.WithNodes(FlowchartNode{ID: "a"}).AppendNodes(FlowchartNode{ID: "b"}).WithEdges(FlowchartEdge{ID: "e"}).AppendEdges(FlowchartEdge{ID: "f"})
 	if m.Nodes.Len() != 2 || m.Edges.Len() != 2 || flowchartModelFrom(m.nago()).Nodes.Len() != 2 {
 		t.Error("model")

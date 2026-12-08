@@ -18359,11 +18359,10 @@ type FlowChart struct {
 	Menu               FlowChartMenu
 	ReadOnly           Bool
 	Movable            Bool
-	HideAttribution    Bool
 }
 
 func (v *FlowChart) write(w *BinaryWriter) error {
-	var fields [19]bool
+	var fields [18]bool
 	fields[1] = !v.InputValue.IsZero()
 	fields[2] = !v.Value.IsZero()
 	fields[3] = !v.Frame.IsZero()
@@ -18381,7 +18380,6 @@ func (v *FlowChart) write(w *BinaryWriter) error {
 	fields[15] = !v.Menu.IsZero()
 	fields[16] = !v.ReadOnly.IsZero()
 	fields[17] = !v.Movable.IsZero()
-	fields[18] = !v.HideAttribution.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -18528,14 +18526,6 @@ func (v *FlowChart) write(w *BinaryWriter) error {
 			return err
 		}
 	}
-	if fields[18] {
-		if err := w.writeFieldHeader(uvarint, 18); err != nil {
-			return err
-		}
-		if err := v.HideAttribution.write(w); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -18633,11 +18623,6 @@ func (v *FlowChart) read(r *BinaryReader) error {
 			}
 		case 17:
 			err := v.Movable.read(r)
-			if err != nil {
-				return err
-			}
-		case 18:
-			err := v.HideAttribution.read(r)
 			if err != nil {
 				return err
 			}
@@ -32260,14 +32245,13 @@ func (v *FlowChart) reset() {
 	v.Menu.reset()
 	v.ReadOnly.reset()
 	v.Movable.reset()
-	v.HideAttribution.reset()
 }
 
 func (v *FlowChart) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.InputValue.IsZero() && v.Value.IsZero() && v.Frame.IsZero() && v.Background.IsZero() && v.NodesDraggable.IsZero() && v.NodesConnectable.IsZero() && v.EdgesEditable.IsZero() && v.ElementsSelectable.IsZero() && v.Orientation.IsZero() && v.CustomContents.IsZero() && v.MinZoom.IsZero() && v.MaxZoom.IsZero() && v.ActionValue.IsZero() && v.Toolbar.IsZero() && v.Menu.IsZero() && v.ReadOnly.IsZero() && v.Movable.IsZero() && v.HideAttribution.IsZero()
+	return v.InputValue.IsZero() && v.Value.IsZero() && v.Frame.IsZero() && v.Background.IsZero() && v.NodesDraggable.IsZero() && v.NodesConnectable.IsZero() && v.EdgesEditable.IsZero() && v.ElementsSelectable.IsZero() && v.Orientation.IsZero() && v.CustomContents.IsZero() && v.MinZoom.IsZero() && v.MaxZoom.IsZero() && v.ActionValue.IsZero() && v.Toolbar.IsZero() && v.Menu.IsZero() && v.ReadOnly.IsZero() && v.Movable.IsZero()
 }
 
 func (v *FlowChartPoint) reset() {

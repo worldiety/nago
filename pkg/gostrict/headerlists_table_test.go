@@ -281,7 +281,6 @@ func init() {
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.ElementsSelectable":           "ch",
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.Frame":                        "ch",
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.FullWidth":                    "ch",
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.HideAttribution":              "ch",
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.InputValue":                   "ch",
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.Layout":                       "ch",
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.MaxZoom":                      "ch",
