@@ -162,5 +162,8 @@
 		"loadError": "The PDF could not be loaded.",
 		"pagination": "Page navigation",
 		"document": "PDF document"
+	},
+	"skipLink": {
+		"label": "Skip to main content"
 	}
 }

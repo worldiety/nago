@@ -1,5 +1,5 @@
 <!--
- Copyright (c) 2025 worldiety GmbH
+ Copyright (c) 2026 worldiety GmbH
 
  This file is part of the NAGO Low-Code Platform.
  Licensed under the terms specified in the LICENSE file.
@@ -11,6 +11,7 @@
 import { nextTick, onBeforeMount, onMounted, onUnmounted, ref, watch } from 'vue';
 import UiUpload from '@/api/upload/UiUpload.vue';
 import { useUploadRepository } from '@/api/upload/uploadRepository';
+import SkipLink from '@/components/SkipLink.vue';
 import UIClipboardModal from '@/components/UIClipboardModal.vue';
 import UiPushPermissionSheet from '@/components/UiPushPermissionSheet.vue';
 import GenericUi from '@/components/UiGeneric.vue';
@@ -323,6 +324,7 @@ function restoreFocus(id: string | undefined) {
 </script>
 
 <template>
+	<SkipLink />
 	<ConnectionLostOverlay v-if="!connected" />
 	<ConnectingChannelOverlay v-if="state === State.Loading" />
 

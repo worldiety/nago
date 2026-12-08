@@ -266,5 +266,8 @@
 		"loadError": "Das PDF konnte nicht geladen werden.",
 		"pagination": "Seitennavigation",
 		"document": "PDF-Dokument"
+	},
+	"skipLink": {
+		"label": "Zum Hauptinhalt springen"
 	}
 }
