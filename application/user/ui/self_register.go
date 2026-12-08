@@ -59,7 +59,7 @@ func PageSelfRegister(wnd core.Window, registration user.Registration, loginPath
 		ui.VStack(
 			alert.BannerMessages(wnd),
 			ui.WindowTitle("Konto erstellen"),
-			uisession.LoginRegisterCardWithWidth(wnd, cardWidth, themeSettings.PageLogoLight, themeSettings.PageLogoDark, wnd.Application().Name()+"-Konto erstellen", subcaption, body, actions...),
+			uisession.LoginRegisterCardWithWidth(wnd, cardWidth, themeSettings.PageLogoLight, themeSettings.PageLogoDark, themeSettings.PageLogoAltText, wnd.Application().Name()+"-Konto erstellen", subcaption, body, actions...),
 			ui.TextLayout(
 				ui.Text("Bereits registriert? Hier "),
 				ui.LinkWithAction("anmelden!", func() {
@@ -74,7 +74,7 @@ func PageSelfRegister(wnd core.Window, registration user.Registration, loginPath
 					Impress(themeSettings.Impress).
 					PrivacyPolicy(themeSettings.PrivacyPolicy).
 					TermsOfUse(themeSettings.TermsOfUse).
-					Logo(ui.Image().Adaptive(themeSettings.PageLogoLight, themeSettings.PageLogoDark).ObjectFit(ui.FitContain).Frame(ui.Frame{Height: ui.L64})).
+					Logo(ui.Image().Adaptive(themeSettings.PageLogoLight, themeSettings.PageLogoDark).ObjectFit(ui.FitContain).AccessibilityLabel(themeSettings.PageLogoAltText).Frame(ui.Frame{Height: ui.L64})).
 					GeneralTermsAndConditions(themeSettings.GeneralTermsAndConditions).
 					Slogan(themeSettings.Slogan)
 			}),
