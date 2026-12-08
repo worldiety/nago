@@ -8,6 +8,8 @@
 package ui
 
 import (
+	"strings"
+
 	"go.wdy.de/nago/application/localization/rstring"
 	"go.wdy.de/nago/presentation/core"
 	"go.wdy.de/nago/presentation/proto"
@@ -34,7 +36,9 @@ type TDialog struct {
 
 // Dialog creates a new dialog with the given body content and default frame settings.
 // By default, the dialog has a fixed width of 400dp, max width set to full, and max height
-// limited to the viewport minus 12rem.
+// limited to the viewport minus 12rem. On a compact viewport, e.g. at a high browser zoom level, the dialog drops
+// its spacing to the screen edges, shrinks its header and footer and lifts the maximum height of the body, so that
+// the body takes all the remaining room. Wrap long content into a [ScrollView] to keep it reachable.
 func Dialog(body core.View) TDialog {
 	return TDialog{
 		frame: Frame{Width: L400, MaxWidth: Full, MaxHeight: "calc(100dvh - 12rem)"},
@@ -100,27 +104,43 @@ func (c TDialog) DisableBoxLayout(b bool) TDialog {
 
 // Render builds and returns the protocol representation of the dialog.
 func (c TDialog) Render(ctx core.RenderContext) proto.Component {
+	footerHeight := tallOr(L60, "3rem")
+
 	stack := VStack(
-		If(c.title != nil, HStack(c.title, Spacer(), accessibility.Accessible(c.titleX).Label(rstring.ActionDialogClose.Get(ctx.Window()))).Alignment(Leading).BackgroundColor(ColorCardTop).Frame(Frame{}.FullWidth()).Padding(Padding{Left: L20, Right: L20, Top: L12, Bottom: L12})),
+		If(c.title != nil, HStack(c.title, Spacer(), accessibility.Accessible(c.titleX).Label(rstring.ActionDialogClose.Get(ctx.Window()))).
+			Alignment(Leading).
+			BackgroundColor(ColorCardTop).
+			Frame(Frame{}.FullWidth().PreventShrink()).
+			Padding(Padding{Left: wideOr(L20, L8), Right: wideOr(L20, L8), Top: tallOr(L12, L4), Bottom: tallOr(L12, L4)}),
+		),
 		VStack(
 			c.preBody,
-			c.body,
+			ScrollView(
+				c.body,
+			),
 		).
-			Frame(Frame{Width: Full, MaxHeight: c.frame.MaxHeight}). // TODO strange mix of layout...
-			Padding(Padding{Left: L20, Top: L16, Right: L20, Bottom: L20}),
+			// the minimum height of 0 lets the body shrink, if the dialog reaches its maximum height
+			Frame(Frame{Width: Full, MinHeight: "0px", MaxHeight: unlimitedWhenCompact(c.frame.MaxHeight)}). // TODO strange mix of layout...
+			Padding(Padding{Left: wideOr(L20, L8), Top: tallOr(L16, L8), Right: wideOr(L20, L8), Bottom: tallOr(L20, L8)}),
 
 		// footer must spawn without padding
 		If(c.footer != nil, HStack(c.footer).
 			Alignment(Trailing).
 			BackgroundColor(ColorCardFooter).
-			Padding(Padding{}.Horizontal(L16)).
-			Frame(Frame{Width: Full, Height: L60, MinHeight: L60}),
+			Padding(Padding{}.Horizontal(wideOr(L16, L8))).
+			Frame(Frame{Width: Full, Height: footerHeight, MinHeight: footerHeight}.PreventShrink()),
 		),
 	).
 		HtmlTag("dialog").
 		BackgroundColor(ColorCardBody).
-		Border(Border{}.Radius(L20).Elevate(4)).
-		Frame(Frame{Height: c.frame.Height, MinWidth: c.frame.MinWidth, Width: c.frame.Width, MaxWidth: "calc(100% - 2rem)"}) // TODO ... this looks wrong
+		Border(Border{}.Radius(Length("calc(min(" + string(tallOr(L20, L8)) + ", " + string(wideOr(L20, L8)) + "))")).Elevate(4)).
+		Frame(Frame{
+			Height:    c.frame.Height,
+			MinWidth:  c.frame.MinWidth,
+			Width:     c.frame.Width,
+			MaxWidth:  Length("calc(100% - 2 * " + wideOnly("1rem") + ")"), // TODO ... this looks wrong
+			MaxHeight: Length("calc(100dvh - 2 * " + tallOnly("1rem") + ")"),
+		})
 
 	if c.disableBoxLayout {
 		return stack.Render(ctx)
@@ -128,7 +148,90 @@ func (c TDialog) Render(ctx core.RenderContext) proto.Component {
 
 	dlg := BoxAlign(c.alignment, stack).
 		DisableOutsidePointerEvents(true).
-		BackgroundColor(Color("#000000").WithTransparency(40)).Padding(c.modalPadding)
+		BackgroundColor(Color("#000000").WithTransparency(40)).Padding(dropWhenCompact(c.modalPadding))
 
 	return dlg.Render(ctx)
+}
+
+// A dialog is compact on a viewport below these sizes, e.g. at a browser zoom of 400 %. A compact dialog drops its
+// spacing to the screen edges and shrinks its header, footer and paddings, so that its content remains visible.
+// The dialog switches between both layouts by CSS math functions, so that it follows the viewport without rendering.
+const (
+	dialogCompactHeight = "30rem"
+	dialogCompactWidth  = "22rem"
+
+	// a step from zero to the actual value, the factor just has to be large enough to make the transition invisible
+	dialogCompactStep = "1000"
+)
+
+// DialogBodyFullHeight is the height for the body of a dialog, which fills the dialog up to its default maximum
+// height. On a compact viewport, the body takes the room, which is left by the header and footer of the dialog.
+const DialogBodyFullHeight Length = "calc(max(100dvh - 12rem, clamp(0px, (" + dialogCompactHeight + " - 100dvh) * " + dialogCompactStep + ", 100dvh)))"
+
+// tallOnly returns a CSS math expression, which is l on a viewport higher than dialogCompactHeight and 0 otherwise.
+func tallOnly(l string) string {
+	return "clamp(0px, (100dvh - " + dialogCompactHeight + ") * " + dialogCompactStep + ", " + l + ")"
+}
+
+// wideOnly returns a CSS math expression, which is l on a viewport wider than dialogCompactWidth and 0 otherwise.
+func wideOnly(l string) string {
+	return "clamp(0px, (100dvw - " + dialogCompactWidth + ") * " + dialogCompactStep + ", " + l + ")"
+}
+
+// tallOr returns normal on a viewport higher than dialogCompactHeight and compact otherwise. Both must be plain
+// lengths and normal must not be smaller than compact.
+func tallOr(normal, compact Length) Length {
+	return Length("calc(" + string(compact) + " + " + tallOnly(string(normal)+" - "+string(compact)) + ")")
+}
+
+// wideOr returns normal on a viewport wider than dialogCompactWidth and compact otherwise. Both must be plain
+// lengths and normal must not be smaller than compact.
+func wideOr(normal, compact Length) Length {
+	return Length("calc(" + string(compact) + " + " + wideOnly(string(normal)+" - "+string(compact)) + ")")
+}
+
+// unlimitedWhenCompact keeps the given maximum height on a viewport higher than dialogCompactHeight and lifts it
+// otherwise, so that only the maximum height of the dialog itself applies.
+func unlimitedWhenCompact(maxHeight Length) Length {
+	v, ok := cssMathOperand(maxHeight)
+	if !ok {
+		return maxHeight
+	}
+
+	return Length("calc(max(" + v + ", clamp(0px, (" + dialogCompactHeight + " - 100dvh) * " + dialogCompactStep + ", 100dvh)))")
+}
+
+// dropWhenCompact removes the vertical padding on a viewport below dialogCompactHeight and the horizontal padding
+// on a viewport below dialogCompactWidth.
+func dropWhenCompact(p Padding) Padding {
+	drop := func(l Length, only func(string) string) Length {
+		v, ok := cssMathOperand(l)
+		if !ok || strings.HasPrefix(v, "-") {
+			// negative paddings are margins, which are kept
+			return l
+		}
+
+		return Length("calc(" + only(v) + ")")
+	}
+
+	return Padding{
+		Top:    drop(p.Top, tallOnly),
+		Bottom: drop(p.Bottom, tallOnly),
+		Left:   drop(p.Left, wideOnly),
+		Right:  drop(p.Right, wideOnly),
+	}
+}
+
+// cssMathOperand returns the CSS value of the given length for the use within a CSS math function, like the
+// frontend interprets it. It returns false for an empty length or a keyword like auto.
+func cssMathOperand(l Length) (string, bool) {
+	v := strings.TrimSpace(string(l))
+	switch {
+	case v == "" || v == "auto" || v == "none":
+		return "", false
+	case strings.HasPrefix(v, "calc"), strings.HasPrefix(v, "-"), v[0] == '.', v[0] >= '0' && v[0] <= '9':
+		return v, true
+	default:
+		return "var(--" + v + ")", true
+	}
 }

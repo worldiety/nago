@@ -274,7 +274,7 @@ func (t TDialog) Render(ctx core.RenderContext) core.RenderNode {
 
 	var fixHeight ui.Length
 	if options.height == ui.Full {
-		fixHeight = "calc(100dvh - 12rem)"
+		fixHeight = ui.DialogBodyFullHeight
 	}
 
 	modal := ui.Modal(
