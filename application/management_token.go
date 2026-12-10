@@ -186,7 +186,7 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 				return sections
 			}
 
-			return insertAccountEntry(sections, uiuser.SectionAccount, uiuser.AccountEntryModel{
+			return uiuser.InsertEntry(sections, uiuser.SectionAccount, uiuser.EntryTheme, uiuser.Entry{
 				ID: uitoken.EntryMyTokens,
 				View: uiuser.AccountAction(flowbiteOutline.Code, "Access Tokens verwalten", func() {
 					wnd.Navigation().ForwardTo(myTokens, nil)
@@ -217,21 +217,6 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 	}
 
 	return *c.tokenManagement, nil
-}
-
-// insertAccountEntry appends entry to the section with the given ID, or leaves sections as they are, if there is
-// none. It returns new slices, the caller may still hold sections.
-func insertAccountEntry(sections []uiuser.AccountSectionModel, id uiuser.AccountSectionID, entry uiuser.AccountEntryModel) []uiuser.AccountSectionModel {
-	res := make([]uiuser.AccountSectionModel, 0, len(sections))
-	for _, section := range sections {
-		if section.ID == id {
-			section.Entries = append(slices.Clone(section.Entries), entry)
-		}
-
-		res = append(res, section)
-	}
-
-	return res
 }
 
 // apiDocPath is the documentation of the OpenAPI document of the application: a frontend like pkg/stoplight below
