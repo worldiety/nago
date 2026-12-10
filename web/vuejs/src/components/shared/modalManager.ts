@@ -1,3 +1,5 @@
+import { DOCK_CONTAINER_ID } from '@/components/shared/dock';
+
 type ScrollEvent = WheelEvent | TouchEvent;
 
 // the element which had the focus before a dialog has been opened. The id is kept, because a rendering may replace
@@ -8,8 +10,11 @@ export interface DialogOpener {
 }
 
 export class ModalManager {
-	// containers which must stay interactive, even if a dialog is open
-	static readonly keepInteractiveSelector = '#ora-notifications';
+	// containers which must stay interactive, even if a dialog is open: the notifications and the docks (see dock.ts)
+	static readonly keepInteractiveSelector = `#ora-notifications, #${DOCK_CONTAINER_ID}`;
+
+	// containers, in which the tab key is not trapped at all
+	private static readonly untrappedSelector = '#ora-notifications';
 
 	private static openModalCount = 0;
 
@@ -217,7 +222,8 @@ export class ModalManager {
 		);
 	}
 
-	// keeps the tab order cycling within the topmost dialog.
+	// keeps the tab order cycling within the topmost dialog and the docks, which follow it in document order. Without
+	// a dock, the tab order cycles within the dialog alone.
 	private static onTabKeydown(e: KeyboardEvent): void {
 		if (e.key !== 'Tab' || e.defaultPrevented) return;
 
@@ -225,9 +231,13 @@ export class ModalManager {
 		if (!container) return;
 
 		const active = document.activeElement;
-		if (active instanceof Element && active.closest(ModalManager.keepInteractiveSelector)) return;
+		if (active instanceof Element && active.closest(ModalManager.untrappedSelector)) return;
 
-		const tabbables = ModalManager.getTabbableElements(container);
+		const regions: HTMLElement[] = [container];
+		const dock = document.getElementById(DOCK_CONTAINER_ID);
+		if (dock) regions.push(dock);
+
+		const tabbables = regions.flatMap((region) => ModalManager.getTabbableElements(region));
 		if (tabbables.length === 0) {
 			e.preventDefault();
 			return;
@@ -235,14 +245,14 @@ export class ModalManager {
 
 		const first = tabbables[0];
 		const last = tabbables[tabbables.length - 1];
-		const insideDialog = active instanceof Node && container.contains(active);
+		const insideDialog = active instanceof Node && regions.some((region) => region.contains(active));
 
 		if (!insideDialog) {
 			e.preventDefault();
 			(e.shiftKey ? last : first).focus();
 		} else if (!tabbables.includes(active as HTMLElement)) {
 			// the focus is on a non-tabbable element, e.g. the start of the dialog content. The browser would continue
-			// with the neighbouring tabbable element in document order, which may be outside of the dialog.
+			// with the neighbouring tabbable element in document order, which may be outside of the dialog and docks.
 			e.preventDefault();
 			ModalManager.neighbourTabbable(tabbables, active as Element, e.shiftKey).focus();
 		} else if (e.shiftKey && active === first) {

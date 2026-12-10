@@ -165,7 +165,8 @@ type Window interface {
 
 	// Screenshot asks the frontend to capture its current render state as PNG and/or as a textual
 	// accessibility snapshot. It is intended as a feedback channel for automated agents. See
-	// [ScreenshotOptions].
+	// [ScreenshotOptions]. The capture leaves out docks and modals, which are excluded from it (see ui.Dock and
+	// ui.TModal.CaptureExcluded), and a selector never matches anything within them.
 	Screenshot(opts ScreenshotOptions) *async.Future[Screenshot]
 
 	// Bundle returns the currently localized and resolved resource bundle.

@@ -22,6 +22,8 @@ type TModal struct {
 	mtype                    proto.ModalType // modal type (default modal or overlay)
 	top, left, right, bottom Length          // optional positioning values
 	allowBackgroundScrolling bool            // whether background content can scroll while modal is open
+	width                    Length          // width of a dock column
+	captureExcluded          bool            // whether the content is left out of a screenshot
 }
 
 // Modal places the content and blocks the background controls. See also [Overlay] for a different behavior.
@@ -39,6 +41,41 @@ func Overlay(content core.View) TModal {
 // NotificationsOverlay is like Overlay, but with notifications modal type to be positions in front of other overlay
 func NotificationsOverlay(content core.View) TModal {
 	return TModal{content: content, mtype: proto.ModalTypeNotifications, allowBackgroundScrolling: true}
+}
+
+// DefaultDockWidth is the width of a [Dock] column without an explicit [TModal.Width].
+const DefaultDockWidth = L320
+
+// Dock places the content as a column at the right edge of the window over its full height, e.g. for an assistant
+// or an inspector beside the page. The frontend keeps the width of the column free for the regular content, which
+// becomes narrower, and for dialogs, their dimmed backdrop, overlays and notifications, which all stay left of the
+// column. Unlike any other content, the column stays operable while a dialog ([Modal]) is open: it is not blocked
+// for the keyboard or assistive technologies, the tab key may move the focus into it and out again, it scrolls and
+// neither a click nor a key press within it dismisses the dialog. A dialog, which would be wider than the room left
+// of the column, is shrunk to that room and scrolls within it.
+//
+// A dock never blocks the background, never locks the scrolling of the page and its dismiss request is never called,
+// thus close it by not rendering it anymore. Its content is always excluded from a screenshot, as if
+// [TModal.CaptureExcluded] was set, and an image of the whole page ends left of the column (see
+// [core.Window.Screenshot]). The column has the given [TModal.Width] or [DefaultDockWidth], but never more than the
+// window. Multiple docks are placed side by side. As long as no dock is rendered, nothing of the above changes.
+func Dock(content core.View) TModal {
+	return TModal{content: content, mtype: proto.ModalTypeDock, allowBackgroundScrolling: true}
+}
+
+// Width sets the width of a [Dock] column, e.g. [L320] or "26.25rem". Other modal types ignore it.
+func (c TModal) Width(width Length) TModal {
+	c.width = width
+	return c
+}
+
+// CaptureExcluded leaves the content of the modal out of the image and the accessibility snapshot of a screenshot
+// (see [core.Window.Screenshot] and the inspect_screen tool of the ai completion ui package), e.g. for a floating
+// assistant, which should not see itself. Everything else, e.g. a dialog or the page behind, is still captured. A
+// [Dock] is always excluded.
+func (c TModal) CaptureExcluded(excluded bool) TModal {
+	c.captureExcluded = excluded
+	return c
 }
 
 // Top sets the top offset of the modal.
@@ -89,5 +126,20 @@ func (c TModal) Render(context core.RenderContext) core.RenderNode {
 		Right:                    c.right.ora(),
 		Bottom:                   c.bottom.ora(),
 		AllowBackgroundScrolling: proto.Bool(c.allowBackgroundScrolling),
+		Width:                    c.dockWidth(),
+		CaptureExcluded:          proto.Bool(c.captureExcluded),
 	}
+}
+
+// dockWidth returns the width of the column, which only a dock has.
+func (c TModal) dockWidth() proto.Length {
+	if c.mtype != proto.ModalTypeDock {
+		return ""
+	}
+
+	if c.width == "" {
+		return DefaultDockWidth.ora()
+	}
+
+	return c.width.ora()
 }

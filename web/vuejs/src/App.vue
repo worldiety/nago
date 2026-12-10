@@ -17,6 +17,7 @@ import UiPushPermissionSheet from '@/components/UiPushPermissionSheet.vue';
 import GenericUi from '@/components/UiGeneric.vue';
 import ConnectingChannelOverlay from '@/components/overlays/ConnectingChannelOverlay.vue';
 import ConnectionLostOverlay from '@/components/overlays/ConnectionLostOverlay.vue';
+import { dockActive } from '@/components/shared/dockState';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import {
 	applyRootViewState,
@@ -328,19 +329,38 @@ function restoreFocus(id: string | undefined) {
 	<ConnectionLostOverlay v-if="!connected" />
 	<ConnectingChannelOverlay v-if="state === State.Loading" />
 
-	<div id="ora-overlay" class="modal-container fixed inset-0 pointer-events-none" style="--modal-z-index: 35"></div>
+	<!-- with a dock (see dock.ts), the containers and the content keep its width free at the right edge -->
+	<div
+		id="ora-overlay"
+		class="modal-container fixed inset-0 pointer-events-none"
+		:class="{ 'modal-container-docked': dockActive }"
+		style="--modal-z-index: 35"
+	></div>
 
-	<div id="ora-modals" class="modal-container fixed inset-0 pointer-events-none" style="--modal-z-index: 40"></div>
+	<div
+		id="ora-modals"
+		class="modal-container fixed inset-0 pointer-events-none"
+		:class="{ 'modal-container-docked': dockActive }"
+		style="--modal-z-index: 40"
+	></div>
 
 	<div
 		id="ora-notifications"
 		class="modal-container fixed inset-0 pointer-events-none"
+		:class="{ 'modal-container-docked': dockActive }"
 		style="--modal-z-index: 45"
+	></div>
+
+	<!-- the docks: above dialogs and overlays, below notifications, which keep its width free -->
+	<div
+		id="ora-dock"
+		class="modal-container fixed top-0 right-0 bottom-0 flex flex-row pointer-events-none"
+		style="--modal-z-index: 42"
 	></div>
 
 	<ui-upload></ui-upload>
 
-	<div class="bg-M1 content-container min-h-screen">
+	<div class="bg-M1 content-container min-h-screen" :class="{ 'content-container-docked': dockActive }">
 		<!--  <div>Dynamic page information: {{ page }}</div> -->
 		<div v-if="state === State.Loading">Warte auf Websocket-Verbindung...</div>
 		<div v-else-if="state === State.Error">Failed to fetch UI definition.</div>
@@ -361,5 +381,20 @@ function restoreFocus(id: string | undefined) {
 .content-container.content-container-freezed {
 	@apply fixed left-0 right-0;
 	top: var(--content-top-offset);
+}
+
+/* the container is the containing block of its fixed children, thus they keep the width of the docks free */
+.modal-container.modal-container-docked {
+	right: var(--ora-dock-width);
+	contain: layout;
+}
+
+.content-container.content-container-docked {
+	margin-right: var(--ora-dock-width);
+}
+
+.content-container.content-container-freezed.content-container-docked {
+	margin-right: 0;
+	right: var(--ora-dock-width);
 }
 </style>

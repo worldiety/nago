@@ -34,6 +34,16 @@
     "8": {
       "name": "AllowBackgroundScrolling",
       "type": "Bool"
+    },
+    "9": {
+      "doc": "Width is the width of a column of ModalTypeDock. Other modal types ignore it.",
+      "name": "Width",
+      "type": "Length"
+    },
+    "10": {
+      "doc": "CaptureExcluded removes the content of the modal from the image and the accessibility snapshot of a CallScreenshot. The content of a ModalTypeDock is always excluded.",
+      "name": "CaptureExcluded",
+      "type": "Bool"
     }
   }
 }

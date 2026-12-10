@@ -8,6 +8,7 @@
  */
 import { domToCanvas } from 'modern-screenshot';
 import { nextTick } from 'vue';
+import { DOCK_CONTAINER_ID, isCaptureExcluded, isCaptureExcludedRoot } from '@/components/shared/dock';
 
 /**
  * DEFAULT_MAX_EDGE is the largest edge typical vision models process without downscaling it themselves.
@@ -32,13 +33,16 @@ export interface CaptureResult {
  * capture renders the current DOM (or the element matched by selector) into a PNG and/or an accessibility
  * snapshot. The PNG is produced by re-rendering the DOM through an SVG foreignObject, thus it is an
  * approximation: cross-origin images without CORS, iframes and videos may be missing.
+ *
+ * The docks and all elements marked as excluded (see dock.ts) are left out of both, as if they did not exist: the
+ * selector never matches them and an image of the whole page ends left of the docks.
  */
 export async function capture(opts: CaptureOptions): Promise<CaptureResult> {
 	await settle();
 
 	let target: Element | null = document.body;
 	if (opts.selector) {
-		target = document.querySelector(opts.selector);
+		target = firstCapturable(document.querySelectorAll(opts.selector));
 		if (!target) {
 			throw new Error(`no element matches selector ${JSON.stringify(opts.selector)}`);
 		}
@@ -55,15 +59,23 @@ export async function capture(opts: CaptureOptions): Promise<CaptureResult> {
 		const rect = el.getBoundingClientRect();
 		const w = Math.max(1, Math.ceil(Math.max(rect.width, el === document.body ? window.innerWidth : 0)));
 		const h = Math.max(1, Math.ceil(Math.max(rect.height, el === document.body ? window.innerHeight : 0)));
-		const maxEdge = opts.maxEdge && opts.maxEdge > 0 ? opts.maxEdge : DEFAULT_MAX_EDGE;
-		const scale = Math.min(window.devicePixelRatio || 1, maxEdge / Math.max(w, h));
 
-		const canvas = await domToCanvas(el, {
+		// the docks are left out, thus an image of the whole page ends left of them instead of showing an empty column
+		const visibleW = el === document.body ? Math.max(1, w - dockWidthPx()) : w;
+		const maxEdge = opts.maxEdge && opts.maxEdge > 0 ? opts.maxEdge : DEFAULT_MAX_EDGE;
+		const scale = Math.min(window.devicePixelRatio || 1, maxEdge / Math.max(visibleW, h));
+
+		let canvas = await domToCanvas(el, {
 			width: w,
 			height: h,
 			scale,
 			backgroundColor: backgroundOf(el),
+			filter: (node) => !(node instanceof Element && isCaptureExcludedRoot(node)),
 		});
+
+		if (visibleW < w) {
+			canvas = cropWidth(canvas, Math.max(1, Math.round(visibleW * scale)));
+		}
 
 		const dataUrl = canvas.toDataURL('image/png');
 		res.pngBase64 = dataUrl.substring(dataUrl.indexOf(',') + 1);
@@ -72,6 +84,32 @@ export async function capture(opts: CaptureOptions): Promise<CaptureResult> {
 	}
 
 	return res;
+}
+
+/** firstCapturable returns the first element, which a capture does not leave out. */
+function firstCapturable(candidates: NodeListOf<Element>): Element | null {
+	for (const el of Array.from(candidates)) {
+		if (!isCaptureExcluded(el)) return el;
+	}
+
+	return null;
+}
+
+/** dockWidthPx returns the width of all docks in css pixels, which is zero without a dock. */
+function dockWidthPx(): number {
+	const dock = document.getElementById(DOCK_CONTAINER_ID);
+	return dock ? dock.getBoundingClientRect().width : 0;
+}
+
+/** cropWidth returns a canvas with the left part of the given canvas of the given width in device pixels. */
+function cropWidth(src: HTMLCanvasElement, width: number): HTMLCanvasElement {
+	if (width >= src.width) return src;
+
+	const dst = document.createElement('canvas');
+	dst.width = width;
+	dst.height = src.height;
+	dst.getContext('2d')?.drawImage(src, 0, 0, width, src.height, 0, 0, width, src.height);
+	return dst;
 }
 
 /**
@@ -114,7 +152,8 @@ function backgroundOf(el: Element): string | undefined {
 /**
  * ariaSnapshot renders an indented YAML-like tree of the accessible structure below root, similar to the aria
  * snapshot of Playwright. Elements without a semantic role are flattened into their parent, so the result
- * contains what a user perceives and not how the DOM is nested.
+ * contains what a user perceives and not how the DOM is nested. Excluded elements (CAPTURE_EXCLUDED_SELECTOR of
+ * dock.ts) are left out together with their descendants.
  */
 export function ariaSnapshot(root: Element): string {
 	const lines: string[] = [];
@@ -187,7 +226,7 @@ function walk(node: Node, depth: number, out: string[]) {
 		return;
 	}
 
-	if (!(node instanceof Element) || isHidden(node)) {
+	if (!(node instanceof Element) || isHidden(node) || isCaptureExcludedRoot(node)) {
 		return;
 	}
 

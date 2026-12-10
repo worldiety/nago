@@ -8,7 +8,8 @@
 -->
 
 <template>
-	<div class="fixed top-0 left-0 right-0 bg-M1 border-b border-b-M5 h-24 py-4 px-8 z-30">
+	<div class="fixed top-0 left-0 right-[var(--ora-dock-width,0px)] bg-M1 border-b border-b-M5 h-24 py-4 px-8 z-30">
+		<!-- the bar keeps the width of the docks free (dock.ts), without a dock the variable is unset -->
 		<!-- Top bar -->
 		<div class="relative flex justify-start items-center h-full">
 			<MenuIcon

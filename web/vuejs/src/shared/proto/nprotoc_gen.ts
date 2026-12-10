@@ -4627,6 +4627,8 @@ export enum ModalTypeValues {
 	ModalTypeDialog = 0,
 	ModalTypeOverlay = 1,
 	ModalTypeNotifications = 2,
+	// ModalTypeDock places the content as a column at the right edge of the window over its full height. The column stays operable while a dialog is open. Dialogs, overlays, notifications and the regular content keep its width free.
+	ModalTypeDock = 3,
 }
 
 // A Modal can be declared at any place in the composed view tree. However, these dialogs are teleported into
@@ -4650,6 +4652,12 @@ export class Modal implements Writeable, Readable, Component {
 
 	public allowBackgroundScrolling?: Bool;
 
+	// Width is the width of a column of ModalTypeDock. Other modal types ignore it.
+	public width?: Length;
+
+	// CaptureExcluded removes the content of the modal from the image and the accessibility snapshot of a CallScreenshot. The content of a ModalTypeDock is always excluded.
+	public captureExcluded?: Bool;
+
 	constructor(
 		content: Component | undefined = undefined,
 		onDismissRequest: Ptr | undefined = undefined,
@@ -4658,7 +4666,9 @@ export class Modal implements Writeable, Readable, Component {
 		left: Length | undefined = undefined,
 		right: Length | undefined = undefined,
 		bottom: Length | undefined = undefined,
-		allowBackgroundScrolling: Bool | undefined = undefined
+		allowBackgroundScrolling: Bool | undefined = undefined,
+		width: Length | undefined = undefined,
+		captureExcluded: Bool | undefined = undefined
 	) {
 		this.content = content;
 		this.onDismissRequest = onDismissRequest;
@@ -4668,6 +4678,8 @@ export class Modal implements Writeable, Readable, Component {
 		this.right = right;
 		this.bottom = bottom;
 		this.allowBackgroundScrolling = allowBackgroundScrolling;
+		this.width = width;
+		this.captureExcluded = captureExcluded;
 	}
 
 	read(reader: BinaryReader): void {
@@ -4713,6 +4725,14 @@ export class Modal implements Writeable, Readable, Component {
 					this.allowBackgroundScrolling = readBool(reader);
 					break;
 				}
+				case 9: {
+					this.width = readString(reader);
+					break;
+				}
+				case 10: {
+					this.captureExcluded = readBool(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -4730,6 +4750,8 @@ export class Modal implements Writeable, Readable, Component {
 			this.right !== undefined,
 			this.bottom !== undefined,
 			this.allowBackgroundScrolling !== undefined,
+			this.width !== undefined,
+			this.captureExcluded !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -4768,6 +4790,14 @@ export class Modal implements Writeable, Readable, Component {
 			writer.writeFieldHeader(Shapes.UVARINT, 8);
 			writeBool(writer, this.allowBackgroundScrolling!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[9]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 9);
+			writeString(writer, this.width!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[10]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 10);
+			writeBool(writer, this.captureExcluded!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -4779,7 +4809,9 @@ export class Modal implements Writeable, Readable, Component {
 			this.left === undefined &&
 			this.right === undefined &&
 			this.bottom === undefined &&
-			this.allowBackgroundScrolling === undefined
+			this.allowBackgroundScrolling === undefined &&
+			this.width === undefined &&
+			this.captureExcluded === undefined
 		);
 	}
 
@@ -4792,6 +4824,8 @@ export class Modal implements Writeable, Readable, Component {
 		this.right = undefined;
 		this.bottom = undefined;
 		this.allowBackgroundScrolling = undefined;
+		this.width = undefined;
+		this.captureExcluded = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {

@@ -4424,6 +4424,8 @@ const (
 	ModalTypeDialog        ModalType = 0
 	ModalTypeOverlay       ModalType = 1
 	ModalTypeNotifications ModalType = 2
+	// ModalTypeDock places the content as a column at the right edge of the window over its full height. The column stays operable while a dialog is open. Dialogs, overlays, notifications and the regular content keep its width free.
+	ModalTypeDock ModalType = 3
 )
 
 func (v *ModalType) write(r *BinaryWriter) error {
@@ -4459,10 +4461,14 @@ type Modal struct {
 	Right                    Length
 	Bottom                   Length
 	AllowBackgroundScrolling Bool
+	// Width is the width of a column of ModalTypeDock. Other modal types ignore it.
+	Width Length
+	// CaptureExcluded removes the content of the modal from the image and the accessibility snapshot of a CallScreenshot. The content of a ModalTypeDock is always excluded.
+	CaptureExcluded Bool
 }
 
 func (v *Modal) write(w *BinaryWriter) error {
-	var fields [9]bool
+	var fields [11]bool
 	fields[1] = v.Content != nil && !v.Content.IsZero()
 	fields[2] = !v.OnDismissRequest.IsZero()
 	fields[3] = !v.ModalType.IsZero()
@@ -4471,6 +4477,8 @@ func (v *Modal) write(w *BinaryWriter) error {
 	fields[6] = !v.Right.IsZero()
 	fields[7] = !v.Bottom.IsZero()
 	fields[8] = !v.AllowBackgroundScrolling.IsZero()
+	fields[9] = !v.Width.IsZero()
+	fields[10] = !v.CaptureExcluded.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -4552,6 +4560,22 @@ func (v *Modal) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[9] {
+		if err := w.writeFieldHeader(byteSlice, 9); err != nil {
+			return err
+		}
+		if err := v.Width.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[10] {
+		if err := w.writeFieldHeader(uvarint, 10); err != nil {
+			return err
+		}
+		if err := v.CaptureExcluded.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -4613,6 +4637,16 @@ func (v *Modal) read(r *BinaryReader) error {
 			}
 		case 8:
 			err := v.AllowBackgroundScrolling.read(r)
+			if err != nil {
+				return err
+			}
+		case 9:
+			err := v.Width.read(r)
+			if err != nil {
+				return err
+			}
+		case 10:
+			err := v.CaptureExcluded.read(r)
 			if err != nil {
 				return err
 			}
@@ -29710,13 +29744,15 @@ func (v *Modal) reset() {
 	v.Right.reset()
 	v.Bottom.reset()
 	v.AllowBackgroundScrolling.reset()
+	v.Width.reset()
+	v.CaptureExcluded.reset()
 }
 
 func (v *Modal) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return isZeroComponent(v.Content) && v.OnDismissRequest.IsZero() && v.ModalType.IsZero() && v.Top.IsZero() && v.Left.IsZero() && v.Right.IsZero() && v.Bottom.IsZero() && v.AllowBackgroundScrolling.IsZero()
+	return isZeroComponent(v.Content) && v.OnDismissRequest.IsZero() && v.ModalType.IsZero() && v.Top.IsZero() && v.Left.IsZero() && v.Right.IsZero() && v.Bottom.IsZero() && v.AllowBackgroundScrolling.IsZero() && v.Width.IsZero() && v.CaptureExcluded.IsZero()
 }
 
 func (v *ThemeRequested) reset() {
