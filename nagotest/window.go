@@ -61,6 +61,8 @@ type openOptions struct {
 	lean       bool
 	// staleRetries is the amount of repetitions of an action, which has been discarded as stale.
 	staleRetries int
+	// screenshots answers capture requests, see AnswerScreenshots. It is guarded by the mutex of the window.
+	screenshots ScreenshotFunc
 }
 
 // Values sets the query values of the initial route.
@@ -587,6 +589,15 @@ func (w *Window) fail(err error) {
 
 // receive is called for each event published by the scope.
 func (w *Window) receive(evt proto.NagoEvent) {
+	// an answer to the application is sent after the mutex has been released, but before the event has been delivered
+	// completely, so that a settled window within the same process has processed it as well
+	var answer func()
+	defer func() {
+		if answer != nil {
+			answer()
+		}
+	}()
+
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
 
@@ -661,6 +672,8 @@ func (w *Window) receive(evt proto.NagoEvent) {
 			w.listeners[call.Handle] = listener{ptr: evt.CallPtr, call: call}
 		case *proto.UnregisterInputEventListener:
 			delete(w.listeners, call.Handle)
+		case *proto.CallScreenshot:
+			answer = w.screenshotAnswer(evt.CallPtr, call)
 		}
 	case *proto.ClipboardWriteTextRequested:
 		w.sideEffects++
