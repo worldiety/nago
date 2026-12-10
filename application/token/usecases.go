@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"iter"
 	"sync"
-	"time"
 
 	"github.com/worldiety/i18n"
 	"github.com/worldiety/option"
@@ -49,16 +48,22 @@ type CreationData struct {
 // Create allocates a new token and returns the generated Hash and Plaintext. The Plaintext is never stored.
 type Create func(subject auth.Subject, data CreationData) (ID, Plaintext, error)
 
+// UserCreationData describes a token of its own, which a user creates for themselves, see [CreateUserToken].
 type UserCreationData struct {
-	Name        string
-	Description string
-	ValidUntil  time.Time
-	User        user.ID
+	Name        string     `label:"Name" supportingText:"Wofür der Token gedacht ist, z. B. ein Skript oder ein Werkzeug."`
+	Description string     `label:"Beschreibung"`
+	ValidUntil  xtime.Date `label:"Gültig bis" supportingText:"Optional, ab diesem Tag gilt der Token nicht mehr. Leer lassen für unbefristet."`
 }
 
-// CreateUserToken creates tokens which are inherit and follow the permissions of the given user.
-// A User can always create a Token based on his own permissions.
-type CreateUserToken func(subject auth.Subject, data UserCreationData) (Hash, Plaintext, error)
+// CreateUserToken creates a token of the subject itself, which authenticates as the subject: it has no rights of
+// its own, but inherits and follows the current permissions of the user, also when roles or groups change later. A
+// valid user can always create such a token for themselves, no permission is required, because the token cannot do
+// anything the user cannot do anyway. The plaintext is returned once and never stored.
+type CreateUserToken func(subject auth.Subject, data UserCreationData) (ID, Plaintext, error)
+
+// FindUserTokens lists the tokens of the subject itself, see [CreateUserToken]. Unlike [FindAll], it never contains
+// the tokens of others, also not for an administrator.
+type FindUserTokens func(subject auth.Subject) iter.Seq2[Token, error]
 
 // AuthenticateSubject returns always a [auth.Subject]. If the plaintext token is unknown or out of life, an invalid
 // subject is returned. Errors are only returned, if the infrastructure fails.
@@ -90,6 +95,8 @@ type ResolveTokenRights func(subject auth.Subject, id ID) (ResolvedTokenRights, 
 type Repository data.Repository[Token, ID]
 type UseCases struct {
 	Create              Create
+	CreateUserToken     CreateUserToken
+	FindUserTokens      FindUserTokens
 	Delete              Delete
 	AuthenticateSubject AuthenticateSubject
 	FindAll             FindAll
@@ -167,6 +174,8 @@ func NewUseCases(
 		Delete:              NewDelete(&mutex, repo),
 		FindAll:             NewFindAll(repo),
 		Create:              NewCreate(&mutex, repo, algo, reverseHashLookup, rdb),
+		CreateUserToken:     NewCreateUserToken(&mutex, repo, algo, reverseHashLookup),
+		FindUserTokens:      NewFindUserTokens(repo),
 		AuthenticateSubject: NewAuthenticateSubject(ctx, &mutex, repo, algo, reverseHashLookup, subjectFromUser, subjectLookup, getAnonUser, findRoleByID, rdb),
 		Rotate:              NewRotate(&mutex, repo, algo, reverseHashLookup, subjectLookup),
 		FindByID:            NewFindByID(repo),

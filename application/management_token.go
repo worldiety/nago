@@ -10,6 +10,7 @@ package application
 import (
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -22,9 +23,13 @@ import (
 	"go.wdy.de/nago/application/role"
 	"go.wdy.de/nago/application/token"
 	uitoken "go.wdy.de/nago/application/token/ui"
+	"go.wdy.de/nago/application/user"
+	uiuser "go.wdy.de/nago/application/user/ui"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/data/json"
+	"go.wdy.de/nago/pkg/events"
 	"go.wdy.de/nago/presentation/core"
+	flowbiteOutline "go.wdy.de/nago/presentation/icons/flowbite/outline"
 	"go.wdy.de/nago/presentation/ui/layout"
 )
 
@@ -132,7 +137,7 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 			UseCases: uc,
 			Pages: uitoken.Pages{
 				Tokens:   "admin/iam/tokens",
-				MyTokens: "",
+				MyTokens: "account/tokens",
 			},
 		}
 
@@ -158,9 +163,68 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 			return layout.WithBackButton(wnd, uitoken.PageCrudWithOptions(wnd, c.tokenManagement.UseCases, opts))
 		})
 
+		// every user may create tokens of their own, see token.CreateUserToken: a page below the account and an
+		// entry in the account view, which opens it
+		c.RootViewWithDecoration(c.tokenManagement.Pages.MyTokens, func(wnd core.Window) core.View {
+			var opts uitoken.PageCrudOptions
+			if c.servesAPIDoc() {
+				opts.APIDoc = apiDocPath
+			}
+
+			return layout.WithBackButton(wnd, uitoken.PageMyTokens(wnd, c.tokenManagement.UseCases, opts))
+		})
+
+		myTokens := c.tokenManagement.Pages.MyTokens
+		c.AddAccountSections(func(wnd core.Window, sections []uiuser.AccountSectionModel) []uiuser.AccountSectionModel {
+			if !wnd.Subject().Valid() {
+				return sections
+			}
+
+			return insertAccountEntry(sections, uiuser.SectionAccount, uiuser.AccountEntryModel{
+				ID: uitoken.EntryMyTokens,
+				View: uiuser.AccountAction(flowbiteOutline.Code, "Access Tokens verwalten", func() {
+					wnd.Navigation().ForwardTo(myTokens, nil)
+				}),
+			})
+		})
+
+		// the tokens of a deleted user are useless and only waste the in-memory lookup, so they go with the user
+		tokenUC := c.tokenManagement.UseCases
+		events.SubscribeFor[user.Deleted](c.EventBus(), func(evt user.Deleted) {
+			for tok, err := range tokenUC.FindAll(user.SU()) {
+				if err != nil {
+					slog.Error("cannot list the tokens of a deleted user", "user", evt.ID, "err", err)
+					return
+				}
+
+				if tok.Impersonation.UnwrapOr("") != evt.ID {
+					continue
+				}
+
+				if err := tokenUC.Delete(user.SU(), tok.ID); err != nil {
+					slog.Error("cannot delete a token of a deleted user", "user", evt.ID, "token", tok.ID, "err", err)
+				}
+			}
+		})
+
 	}
 
 	return *c.tokenManagement, nil
+}
+
+// insertAccountEntry appends entry to the section with the given ID, or leaves sections as they are, if there is
+// none. It returns new slices, the caller may still hold sections.
+func insertAccountEntry(sections []uiuser.AccountSectionModel, id uiuser.AccountSectionID, entry uiuser.AccountEntryModel) []uiuser.AccountSectionModel {
+	res := make([]uiuser.AccountSectionModel, 0, len(sections))
+	for _, section := range sections {
+		if section.ID == id {
+			section.Entries = append(slices.Clone(section.Entries), entry)
+		}
+
+		res = append(res, section)
+	}
+
+	return res
 }
 
 // apiDocPath is the documentation of the OpenAPI document of the application: a frontend like pkg/stoplight below

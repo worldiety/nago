@@ -181,7 +181,7 @@ func deleteDialog(wnd core.Window, presented *core.State[bool], token token.Toke
 	}
 
 	return alert.Dialog(
-		token.Name+" rotieren",
+		token.Name+" löschen",
 		ui.Text("Soll der Access Token '"+token.Name+"' gelöscht werden?"),
 		presented,
 		alert.Cancel(nil),

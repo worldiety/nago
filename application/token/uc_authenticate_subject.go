@@ -16,6 +16,8 @@ import (
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/std/concurrent"
+	"go.wdy.de/nago/pkg/std/tick"
+	"go.wdy.de/nago/pkg/xtime"
 )
 
 // authenticated is the subject, which [AuthenticateSubject] found for a plaintext, with the token, to which the
@@ -23,6 +25,14 @@ import (
 type authenticated struct {
 	token   ID
 	subject user.Subject
+	// validUntil is the expiry of an impersonating token. The user subject knows nothing of it, so it is checked on
+	// every authentication, also from the cache. A token with rights of its own checks its expiry in its subject.
+	validUntil xtime.Date
+}
+
+// expired reports whether a token, valid until the given date, is no longer valid, like [subject.Valid].
+func expired(validUntil xtime.Date) bool {
+	return !validUntil.IsZero() && !tick.Now(tick.Minute).Before(validUntil.Time(tick.Now(tick.Minute).Location()))
 }
 
 func NewAuthenticateSubject(
@@ -39,6 +49,10 @@ func NewAuthenticateSubject(
 ) AuthenticateSubject {
 	return func(plaintext Plaintext) (auth.Subject, error) {
 		cached, ok := subjectLookup.Get(plaintext)
+		if ok && expired(cached.validUntil) {
+			return anonUser(), nil
+		}
+
 		if ok {
 			// security note: we trade security (keeping all authenticated plaintext token in-memory) against
 			// speed. REST APIs must be as fast as possible and this is a reasonable compromise.
@@ -90,6 +104,10 @@ func NewAuthenticateSubject(
 			return s, nil
 		}
 
+		if expired(token.ValidUntil) {
+			return anonUser(), nil
+		}
+
 		uid := token.Impersonation.Unwrap()
 		optUsr, err := subjectFromUser(user.SU(), uid)
 		if err != nil {
@@ -101,7 +119,7 @@ func NewAuthenticateSubject(
 		}
 
 		usr := optUsr.Unwrap()
-		subjectLookup.Put(plaintext, authenticated{token: tid, subject: usr})
+		subjectLookup.Put(plaintext, authenticated{token: tid, subject: usr, validUntil: token.ValidUntil})
 
 		return usr, nil
 	}

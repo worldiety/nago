@@ -7,7 +7,13 @@
 
 package uitoken
 
-import "go.wdy.de/nago/presentation/core"
+import (
+	uiuser "go.wdy.de/nago/application/user/ui"
+	"go.wdy.de/nago/presentation/core"
+)
+
+// EntryMyTokens is the entry of the account view, which opens [Pages.MyTokens].
+const EntryMyTokens uiuser.AccountEntryID = "nago-account-tokens"
 
 type Pages struct {
 	Tokens   core.NavigationPath
