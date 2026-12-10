@@ -476,11 +476,12 @@ func (v *viewImpl) HasGroup(id group.ID) bool {
 	return ok
 }
 
+// Valid reports whether the user is verified and enabled. Like every other method, it reloads the user, if it was
+// changed or deleted, or after the refresh interval, so that a view, which lives long, e.g. the subject of an access
+// token in its in-memory lookup, does not stay valid for a user, who was disabled or deleted meanwhile.
 func (v *viewImpl) Valid() bool {
-	v.mutex.Lock()
-	defer v.mutex.Unlock()
-
-	return v.user.EMailVerified && v.user.Enabled()
+	usr := v.refresh()
+	return usr.EMailVerified && usr.Enabled()
 }
 
 func (v *viewImpl) Language() language.Tag {

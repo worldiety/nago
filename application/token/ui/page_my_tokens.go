@@ -18,9 +18,9 @@ import (
 	"go.wdy.de/nago/presentation/ui/form"
 )
 
-// PageMyTokens is the page of the tokens of the signed-in user: list, create, rotate and delete them. Such a token
-// acts as the user with their current permissions, see [token.CreateUserToken]. A button opens the OpenAPI
-// documentation, if opts names it.
+// PageMyTokens is the page of the tokens of the signed-in user: list, rotate and delete them, and create them with
+// [token.PermCreateUserToken]. Such a token acts as the user with their current permissions, see
+// [token.CreateUserToken]. A button opens the OpenAPI documentation, if opts names it.
 func PageMyTokens(wnd core.Window, uc token.UseCases, opts PageCrudOptions) core.View {
 	if !wnd.Subject().Valid() {
 		return alert.BannerError(user.InvalidSubjectErr)
@@ -74,15 +74,15 @@ func PageMyTokens(wnd core.Window, uc token.UseCases, opts PageCrudOptions) core
 			ui.If(opts.APIDoc != "", ui.SecondaryButton(func() {
 				core.HTTPOpen(wnd.Navigation(), opts.APIDoc, "_blank")
 			}).PreIcon(flowbiteOutline.BookOpen).AccessibilityLabel("Open API Dokumentation anzeigen")),
-			ui.PrimaryButton(func() {
+			ui.If(wnd.Subject().HasPermission(token.PermCreateUserToken), ui.PrimaryButton(func() {
 				createPresented.Set(true)
-			}).Title("Access Token erstellen"),
+			}).Title("Access Token erstellen")),
 		).FullWidth().Alignment(ui.Trailing).Gap(ui.L8),
 		ui.Table(
 			ui.TableColumn(ui.Text("Name")),
 			ui.TableColumn(ui.Text("Beschreibung")),
 			ui.TableColumn(ui.Text("Erstellt am")),
-			ui.TableColumn(ui.Text("Gültig bis")),
+			ui.TableColumn(ui.Text("Läuft ab am")),
 			ui.TableColumn(ui.Text("Optionen")),
 		).Rows(rows...),
 		ui.If(len(rows) == 0, ui.Text("Sie haben noch keine Access Tokens.")),

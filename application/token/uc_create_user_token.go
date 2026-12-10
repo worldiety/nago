@@ -18,19 +18,34 @@ import (
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/data"
+	"go.wdy.de/nago/pkg/std"
 	"go.wdy.de/nago/pkg/std/concurrent"
 )
 
 // DefaultUserTokenName names a token of a user, which was created without a name.
 const DefaultUserTokenName = "API-Token"
 
+// ErrExpiredValidUntil rejects a token of a user, which would expire today or earlier.
+var ErrExpiredValidUntil = std.NewLocalizedError("Ungültiges Ablaufdatum", "Ab dem gewählten Tag gilt der Token nicht mehr. Wählen Sie einen Tag nach heute oder lassen Sie das Feld leer.")
+
 func NewCreateUserToken(mutex *sync.Mutex, repo Repository, algo user.HashAlgorithm, reverseHashLookup *concurrent.RWMap[Hash, ID]) CreateUserToken {
 	return func(subj auth.Subject, cdata UserCreationData) (ID, Plaintext, error) {
-		// security note: no permission, but a real user: neither the anonymous subject nor a token with rights of
-		// its own, whose ID names the token and not a user. The subject of a token of a user is that user, so such
-		// a token can issue further tokens of the same user, but never gain more than the user has.
+		// security note: a real user, neither the anonymous subject nor a token with rights of its own, whose ID
+		// names the token and not a user. The subject of a token of a user is that user, so such a token can issue
+		// further tokens of the same user, but never gain more than the user has. The permission is an opt-in of the
+		// application: a token bypasses the sign-in, also a single sign-on and a second factor.
 		if !isUser(subj) {
 			return "", "", user.InvalidSubjectErr
+		}
+
+		if err := subj.Audit(PermCreateUserToken); err != nil {
+			return "", "", err
+		}
+
+		// the token is no longer valid from that day on, see expired: a day before tomorrow gives a token, which
+		// never works
+		if expired(cdata.ValidUntil) {
+			return "", "", ErrExpiredValidUntil
 		}
 
 		mutex.Lock()

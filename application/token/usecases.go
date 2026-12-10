@@ -52,13 +52,13 @@ type Create func(subject auth.Subject, data CreationData) (ID, Plaintext, error)
 type UserCreationData struct {
 	Name        string     `label:"Name" supportingText:"Wofür der Token gedacht ist, z. B. ein Skript oder ein Werkzeug."`
 	Description string     `label:"Beschreibung"`
-	ValidUntil  xtime.Date `label:"Gültig bis" supportingText:"Optional, ab diesem Tag gilt der Token nicht mehr. Leer lassen für unbefristet."`
+	ValidUntil  xtime.Date `label:"Läuft ab am" supportingText:"Optional, ab diesem Tag gilt der Token nicht mehr. Leer lassen für unbefristet."`
 }
 
 // CreateUserToken creates a token of the subject itself, which authenticates as the subject: it has no rights of
-// its own, but inherits and follows the current permissions of the user, also when roles or groups change later. A
-// valid user can always create such a token for themselves, no permission is required, because the token cannot do
-// anything the user cannot do anyway. The plaintext is returned once and never stored.
+// its own, but inherits and follows the current permissions of the user, also when roles or groups change later. It
+// requires [PermCreateUserToken], because such a token bypasses the sign-in, also a single sign-on and a second
+// factor; the token cannot do anything else the user cannot do. The plaintext is returned once and never stored.
 type CreateUserToken func(subject auth.Subject, data UserCreationData) (ID, Plaintext, error)
 
 // FindUserTokens lists the tokens of the subject itself, see [CreateUserToken]. Unlike [FindAll], it never contains
@@ -72,7 +72,8 @@ type AuthenticateSubject func(plaintext Plaintext) (auth.Subject, error)
 // Delete removes a token. A subject can always remove his tokens.
 type Delete func(subject auth.Subject, id ID) error
 
-// Rotate keeps all settings of the given token but assigns a new token.
+// Rotate keeps all settings of the given token but assigns a new token. A token, which acts as a user (see
+// [CreateUserToken]), only that user rotates, because the new plaintext would let anyone else act as the user.
 type Rotate func(subject auth.Subject, id ID) (Plaintext, error)
 
 // FindAll returns all those tokens, which are in the visible scope. At least, a valid user can always see his own

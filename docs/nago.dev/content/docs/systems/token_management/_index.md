@@ -38,20 +38,25 @@ hapi.Post[Request](api, hapi.Operation{Path: "/api/v1/events"}).
 
 ## Tokens of a user
 
-Every signed-in user can create tokens of their own with `CreateUserToken`, e.g. for a script. Such a token has no
-rights of its own: it authenticates as the user, so `AuthenticateSubject` returns the subject of the user with their
-current permissions, also after their roles or groups have changed. No permission is needed, because the token
-cannot do anything the user cannot do anyway. The anonymous subject and tokens with rights of their own cannot create
-one. A token of a user ends with its `ValidUntil` day, and the tokens of a deleted user are deleted with them.
+A user with the permission `nago.token.create_own` (`token.PermCreateUserToken`) creates tokens of their own with
+`CreateUserToken`, e.g. for a script. Such a token has no rights of its own: it authenticates as the user, so
+`AuthenticateSubject` returns the subject of the user with their current permissions, also after their roles or
+groups have changed, and none, once the user is disabled or deleted. The permission is an opt-in of the application,
+because such a token needs no sign-in, thus also no single sign-on and no second factor. The anonymous subject and
+tokens with rights of their own cannot create one.
+
+Like a token with rights of its own, a token of a user is no longer valid from its `ValidUntil` day on; a day before
+tomorrow is rejected. Only the user rotates their token, because the rotation shows the new plaintext; an
+administrator may delete it. The tokens of a deleted user are deleted with them.
 
 ## Use cases
 
 | Use case              | Description                                                                          |
 |-----------------------|--------------------------------------------------------------------------------------|
 | `Create`              | Creates a token. The plaintext is returned once and never stored.                    |
-| `CreateUserToken`     | Creates a token of the subject itself, which acts as the user. The plaintext is returned once and never stored. |
+| `CreateUserToken`     | Creates a token of the subject itself, which acts as the user, with `nago.token.create_own`. The plaintext is returned once and never stored. |
 | `FindUserTokens`      | Lists the tokens of the subject itself, never those of others.                       |
-| `Rotate`              | Issues a new secret for a token and keeps its settings. The old plaintext is invalid at once, also for requests which have authenticated with it before. |
+| `Rotate`              | Issues a new secret for a token and keeps its settings. The old plaintext is invalid at once, also for requests which have authenticated with it before. A token of a user only that user rotates. |
 | `Delete`              | Deletes a token; a subject can always delete its own tokens.                         |
 | `FindAll`             | Lists the visible tokens.                                                            |
 | `FindByID`            | Loads a token.                                                                       |
@@ -64,7 +69,8 @@ one. A token of a user ends with its `ValidUntil` day, and the tokens of a delet
 | Permission                     | Allows to                     |
 |--------------------------------|-------------------------------|
 | `nago.token.create`            | create tokens                 |
-| `nago.token.rotate`            | rotate tokens                 |
+| `nago.token.create_own`        | create tokens of their own, which act as the user |
+| `nago.token.rotate`            | rotate tokens, except those of users |
 | `nago.token.delete`            | delete tokens                 |
 | `nago.token.find_all`          | list tokens                   |
 | `nago.token.resolve_token_rights` | view the rights of a token |
@@ -76,9 +82,10 @@ The page `admin/iam/tokens` creates, rotates and deletes tokens. The admin cente
 OpenAPI documentation at `/api/doc`, if the application registers `/api/doc/spec.json`, e.g. by
 [HAPI](../hapi_management/), and serves a documentation frontend with `/api/doc/index.html`.
 
-The page `account/tokens` creates, rotates and deletes the tokens of the signed-in user. The account view shows the
-entry *Access Tokens verwalten* (`uitoken.EntryMyTokens`) in the section *Konto* to every signed-in user. Remove it
-with `uiuser.RemoveAccountEntry` in `cfg.AddAccountSections`, if the application has no use for it.
+The page `account/tokens` rotates and deletes the tokens of the signed-in user and creates them with
+`nago.token.create_own`. The account view shows the entry *Access Tokens verwalten* (`uitoken.EntryMyTokens`) in the
+section *Konto* to every user with that permission. An application, which has a page of its own at `account/tokens`,
+keeps it.
 
 ## Related
 

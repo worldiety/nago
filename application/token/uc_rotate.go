@@ -38,8 +38,7 @@ func NewRotate(mutex *sync.Mutex, repo Repository, algo user.HashAlgorithm, reve
 		}
 
 		token := optToken.Unwrap()
-		rotationAllowed := subject.HasResourcePermission(rebac.Namespace(repo.Name()), rebac.Instance(token.ID), PermRotate) || token.Impersonation.UnwrapOr("") == subject.ID()
-		if !rotationAllowed {
+		if !rotationAllowed(subject, rebac.Namespace(repo.Name()), token) {
 			return "", user.PermissionDeniedErr
 		}
 
@@ -75,4 +74,16 @@ func NewRotate(mutex *sync.Mutex, repo Repository, algo user.HashAlgorithm, reve
 
 		return plaintext, nil
 	}
+}
+
+// rotationAllowed reports whether subject may rotate the token. A token, which acts as a user, only that user
+// rotates: the rotation hands out the new plaintext, which would let anyone else act as that user. Others,
+// administrators too, may only delete it. Any other token is rotated with PermRotate on it.
+func rotationAllowed(subject auth.Subject, ns rebac.Namespace, token Token) bool {
+	if token.Impersonation.IsSome() {
+		uid := token.Impersonation.Unwrap()
+		return uid != "" && uid == subject.ID()
+	}
+
+	return subject.HasResourcePermission(ns, rebac.Instance(token.ID), PermRotate)
 }

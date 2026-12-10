@@ -163,20 +163,26 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 			return layout.WithBackButton(wnd, uitoken.PageCrudWithOptions(wnd, c.tokenManagement.UseCases, opts))
 		})
 
-		// every user may create tokens of their own, see token.CreateUserToken: a page below the account and an
-		// entry in the account view, which opens it
-		c.RootViewWithDecoration(c.tokenManagement.Pages.MyTokens, func(wnd core.Window) core.View {
-			var opts uitoken.PageCrudOptions
-			if c.servesAPIDoc() {
-				opts.APIDoc = apiDocPath
-			}
+		// a user with token.PermCreateUserToken creates tokens of their own, see token.CreateUserToken: a page below
+		// the account and an entry in the account view, which opens it
+		// an application, which has a page of that path already, keeps it
+		if c.hasRootView(c.tokenManagement.Pages.MyTokens) {
+			slog.Warn("the application has a page of its own at the path of the tokens of a user", "path", c.tokenManagement.Pages.MyTokens)
+		} else {
+			c.RootViewWithDecoration(c.tokenManagement.Pages.MyTokens, func(wnd core.Window) core.View {
+				var opts uitoken.PageCrudOptions
+				if c.servesAPIDoc() {
+					opts.APIDoc = apiDocPath
+				}
 
-			return layout.WithBackButton(wnd, uitoken.PageMyTokens(wnd, c.tokenManagement.UseCases, opts))
-		})
+				return layout.WithBackButton(wnd, uitoken.PageMyTokens(wnd, c.tokenManagement.UseCases, opts))
+			})
+		}
 
 		myTokens := c.tokenManagement.Pages.MyTokens
 		c.AddAccountSections(func(wnd core.Window, sections []uiuser.AccountSectionModel) []uiuser.AccountSectionModel {
-			if !wnd.Subject().Valid() {
+			// an opt-in of the application: only who may create tokens of their own gets the entry
+			if !wnd.Subject().Valid() || !wnd.Subject().HasPermission(token.PermCreateUserToken) {
 				return sections
 			}
 
@@ -193,8 +199,9 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 		events.SubscribeFor[user.Deleted](c.EventBus(), func(evt user.Deleted) {
 			for tok, err := range tokenUC.FindAll(user.SU()) {
 				if err != nil {
+					// the others are still deleted
 					slog.Error("cannot list the tokens of a deleted user", "user", evt.ID, "err", err)
-					return
+					continue
 				}
 
 				if tok.Impersonation.UnwrapOr("") != evt.ID {
