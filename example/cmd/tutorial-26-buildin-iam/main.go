@@ -16,12 +16,16 @@ import (
 	"go.wdy.de/nago/application/permission"
 	"go.wdy.de/nago/application/settings"
 	"go.wdy.de/nago/application/user"
+	uiuser "go.wdy.de/nago/application/user/ui"
 	cfgusercircle "go.wdy.de/nago/application/usercircle/cfg"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/std"
 	"go.wdy.de/nago/pkg/xreflect"
 	"go.wdy.de/nago/presentation/core"
+	heroSolid "go.wdy.de/nago/presentation/icons/hero/solid"
 	"go.wdy.de/nago/presentation/ui"
+	"go.wdy.de/nago/presentation/ui/alert"
+	"go.wdy.de/nago/presentation/ui/list"
 	"go.wdy.de/nago/web/vuejs"
 	"time"
 )
@@ -55,6 +59,7 @@ func main() {
 		std.Must(std.Must(cfg.UserManagement()).UseCases.EnableBootstrapAdmin(time.Now().Add(time.Hour), "%6UbRsCuM8N$auy"))
 
 		configureGDPRConsents(cfg)
+		configureProfile(cfg)
 
 		sayHello := NewSayHello()
 
@@ -138,4 +143,30 @@ func configureGDPRConsents(cfg *application.Configurator) {
 
 	// apply settings
 	option.MustZero(option.Must(cfg.SettingsManagement()).UseCases.StoreGlobal(user.SU(), usrSettings))
+}
+
+// configureProfile adds a section of its own to the profile page and an entry to its actions, see
+// uiuser.ProfileSections.
+func configureProfile(cfg *application.Configurator) {
+	cfg.AddProfileSections(func(wnd core.Window, sections []uiuser.Section) []uiuser.Section {
+		sections = uiuser.InsertSection(sections, uiuser.SectionProfile, uiuser.Section{
+			ID:    "tutorial-membership",
+			Title: "Mitgliedschaft",
+			Entries: []uiuser.Entry{
+				{ID: "tutorial-membership-state", View: ui.Text("Basis, gültig bis zum 31.12.2026")},
+			},
+		})
+
+		// the actions are a list, thus the entry is a list.Entry like nago's
+		return uiuser.InsertEntry(sections, uiuser.SectionProfileActions, uiuser.EntryProfilePassword, uiuser.Entry{
+			ID: "tutorial-export",
+			View: list.Entry().
+				Headline("Meine Daten exportieren").
+				Action(func() {
+					alert.ShowBannerMessage(wnd, alert.Message{Title: "Export", Message: "Der Export wird vorbereitet.", Intent: alert.IntentOk})
+				}).
+				Frame(ui.Frame{Height: ui.L48}.FullWidth()).
+				Trailing(ui.ImageIcon(heroSolid.ChevronRight)),
+		})
+	})
 }

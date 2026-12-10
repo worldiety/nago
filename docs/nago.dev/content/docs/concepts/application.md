@@ -41,6 +41,7 @@ an error.
 | frontend                    | `Serve(vuejs.Dist())`                                                                     |
 | pages                       | `RootView`, `RootViewWithDecoration`, `SetDecorator`, `NewScaffold`, see [Navigation](../navigation/); `AddRootViewInterceptor` shows another view instead of any page, e.g. the [onboarding](/docs/systems/onboarding_management/); `EmbeddablePages` for pages in a frame of another site, see [Session Management](/docs/systems/session_management/#pages-in-a-frame-of-another-site) |
 | account view                | `AddAccountSections`, see [User Management](/docs/systems/user_management/#account-view)  |
+| profile page                | `AddProfileSections`, `SetProfileWidth`, see [User Management](/docs/systems/user_management/#profile-page) |
 | static resources            | `Resource`, e.g. for embedded images                                                      |
 | images                      | `SetImageAccess`, see [Image Management](/docs/systems/image_management/)                 |
 | data                        | `DataDir`, `EntityStore`, `FileStore`, `NDB`, see [Persistence](../persistence/)          |

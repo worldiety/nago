@@ -12,9 +12,10 @@ import (
 	"go.wdy.de/nago/presentation/ui/alert"
 )
 
-// AccountSectionID identifies a section of the account view, AccountEntryID an entry of a section.
-type AccountSectionID string
-type AccountEntryID string
+// AccountSectionID identifies a section of the account view, AccountEntryID an entry of a section. They are the ids
+// of the sections of the profile page as well, see SectionID.
+type AccountSectionID = SectionID
+type AccountEntryID = EntryID
 
 const (
 	SectionAccount  AccountSectionID = "nago-account"  // „Konto“: EntryProfile, EntryTheme
@@ -25,18 +26,12 @@ const (
 	EntryAdminCenter AccountEntryID = "nago-settings-admin-center"
 )
 
-// AccountSectionModel is a section of the account view as data. The ID becomes the id of the rendered section.
-type AccountSectionModel struct {
-	ID      AccountSectionID
-	Title   string
-	Entries []AccountEntryModel
-}
+// AccountSectionModel is a section of the account view as data, the same as a section of the profile page, see
+// Section. The ID becomes the id of the rendered section.
+type AccountSectionModel = Section
 
-// AccountEntryModel is an entry of a section, e.g. an AccountAction or a ui.ToggleField.
-type AccountEntryModel struct {
-	ID   AccountEntryID
-	View core.View
-}
+// AccountEntryModel is an entry of a section, e.g. an AccountAction or a ui.ToggleField, see Entry.
+type AccountEntryModel = Entry
 
 // AccountSections changes the sections of the account view of wnd. It receives nago's sections in their order, or
 // what the AccountSections registered before returned, and returns the sections to show. A section without entries
@@ -46,52 +41,15 @@ type AccountSections func(wnd core.Window, sections []AccountSectionModel) []Acc
 
 // InsertAccountSection returns sections with s after the section after and after the sections which follow it up to
 // the next of nago's sections, so that several sections inserted after the same anchor keep the order of insertion.
-// If there is no such section, s comes last.
+// If there is no such section, s comes last. It is InsertSection.
 func InsertAccountSection(sections []AccountSectionModel, after AccountSectionID, s AccountSectionModel) []AccountSectionModel {
-	at := len(sections)
-	for i, section := range sections {
-		if section.ID != after {
-			continue
-		}
-
-		at = i + 1
-		for at < len(sections) && !nagoSection(sections[at].ID) {
-			at++
-		}
-
-		break
-	}
-
-	// a new slice, the caller may still hold sections
-	res := make([]AccountSectionModel, 0, len(sections)+1)
-	res = append(res, sections[:at]...)
-	res = append(res, s)
-	res = append(res, sections[at:]...)
-	return res
+	return InsertSection(sections, after, s)
 }
 
-// nagoSection reports whether id is one of nago's sections.
-func nagoSection(id AccountSectionID) bool {
-	return id == SectionAccount || id == SectionSettings
-}
-
-// RemoveAccountEntry returns sections without the entry id; a section left without entries is not shown.
+// RemoveAccountEntry returns sections without the entry id; a section left without entries is not shown. It is
+// RemoveEntry.
 func RemoveAccountEntry(sections []AccountSectionModel, id AccountEntryID) []AccountSectionModel {
-	// new slices, the caller may still hold sections and their entries
-	res := make([]AccountSectionModel, 0, len(sections))
-	for _, section := range sections {
-		entries := make([]AccountEntryModel, 0, len(section.Entries))
-		for _, entry := range section.Entries {
-			if entry.ID != id {
-				entries = append(entries, entry)
-			}
-		}
-
-		section.Entries = entries
-		res = append(res, section)
-	}
-
-	return res
+	return RemoveEntry(sections, id)
 }
 
 // AccountDialog is the dialog „Nutzerkonto“ with the AccountView of wnd, as nago's scaffold shows it, or nil while

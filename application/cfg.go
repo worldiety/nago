@@ -99,6 +99,7 @@ type Configurator struct {
 	adminManagementGroups  []func(uid auth.Subject) admin.Group
 	adminManagementMutator func(m *AdminManagement)
 	accountSections        []uiuser.AccountSections
+	profileSections        []uiuser.ProfileSections
 	sessionManagement      *SessionManagement
 	permissionManagement   *PermissionManagement
 	groupManagement        *GroupManagement

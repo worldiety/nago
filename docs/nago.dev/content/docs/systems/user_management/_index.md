@@ -197,6 +197,48 @@ The function runs on every render of the view, so keep it cheap. Several registr
 on the result of the former. A section without entries is not shown. [Web Push](../push_management/) uses it for
 its switch.
 
+The account view and the profile page share one model of sections: `uiuser.Section` with a `SectionID`, an optional
+`Title` and `Entries` of `uiuser.Entry` with an `EntryID` and a `View`. `AccountSectionModel`, `AccountEntryModel`,
+`AccountSectionID` and `AccountEntryID` are other names of the same types. `uiuser.InsertSection`,
+`InsertEntry` and `RemoveEntry` work on both; an ID, which begins with `nago-`, is nago's.
+
+## Profile page
+
+The page `account/profile` (*Mein Profil*) consists of sections as well:
+
+| Section                         | Entries                                                                                    |
+|---------------------------------|--------------------------------------------------------------------------------------------|
+| `uiuser.SectionProfile`         | `EntryProfileCard`: avatar, name, contact, roles and the edit of the contact               |
+| `uiuser.SectionProfileActions`  | `EntryProfileConsent(id)` for each consent, which is not required, and `EntryProfilePassword` |
+
+A user of a single sign-on has no actions. `cfg.AddProfileSections` changes the sections of the profile page like
+`AddAccountSections` those of the account view:
+
+```go
+cfg.AddProfileSections(func(wnd core.Window, sections []uiuser.Section) []uiuser.Section {
+	sections = uiuser.InsertSection(sections, uiuser.SectionProfile, uiuser.Section{
+		ID:    "my-membership",
+		Title: "Mitgliedschaft",
+		Entries: []uiuser.Entry{
+			{ID: "my-membership-state", View: ui.Text("Basis, gültig bis zum 31.12.2026")},
+		},
+	})
+
+	return uiuser.InsertEntry(sections, uiuser.SectionProfileActions, uiuser.EntryProfilePassword, uiuser.Entry{
+		ID:   "my-export",
+		View: list.Entry().Headline("Meine Daten exportieren").Action(export),
+	})
+})
+cfg.SetProfileWidth(ui.L880) // the page is ui.L560 wide otherwise
+```
+
+A section with a title is shown as a card with that title, its entries one below the other; a section without a
+title shows its entries as they are, e.g. a view of its own without a frame. The entries of
+`SectionProfileActions` stand in a list, thus an entry, which looks like nago's, is a `list.Entry`. `InsertEntry`
+puts an entry after the given one, first with an empty one and last with an unknown one. The heading *Mein Profil*
+stays. The function runs on every render of the page. [Tutorial: built-in IAM](/docs/examples/tutorial-26-buildin-iam/)
+adds a section and an entry.
+
 ## Related
 
 - [Tutorial: built-in IAM](/docs/examples/tutorial-26-buildin-iam/) shows the bootstrap admin, a custom

@@ -26,6 +26,7 @@ import (
 	"go.wdy.de/nago/presentation/ui"
 	"go.wdy.de/nago/presentation/ui/alert"
 	"go.wdy.de/nago/presentation/ui/avatar"
+	"go.wdy.de/nago/presentation/ui/cardlayout"
 	"go.wdy.de/nago/presentation/ui/list"
 	"golang.org/x/text/language"
 )
@@ -56,17 +57,77 @@ func ProfilePage(
 		return alert.BannerError(os.ErrNotExist)
 	}
 
+	usr := optUsr.Unwrap()
 	presentPasswordChange := core.AutoState[bool](wnd)
-	return ui.VStack(
+	sections := profileSections(wnd, pages, usr, findMyRoles, presentPasswordChange, consent)
+	if fn, ok := core.FromContext[ProfileSections](wnd.Context(), ""); ok && fn != nil {
+		sections = fn(wnd, sections)
+	}
+
+	views := []core.View{
 		passwordChangeDialog(wnd, changeMyPassword, presentPasswordChange),
 		ui.H1("Mein Profil"),
-		profileCard(wnd, pages, optUsr.Unwrap(), findMyRoles),
-		ui.IfFunc(!optUsr.Unwrap().SSO(), func() core.View {
-			return actionCard(wnd, presentPasswordChange, wnd.Subject().ID(), findUserByID, consent)
-		}),
-	).Gap(ui.L20).
+	}
+
+	for _, section := range sections {
+		if v := profileSectionView(section); v != nil {
+			views = append(views, v)
+		}
+	}
+
+	width := ui.L560
+	if w, ok := core.FromContext[ProfileWidth](wnd.Context(), ""); ok && w != "" {
+		width = ui.Length(w)
+	}
+
+	return ui.VStack(views...).Gap(ui.L20).
 		Alignment(ui.Leading).
-		Frame(ui.Frame{Width: ui.L560, MaxWidth: "100%"})
+		Frame(ui.Frame{Width: width, MaxWidth: "100%"})
+}
+
+// profileSections are nago's sections of the profile page: SectionProfile with EntryProfileCard and
+// SectionProfileActions with an entry for each consent, which is not required, and EntryProfilePassword. The actions
+// have no entries for a user of a single sign-on.
+func profileSections(wnd core.Window, pages Pages, usr user.User, findMyRoles role.FindMyRoles, presentPasswordChange *core.State[bool], consentFn user.Consent) []Section {
+	sections := []Section{
+		{
+			ID:      SectionProfile,
+			Entries: []Entry{{ID: EntryProfileCard, View: profileCard(wnd, pages, usr, findMyRoles)}},
+		},
+		{ID: SectionProfileActions},
+	}
+
+	if !usr.SSO() {
+		sections[1].Entries = actionEntries(wnd, presentPasswordChange, usr, consentFn)
+	}
+
+	return sections
+}
+
+// profileSectionView renders a section of the profile page: its entries, those of SectionProfileActions as a list,
+// within a card with the title, if it has one. A section without entries is nil.
+func profileSectionView(section Section) core.View {
+	if len(section.Entries) == 0 {
+		return nil
+	}
+
+	entries := make([]core.View, 0, len(section.Entries))
+	for _, entry := range section.Entries {
+		entries = append(entries, entry.View)
+	}
+
+	var body core.View
+	if section.ID == SectionProfileActions {
+		body = list.List(entries...).Frame(ui.Frame{}.FullWidth())
+	} else {
+		body = ui.VStack(entries...).Alignment(ui.Leading).Gap(ui.L16).FullWidth()
+	}
+
+	if section.Title != "" {
+		body = cardlayout.Card(section.Title).Body(body).Frame(ui.Frame{}.FullWidth())
+	}
+
+	return ui.VStack(body).ID(string(section.ID)).Alignment(ui.Leading).FullWidth()
 }
 
 func passwordChangeDialog(wnd core.Window, changeMyPassword user.ChangeMyPassword, presentPasswordChange *core.State[bool]) core.View {
@@ -153,21 +214,12 @@ func passwordChangeDialog(wnd core.Window, changeMyPassword user.ChangeMyPasswor
 		))
 }
 
-func actionCard(wnd core.Window, presentPasswordChange *core.State[bool], uid user.ID, findUserByID user.FindByID, consentFn user.Consent) core.View {
+// actionEntries are the entries of SectionProfileActions: a toggle for each consent, which is not required, and the
+// change of the password, if presentPasswordChange is not nil.
+func actionEntries(wnd core.Window, presentPasswordChange *core.State[bool], usr user.User, consentFn user.Consent) []Entry {
 	cfgUsers := core.GlobalSettings[user.Settings](wnd)
 
-	optUsr, err := findUserByID(wnd.Subject(), uid)
-	if err != nil {
-		alert.ShowBannerError(wnd, err)
-	}
-
-	if optUsr.IsNone() {
-		return alert.BannerError(os.ErrNotExist)
-	}
-
-	usr := optUsr.Unwrap()
-
-	var actionItems []core.View
+	var entries []Entry
 	for _, consentOption := range cfgUsers.Consents {
 		if consentOption.Required {
 			// not clear, how to handle this. Some information must never be changed or confirmed again, like
@@ -188,30 +240,55 @@ func actionCard(wnd core.Window, presentPasswordChange *core.State[bool], uid us
 				Status:   status,
 			}
 
-			if err := consentFn(wnd.Subject(), uid, consentOption.ID, action); err != nil {
+			if err := consentFn(wnd.Subject(), usr.ID, consentOption.ID, action); err != nil {
 				alert.ShowBannerError(wnd, err)
 				return
 			}
 		})
 
-		actionItems = append(actionItems, list.Entry().
-			Headline(consentOption.Profile.Label).
-			SupportingText(consentOption.Profile.SupportingText).
-			Trailing(ui.Toggle(acceptedState.Get()).InputChecked(acceptedState)))
+		entries = append(entries, Entry{
+			ID: EntryProfileConsent(consentOption.ID),
+			View: list.Entry().
+				Headline(consentOption.Profile.Label).
+				SupportingText(consentOption.Profile.SupportingText).
+				Trailing(ui.Toggle(acceptedState.Get()).InputChecked(acceptedState)),
+		})
 	}
 
 	if presentPasswordChange != nil {
-
-		actionItems = append(actionItems, list.Entry().
-			Headline("Passwort ändern").
-			Action(func() {
-				presentPasswordChange.Set(true)
-			}).
-			Frame(ui.Frame{Height: ui.L48}.FullWidth()).
-			Trailing(ui.ImageIcon(heroSolid.ChevronRight)))
+		entries = append(entries, Entry{
+			ID: EntryProfilePassword,
+			View: list.Entry().
+				Headline("Passwort ändern").
+				Action(func() {
+					presentPasswordChange.Set(true)
+				}).
+				Frame(ui.Frame{Height: ui.L48}.FullWidth()).
+				Trailing(ui.ImageIcon(heroSolid.ChevronRight)),
+		})
 	}
 
-	return list.List(actionItems...).Frame(ui.Frame{}.FullWidth())
+	return entries
+}
+
+// actionCard is the list of the consents of the user uid, and the change of the password, if presentPasswordChange
+// is not nil, e.g. for the edit of a user by an administrator.
+func actionCard(wnd core.Window, presentPasswordChange *core.State[bool], uid user.ID, findUserByID user.FindByID, consentFn user.Consent) core.View {
+	optUsr, err := findUserByID(wnd.Subject(), uid)
+	if err != nil {
+		alert.ShowBannerError(wnd, err)
+	}
+
+	if optUsr.IsNone() {
+		return alert.BannerError(os.ErrNotExist)
+	}
+
+	var views []core.View
+	for _, entry := range actionEntries(wnd, presentPasswordChange, optUsr.Unwrap(), consentFn) {
+		views = append(views, entry.View)
+	}
+
+	return list.List(views...).Frame(ui.Frame{}.FullWidth())
 }
 
 func profileCard(wnd core.Window, pages Pages, usr user.User, findMyRoles role.FindMyRoles) core.View {
