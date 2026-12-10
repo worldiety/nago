@@ -1,0 +1,244 @@
+// Copyright (c) 2026 worldiety GmbH
+//
+// This file is part of the NAGO Low-Code Platform.
+// Licensed under the terms specified in the LICENSE file.
+//
+// SPDX-License-Identifier: Custom-License
+
+package token
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/worldiety/option"
+	"go.wdy.de/nago/application/permission"
+	"go.wdy.de/nago/application/rebac"
+	"go.wdy.de/nago/application/user"
+	"go.wdy.de/nago/pkg/blob/mem"
+	"go.wdy.de/nago/pkg/data"
+	"go.wdy.de/nago/pkg/data/json"
+	"go.wdy.de/nago/pkg/std/concurrent"
+	"go.wdy.de/nago/pkg/xtime"
+)
+
+// userSubject is a signed-in user without any permission.
+type userSubject struct {
+	user.Subject // not implemented, panics
+	id           user.ID
+}
+
+func (s userSubject) ID() user.ID                      { return s.id }
+func (s userSubject) Valid() bool                      { return true }
+func (s userSubject) HasPermission(permission.ID) bool { return false }
+func (s userSubject) Audit(p permission.ID) error      { return user.PermissionDeniedError(p) }
+func (s userSubject) HasResourcePermission(rebac.Namespace, rebac.Instance, permission.ID) bool {
+	return false
+}
+
+type userTokens struct {
+	uc       UseCases
+	subjects *concurrent.RWMap[Plaintext, authenticated]
+	users    map[user.ID]user.Subject
+}
+
+func newUserTokens(t *testing.T) userTokens {
+	t.Helper()
+	var mutex sync.Mutex
+	repo := data.NewNotifyRepository(nil, Repository(json.NewSloppyJSONRepository[Token](mem.NewBlobStore("tokens"))))
+	rdb := option.Must(rebac.NewDB(mem.NewBlobStore("rebac")))
+	reverse := &concurrent.RWMap[Hash, ID]{}
+	f := userTokens{subjects: &concurrent.RWMap[Plaintext, authenticated]{}, users: map[user.ID]user.Subject{}}
+	repo.AddDeletedObserver(func(_ data.Repository[Token, ID], deleted data.Deleted[ID]) error {
+		f.subjects.DeleteFunc(func(_ Plaintext, a authenticated) bool { return a.token == deleted.ID })
+		reverse.DeleteFunc(func(_ Hash, id ID) bool { return id == deleted.ID })
+		return nil
+	})
+	fromUser := func(_ permission.Auditable, id user.ID) (option.Opt[user.Subject], error) {
+		if s, ok := f.users[id]; ok {
+			return option.Some(s), nil
+		}
+		return option.None[user.Subject](), nil
+	}
+	anon := func() user.Subject { return invalidSubject{} }
+
+	f.uc = UseCases{
+		Create:              NewCreate(&mutex, repo, user.Argon2IdMin, reverse, rdb),
+		CreateUserToken:     NewCreateUserToken(&mutex, repo, user.Argon2IdMin, reverse),
+		FindUserTokens:      NewFindUserTokens(repo),
+		FindAll:             NewFindAll(repo),
+		Delete:              NewDelete(&mutex, repo),
+		Rotate:              NewRotate(&mutex, repo, user.Argon2IdMin, reverse, f.subjects),
+		AuthenticateSubject: NewAuthenticateSubject(context.Background(), &mutex, repo, user.Argon2IdMin, reverse, fromUser, f.subjects, anon, nil, rdb),
+	}
+	return f
+}
+
+func (f userTokens) user(id user.ID) userSubject {
+	s := userSubject{id: id}
+	f.users[id] = s
+	return s
+}
+
+func (f userTokens) mine(t *testing.T, s user.Subject) []Token {
+	t.Helper()
+	var res []Token
+	for tok, err := range f.uc.FindUserTokens(s) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		res = append(res, tok)
+	}
+	return res
+}
+
+// A user without any permission creates a token, which authenticates as that user, and sees, rotates and deletes
+// only their own tokens.
+func TestCreateUserTokenActsAsUser(t *testing.T) {
+	f := newUserTokens(t)
+	alice, bob := f.user("alice"), f.user("bob")
+
+	id, plain, err := f.uc.CreateUserToken(alice, UserCreationData{Name: " script "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plain) < 16 {
+		t.Fatalf("the plaintext is too short: %q", plain)
+	}
+
+	s, err := f.uc.AuthenticateSubject(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Valid() || s.ID() != alice.ID() {
+		t.Fatalf("the token must authenticate as alice, got %v", s.ID())
+	}
+
+	mine := f.mine(t, alice)
+	if len(mine) != 1 || mine[0].ID != id || mine[0].Name != "script" || mine[0].TokenHash == nil {
+		t.Fatalf("alice must see her token: %+v", mine)
+	}
+	if len(f.mine(t, bob)) != 0 {
+		t.Fatal("bob must not see the token of alice")
+	}
+
+	if _, _, err := f.uc.CreateUserToken(bob, UserCreationData{}); err != nil {
+		t.Fatal(err)
+	}
+	if bobs := f.mine(t, bob); len(bobs) != 1 || bobs[0].Name != DefaultUserTokenName {
+		t.Fatalf("a token without a name gets the default name: %+v", bobs)
+	}
+	if _, err := f.uc.Rotate(bob, id); !errors.Is(err, user.PermissionDeniedErr) {
+		t.Fatalf("bob must not rotate the token of alice: %v", err)
+	}
+	if err := f.uc.Delete(bob, id); !errors.Is(err, user.PermissionDeniedErr) {
+		t.Fatalf("bob must not delete the token of alice: %v", err)
+	}
+
+	fresh, err := f.uc.Rotate(alice, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := f.uc.AuthenticateSubject(plain); s.Valid() {
+		t.Error("the old plaintext must be invalid after the rotation")
+	}
+	if s, _ := f.uc.AuthenticateSubject(fresh); !s.Valid() || s.ID() != alice.ID() {
+		t.Error("the rotated token must still authenticate as alice")
+	}
+
+	if err := f.uc.Delete(alice, id); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := f.uc.AuthenticateSubject(fresh); s.Valid() {
+		t.Error("the plaintext must be invalid after the deletion")
+	}
+	if len(f.mine(t, alice)) != 0 {
+		t.Error("the deleted token must be gone")
+	}
+}
+
+// Neither the anonymous subject nor a token with rights of its own creates a token of a user: the ID of such a
+// token names the token and no user.
+func TestCreateUserTokenNeedsUser(t *testing.T) {
+	f := newUserTokens(t)
+
+	_, plain, err := f.uc.Create(user.SU(), CreationData{Name: "service", Permissions: []permission.ID{PermCreate}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := f.uc.AuthenticateSubject(plain)
+	if err != nil || !service.Valid() {
+		t.Fatalf("premise: the service token authenticates: %v", err)
+	}
+
+	for name, s := range map[string]user.Subject{"anonymous": invalidSubject{}, "service token": service.(user.Subject)} {
+		if _, _, err := f.uc.CreateUserToken(s, UserCreationData{Name: "x"}); !errors.Is(err, user.InvalidSubjectErr) {
+			t.Errorf("%s must not create a token of a user: %v", name, err)
+		}
+		for _, err := range f.uc.FindUserTokens(s) {
+			if !errors.Is(err, user.InvalidSubjectErr) {
+				t.Errorf("%s must not list tokens of a user: %v", name, err)
+			}
+		}
+	}
+
+	for tok, err := range f.uc.FindAll(user.SU()) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tok.Impersonation.IsSome() {
+			t.Fatalf("no token of a user may have been created: %+v", tok)
+		}
+	}
+}
+
+// A token of a user ends with its last day: the user subject knows nothing of the expiry, so it is checked on every
+// authentication, also when the subject comes from the in-memory lookup.
+func TestUserTokenExpires(t *testing.T) {
+	f := newUserTokens(t)
+	alice := f.user("alice")
+	today := xtime.DateNow()
+	tomorrow := xtime.Date{Day: time.Now().AddDate(0, 0, 1).Day(), Month: time.Now().AddDate(0, 0, 1).Month(), Year: time.Now().AddDate(0, 0, 1).Year()}
+
+	_, expired, err := f.uc.CreateUserToken(alice, UserCreationData{Name: "expired", ValidUntil: today})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := f.uc.AuthenticateSubject(expired); s.Valid() {
+		t.Error("a token valid until today must no longer authenticate")
+	}
+
+	_, plain, err := f.uc.CreateUserToken(alice, UserCreationData{Name: "valid", ValidUntil: tomorrow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := f.uc.AuthenticateSubject(plain); !s.Valid() || s.ID() != alice.ID() {
+		t.Fatal("a token valid until tomorrow must authenticate")
+	}
+
+	// the day passes while the subject is in the lookup
+	cached, ok := f.subjects.Get(plain)
+	if !ok {
+		t.Fatal("premise: the subject is in the lookup")
+	}
+	cached.validUntil = today
+	f.subjects.Put(plain, cached)
+
+	if s, _ := f.uc.AuthenticateSubject(plain); s.Valid() {
+		t.Error("an expired token must not authenticate from the lookup")
+	}
+
+	if names := slices.Collect(func(yield func(string) bool) {
+		for tok := range f.uc.FindUserTokens(alice) {
+			if !yield(tok.Name) {
+				return
+			}
+		}
+	}); len(names) != 2 {
+		t.Errorf("expired tokens stay listed until the user deletes them: %v", names)
+	}
+}
