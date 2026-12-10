@@ -14,6 +14,7 @@ package uiuser_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -614,7 +615,10 @@ func TestAccountDialog(t *testing.T) {
 				t.Errorf("placed at the lower left %v, expected %v (alignment %v)", got, c.placed, box.Children[0].Alignment)
 			}
 
-			if box.Padding.Top != c.padding {
+			// ui.Dialog keeps the padding on a viewport of normal size and drops it on a compact one, e.g. at a high
+			// zoom level, thus the padding is a CSS expression with the given length as its normal value; without
+			// the option, there is none
+			if top := string(box.Padding.Top); c.padding == "" && top != "" || c.padding != "" && !strings.Contains(top, string(c.padding)) {
 				t.Errorf("padding of the modal %+v, expected %q", box.Padding, c.padding)
 			}
 
