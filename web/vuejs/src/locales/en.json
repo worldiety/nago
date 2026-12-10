@@ -1,4 +1,8 @@
 {
+	"datepicker": {
+		"clear": "Clear date",
+		"clearRange": "Clear range"
+	},
 	"customErrorcodes": {
 		"001": {
 			"errorMessage": "No internet connection possible. Please check your connection.",

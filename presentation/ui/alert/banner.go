@@ -54,6 +54,8 @@ type TBanner struct {
 	autoCloseTimeout time.Duration // Deprecated: Will be removed because of accessibility concerns.
 }
 
+// Banner returns a banner with the title and the message. A line break ("\n") of the message starts a new line, long
+// lines wrap at the width of the banner.
 func Banner(title, message string) TBanner {
 	return TBanner{
 		title:   title,
@@ -181,7 +183,8 @@ func (t TBanner) Render(ctx core.RenderContext) core.RenderNode {
 			),
 		).Gap(ui.L12).
 			FullWidth(),
-		ui.Text(t.message).Color(textColor),
+		// a line break of the message is kept, e.g. one line per finding, and long lines still wrap
+		ui.Text(t.message).Color(textColor).WhiteSpace(ui.WhiteSpacePreWrap),
 		ui.IfFunc(t.intent == IntentOk && t.presented != nil && t.autoCloseTimeout > 0, func() core.View {
 			targetTime := core.DerivedState[time.Time](t.presented, "ctt").Init(func() time.Time {
 				return time.Now().Add(t.autoCloseTimeout)

@@ -28,7 +28,8 @@ type TAlertBanner struct{ ref js.Ref }
 
 func (TAlertBanner) isView() {}
 
-// AlertBanner returns a banner with the title and the message. Like alert.Banner of nago.
+// AlertBanner returns a banner with the title and the message. Like alert.Banner of nago. A line break ("\n") of the
+// message starts a new line, long lines wrap at the width of the banner.
 //
 //gostrict:host
 func AlertBanner(title, message string) TAlertBanner {

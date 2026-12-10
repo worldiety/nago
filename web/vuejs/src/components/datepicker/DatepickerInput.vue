@@ -8,7 +8,7 @@
 		:no-hover-effect="true"
 		:optional="optional"
 	>
-		<div class="input-field relative z-0 !pr-10">
+		<div class="input-field relative z-0" :class="clearable ? '!pr-[4.5rem]' : '!pr-10'">
 			<div ref="datepickerInputContainer">
 				<!-- Editable start date parts -->
 				<template v-if="dateSelected">
@@ -143,9 +143,21 @@
 				{{ $t('datepicker.select') }}
 			</p>
 
+			<!-- Clear button of an optional field, which removes the selected date -->
+			<button
+				v-if="clearable"
+				type="button"
+				class="button-tertiary square small clear-right overlay-button"
+				:aria-label="`${label ?? ''} ${rangeMode ? $t('datepicker.clearRange') : $t('datepicker.clear')}`"
+				@click="onClearButtonClick"
+			>
+				<CloseIcon class="size-3" aria-hidden="true" />
+			</button>
+
 			<!-- Clickable calendar icon -->
 			<button
 				:id="id"
+				ref="calendarButton"
 				class="button-tertiary square small additional-right overlay-button"
 				tabindex="0"
 				role="button"
@@ -165,6 +177,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUpdated, ref, useTemplateRef, watch } from 'vue';
 import Calendar from '@/assets/svg/calendar.svg';
+import CloseIcon from '@/assets/svg/close.svg';
+import { CLEARED_DATE, isClearable } from '@/components/datepicker/datepickerClear';
 import {
 	type DatePart,
 	PartAdvance,
@@ -210,6 +224,7 @@ const emit = defineEmits<{
 
 const serviceAdapter = useServiceAdapter();
 const datepickerInputContainer = useTemplateRef('datepickerInputContainer');
+const calendarButton = useTemplateRef('calendarButton');
 const editableStartYear = ref<number>(0);
 const editableStartMonth = ref<number>(1);
 const editableStartDay = ref<number>(1);
@@ -240,6 +255,8 @@ const dateSelected = computed((): boolean => {
 	return !!props.selectedStartDate && (!props.rangeMode || !!props.selectedEndDate);
 });
 
+const clearable = computed((): boolean => isClearable(props.optional, props.disabled, dateSelected.value));
+
 const datepickerCalendarAriaLabel = computed((): string => {
 	if (props.rangeMode) {
 		return `${props.label ?? ''} Zeitraumauswahldialog öffnen, ${screenreaderDateFormatted.value}`;
@@ -248,6 +265,11 @@ const datepickerCalendarAriaLabel = computed((): string => {
 });
 
 const screenreaderDateFormatted = computed((): string => {
+	// an empty field holds today in its hidden parts, which must not be announced as the selected date
+	if (!dateSelected.value) {
+		return props.rangeMode ? 'Kein Zeitraum ausgewählt' : 'Kein Datum ausgewählt';
+	}
+
 	const editableStartDate = new Date(
 		editableStartYear.value,
 		editableStartMonth.value - 1,
@@ -562,6 +584,29 @@ function fixAllInputDecimals() {
 	});
 }
 
+// onClearButtonClick removes the selected date or range: the states become the zero date, which the backend shows as
+// an empty field. The button vanishes with the date, so the focus moves to the calendar button of the same field.
+function onClearButtonClick() {
+	if (!clearable.value) return;
+
+	if (props.rangeMode) {
+		serviceAdapter.sendEvent(
+			new UpdateStateValues2Requested(
+				props.inputValue,
+				CLEARED_DATE,
+				props.endInputValue,
+				CLEARED_DATE,
+				0,
+				nextRID()
+			)
+		);
+	} else {
+		serviceAdapter.sendEvent(new UpdateStateValueRequested(props.inputValue, 0, nextRID(), CLEARED_DATE));
+	}
+
+	calendarButton.value?.focus();
+}
+
 function onCalendarButtonClick() {
 	if (props.disabled) return;
 	emit('showDatepicker');
@@ -600,6 +645,10 @@ watch(dateSelected, () => nextTick(fixAllInputDecimals));
 
 .additional-right {
 	@apply absolute top-1/2 right-1.5 -translate-y-1/2;
+}
+
+.clear-right {
+	@apply absolute top-1/2 right-10 -translate-y-1/2;
 }
 
 .overlay-button {

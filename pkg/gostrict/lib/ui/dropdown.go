@@ -36,11 +36,19 @@ func Dropdown(label string, value string, options ...DropdownOption) TDropdown {
 	return TDropdown{ref: wrap(dropdown.Dropdown(label, dropdownOptionsOf(options), value))}
 }
 
-// Options sets the options.
+// Options sets the options and replaces the existing ones.
 //
 //gostrict:host
 func (c TDropdown) Options(options ...DropdownOption) TDropdown {
 	return TDropdown{ref: wrap(get[dropdown.TDropdown[string]](c.ref).Options(dropdownOptionsOf(options)))}
+}
+
+// Append appends options after the existing ones, like dropdown.TDropdown.Append of nago, also several times, e.g.
+// one in each pass of a loop over a list from the database. It returns a new dropdown; the receiver stays unchanged.
+//
+//gostrict:host
+func (c TDropdown) Append(options ...DropdownOption) TDropdown {
+	return TDropdown{ref: wrap(get[dropdown.TDropdown[string]](c.ref).Append(dropdownOptionsOf(options)...))}
 }
 
 // Label sets the label.

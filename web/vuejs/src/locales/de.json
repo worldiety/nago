@@ -101,6 +101,8 @@
 	"datepicker": {
 		"confirm": "Bestätigen",
 		"select": "Auswählen...",
+		"clear": "Datum entfernen",
+		"clearRange": "Zeitraum entfernen",
 		"overlay": {
 			"decreaseMonth": "Vorheriger Monat",
 			"increaseMonth": "Nächster Monat",

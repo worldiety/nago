@@ -118,7 +118,9 @@ func (c TDatePicker) DoubleMode(doubleMode bool) TDatePicker {
 	return c
 }
 
-// Optional sets whether a date selection is optional.
+// Optional sets whether a date selection is optional. An optional picker shows a button next to a selected date,
+// which removes it: the bound state, in a range picker both states, becomes the zero date, which [xtime.Date.IsZero]
+// reports and which the picker shows as empty.
 func (c TDatePicker) Optional(optional bool) TDatePicker {
 	c.optional = optional
 	return c

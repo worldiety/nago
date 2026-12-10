@@ -10,6 +10,7 @@ package ui
 
 import (
 	"go.wdy.de/nago/pkg/gostrict/std/js"
+	"go.wdy.de/nago/presentation/core"
 	nui "go.wdy.de/nago/presentation/ui"
 	"go.wdy.de/nago/presentation/ui/alert"
 )
@@ -78,6 +79,22 @@ func AlertClose(onSave func() bool) AlertOption {
 //gostrict:calls later
 func AlertConfirm(onSave func() bool) AlertOption {
 	return AlertOption{ref: wrap(alert.Confirm(onSave))}
+}
+
+// AlertCustom adds a button with its own title and style, which calls onClick and closes the dialog, if onClick
+// returns true, e.g. "Rechnung ausgeben" instead of AlertConfirm. Like alert.Custom of nago with a button. The custom
+// buttons follow the predefined ones in the order of their options. A click right after typing into the dialog is
+// redirected to the current button like the one of a predefined button, unless several shown buttons have the same
+// title.
+//
+//gostrict:host
+//gostrict:calls later
+func AlertCustom(title string, style ButtonStyle, onClick func() bool) AlertOption {
+	return AlertOption{ref: wrap(alert.Custom(func(closeDlg func(bool)) core.View {
+		return nui.Button(nui.ButtonStyle(style), func() {
+			closeDlg(onClick == nil || onClick())
+		}).Title(title).Key("nago.alert.custom", title)
+	}))}
 }
 
 // AlertCloseable adds a close icon button, which closes the dialog, and lets the escape key close it.

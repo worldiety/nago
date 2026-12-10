@@ -104,7 +104,8 @@ func (c TDatePicker) DoubleMode(doubleMode bool) TDatePicker {
 	return TDatePicker{ref: wrap(get[nui.TDatePicker](c.ref).DoubleMode(doubleMode))}
 }
 
-// Optional marks the field as optional.
+// Optional marks the field as optional. An optional picker shows a button next to a selected date, which removes it:
+// the state, in a range picker both states, becomes the zero Date, which the picker shows as empty.
 //
 //gostrict:host
 func (c TDatePicker) Optional(optional bool) TDatePicker {

@@ -48,6 +48,13 @@ type TDropdown[ID ~string] struct {
 	searchable     bool              // when true, the ora dropdown contains a searchbar to filter options
 	dropdownInfo   string            // short text to be shown in the ora dropdown
 	optional       bool              // indicates if the field is optional
+	tail           *optionsTail      // the owner of the end of the array of options, see TDropdown.Append
+}
+
+// optionsTail is the number of options, which are used of an array of options: a value with exactly as many options
+// owns the end of the array.
+type optionsTail struct {
+	n int
 }
 
 // Dropdown represents a user interface element which lets the user select one option from a list.
@@ -136,6 +143,30 @@ func (c TDropdown[ID]) InputValue(input *core.State[ID]) TDropdown[ID] {
 // Options sets the list of options available for selection.
 func (c TDropdown[ID]) Options(options []Option[ID]) TDropdown[ID] {
 	c.options = options
+	c.tail = nil
+	return c
+}
+
+// Append appends options after the existing ones, also several times, e.g. one in each pass of a loop over a list.
+// It returns a new dropdown; the receiver and every other value, which shares its options, stay unchanged, and so
+// does a slice passed to [Dropdown] or [TDropdown.Options]. A loop of n appends takes linear time: the value, which
+// owns the end of the shared array, appends in place, any other value copies.
+func (c TDropdown[ID]) Append(options ...Option[ID]) TDropdown[ID] {
+	if len(options) == 0 {
+		return c
+	}
+
+	if c.tail == nil || c.tail.n != len(c.options) {
+		// another value appended to the shared array already or the array belongs to the caller: copy, so that
+		// neither sees the new options
+		own := make([]Option[ID], len(c.options), len(c.options)+len(options))
+		copy(own, c.options)
+		c.options = own
+		c.tail = &optionsTail{}
+	}
+
+	c.options = append(c.options, options...)
+	c.tail.n = len(c.options)
 	return c
 }
 
