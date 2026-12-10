@@ -109,7 +109,8 @@ func TestRotateInvalidatesAuthenticatedPlaintext(t *testing.T) {
 		t.Fatalf("premise: the impersonating plaintext authenticates")
 	}
 
-	if _, err := rotate(user.SU(), tok.ID); err != nil {
+	// only the user rotates their token, see rotationAllowed
+	if _, err := rotate(userSubject{id: "someone"}, tok.ID); err != nil {
 		t.Fatal(err)
 	}
 

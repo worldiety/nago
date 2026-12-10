@@ -25,6 +25,11 @@ func NewViewOf(ctx func() context.Context, bus events.Bus, users data.NotifyRepo
 	var cachedViews concurrent.RWMap[ID, *viewImpl]
 
 	users.AddDeletedObserver(func(repository data.Repository[User, ID], deleted data.Deleted[ID]) error {
+		// a view, which is still held, e.g. by the lookup of the access tokens, reloads and finds the user gone
+		if v, ok := cachedViews.Get(deleted.ID); ok {
+			v.invalidate()
+		}
+
 		cachedViews.Delete(deleted.ID)
 		return nil
 	})

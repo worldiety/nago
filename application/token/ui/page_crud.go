@@ -64,10 +64,11 @@ func PageCrudWithOptions(wnd core.Window, uc token.UseCases, opts PageCrudOption
 					deletePresented.Set(true)
 				}).PreIcon(flowbiteOutline.TrashBin).AccessibilityLabel(tok.Name+" löschen"),
 
-				ui.SecondaryButton(func() {
+				// a token of a user only that user rotates, see token.Rotate
+				ui.If(tok.Impersonation.IsNone(), ui.SecondaryButton(func() {
 					selectedToken.Set(tok)
 					rotatePresented.Set(true)
-				}).PreIcon(flowbiteOutline.Refresh).AccessibilityLabel(tok.Name+" rotieren"),
+				}).PreIcon(flowbiteOutline.Refresh).AccessibilityLabel(tok.Name+" rotieren")),
 
 				ui.SecondaryButton(func() {
 					selectedToken.Set(tok)

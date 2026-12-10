@@ -112,6 +112,15 @@ func (c *Configurator) RootView(viewRootID core.NavigationPath, factory func(wnd
 	}
 }
 
+// hasRootView reports whether a root view is registered at the path.
+func (c *Configurator) hasRootView(viewRootID core.NavigationPath) bool {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	_, ok := c.factories[proto.RootViewID(viewRootID)]
+	return ok
+}
+
 func (c *Configurator) RootViewWithDecoration(viewRootID core.NavigationPath, factory func(wnd core.Window) core.View, opts ...RootViewOption) {
 	c.RootView(viewRootID, c.DecorateRootView(factory), opts...)
 }
