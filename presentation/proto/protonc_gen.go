@@ -11910,12 +11910,15 @@ func (v *ChartSeriesType) IsZero() bool {
 type ChartDataPoint struct {
 	X Str
 	Y Float
+	// Optional color, used to display the data point with a specific color
+	Color Color
 }
 
 func (v *ChartDataPoint) write(w *BinaryWriter) error {
-	var fields [3]bool
+	var fields [4]bool
 	fields[1] = !v.X.IsZero()
 	fields[2] = !v.Y.IsZero()
+	fields[3] = !v.Color.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -11939,6 +11942,14 @@ func (v *ChartDataPoint) write(w *BinaryWriter) error {
 			return err
 		}
 		if err := v.Y.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[3] {
+		if err := w.writeFieldHeader(byteSlice, 3); err != nil {
+			return err
+		}
+		if err := v.Color.write(w); err != nil {
 			return err
 		}
 	}
@@ -11967,6 +11978,11 @@ func (v *ChartDataPoint) read(r *BinaryReader) error {
 			if err != nil {
 				return err
 			}
+		case 3:
+			err := v.Color.read(r)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -11976,13 +11992,15 @@ type ChartSeries struct {
 	Label      Str
 	Type       ChartSeriesType
 	DataPoints ChartDataPoints
+	Color      Color
 }
 
 func (v *ChartSeries) write(w *BinaryWriter) error {
-	var fields [4]bool
+	var fields [5]bool
 	fields[1] = !v.Label.IsZero()
 	fields[2] = !v.Type.IsZero()
 	fields[3] = !v.DataPoints.IsZero()
+	fields[4] = !v.Color.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -12017,6 +12035,14 @@ func (v *ChartSeries) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[4] {
+		if err := w.writeFieldHeader(byteSlice, 4); err != nil {
+			return err
+		}
+		if err := v.Color.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -12044,6 +12070,11 @@ func (v *ChartSeries) read(r *BinaryReader) error {
 			}
 		case 3:
 			err := v.DataPoints.read(r)
+			if err != nil {
+				return err
+			}
+		case 4:
+			err := v.Color.read(r)
 			if err != nil {
 				return err
 			}
@@ -31240,26 +31271,28 @@ func (v *ChartDataPoints) reset() {
 func (v *ChartDataPoint) reset() {
 	v.X.reset()
 	v.Y.reset()
+	v.Color.reset()
 }
 
 func (v *ChartDataPoint) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.X.IsZero() && v.Y.IsZero()
+	return v.X.IsZero() && v.Y.IsZero() && v.Color.IsZero()
 }
 
 func (v *ChartSeries) reset() {
 	v.Label.reset()
 	v.Type.reset()
 	v.DataPoints.reset()
+	v.Color.reset()
 }
 
 func (v *ChartSeries) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.Label.IsZero() && v.Type.IsZero() && v.DataPoints.IsZero()
+	return v.Label.IsZero() && v.Type.IsZero() && v.DataPoints.IsZero() && v.Color.IsZero()
 }
 
 func (v *LineChartMarkers) reset() {

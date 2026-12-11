@@ -12429,9 +12429,17 @@ export class ChartDataPoint implements Writeable, Readable {
 
 	public y?: Float;
 
-	constructor(x: Str | undefined = undefined, y: Float | undefined = undefined) {
+	// Optional color, used to display the data point with a specific color
+	public color?: Color;
+
+	constructor(
+		x: Str | undefined = undefined,
+		y: Float | undefined = undefined,
+		color: Color | undefined = undefined
+	) {
 		this.x = x;
 		this.y = y;
+		this.color = color;
 	}
 
 	read(reader: BinaryReader): void {
@@ -12448,6 +12456,10 @@ export class ChartDataPoint implements Writeable, Readable {
 					this.y = readFloat(reader);
 					break;
 				}
+				case 3: {
+					this.color = readString(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -12455,7 +12467,7 @@ export class ChartDataPoint implements Writeable, Readable {
 	}
 
 	write(writer: BinaryWriter): void {
-		const fields = [false, this.x !== undefined, this.y !== undefined];
+		const fields = [false, this.x !== undefined, this.y !== undefined, this.color !== undefined];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
 		if (fields[1]) {
@@ -12466,15 +12478,20 @@ export class ChartDataPoint implements Writeable, Readable {
 			writer.writeFieldHeader(Shapes.F64, 2);
 			writeFloat(writer, this.y!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[3]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 3);
+			writeString(writer, this.color!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
-		return this.x === undefined && this.y === undefined;
+		return this.x === undefined && this.y === undefined && this.color === undefined;
 	}
 
 	reset(): void {
 		this.x = undefined;
 		this.y = undefined;
+		this.color = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {
@@ -12490,14 +12507,18 @@ export class ChartSeries implements Writeable, Readable {
 
 	public dataPoints?: ChartDataPoints;
 
+	public color?: Color;
+
 	constructor(
 		label: Str | undefined = undefined,
 		type: ChartSeriesType | undefined = undefined,
-		dataPoints: ChartDataPoints | undefined = undefined
+		dataPoints: ChartDataPoints | undefined = undefined,
+		color: Color | undefined = undefined
 	) {
 		this.label = label;
 		this.type = type;
 		this.dataPoints = dataPoints;
+		this.color = color;
 	}
 
 	read(reader: BinaryReader): void {
@@ -12519,6 +12540,10 @@ export class ChartSeries implements Writeable, Readable {
 					this.dataPoints.read(reader);
 					break;
 				}
+				case 4: {
+					this.color = readString(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -12531,6 +12556,7 @@ export class ChartSeries implements Writeable, Readable {
 			this.label !== undefined,
 			this.type !== undefined,
 			this.dataPoints !== undefined && !this.dataPoints.isZero(),
+			this.color !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -12546,13 +12572,18 @@ export class ChartSeries implements Writeable, Readable {
 			writer.writeFieldHeader(Shapes.ARRAY, 3);
 			this.dataPoints!.write(writer); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[4]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 4);
+			writeString(writer, this.color!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
 		return (
 			this.label === undefined &&
 			this.type === undefined &&
-			(this.dataPoints === undefined || this.dataPoints.isZero())
+			(this.dataPoints === undefined || this.dataPoints.isZero()) &&
+			this.color === undefined
 		);
 	}
 
@@ -12560,6 +12591,7 @@ export class ChartSeries implements Writeable, Readable {
 		this.label = undefined;
 		this.type = undefined;
 		this.dataPoints = undefined;
+		this.color = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {

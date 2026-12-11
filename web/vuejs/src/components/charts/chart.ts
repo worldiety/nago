@@ -9,7 +9,7 @@
 import { colorValue } from '@/components/shared/colors';
 import { frameCSS } from '@/components/shared/frame';
 import { activeLocale } from '@/i18n';
-import type { Chart as ChartProto, ChartSeries } from '@/shared/proto/nprotoc_gen';
+import type { Chart as ChartProto, ChartSeries, Color } from '@/shared/proto/nprotoc_gen';
 import { RoundingTypeValues } from '@/shared/proto/nprotoc_gen';
 
 // labelSize is the font size of the axis labels, the legend and the value labels, titleSize the one of the titles.
@@ -57,6 +57,7 @@ export interface CalloutRow {
 	value: string;
 	color: string;
 	kind: SwatchKind;
+	pointColor?: string;
 	detail?: string;
 }
 
@@ -245,6 +246,8 @@ export interface SeriesValues {
 	values: (number | undefined)[];
 	// categoryOf holds the category of each data point, -1 if it has none.
 	categoryOf: number[];
+	// colors holds the own color of the data point of each category, undefined where it has none.
+	colors: (string | undefined)[];
 }
 
 // seriesValues assigns the data points of the series to the categories. A data point whose X value is not a
@@ -252,6 +255,7 @@ export interface SeriesValues {
 export function seriesValues(series: ChartSeries, cats: string[], index: Map<string, number>): SeriesValues {
 	const values: (number | undefined)[] = new Array(cats.length).fill(undefined);
 	const categoryOf: number[] = [];
+	const colors: (string | undefined)[] = new Array(cats.length).fill(undefined);
 	(series.dataPoints?.value ?? []).forEach((dp, i) => {
 		const c = index.get(dp.x ?? '') ?? i;
 		if (c >= cats.length) {
@@ -260,10 +264,11 @@ export function seriesValues(series: ChartSeries, cats: string[], index: Map<str
 		}
 
 		values[c] = dp.y ?? 0;
+		colors[c] = colorValue(dp.color) || undefined;
 		categoryOf.push(c);
 	});
 
-	return { values, categoryOf };
+	return { values, categoryOf, colors };
 }
 
 export function categoryIndex(cats: string[]): Map<string, number> {
@@ -277,9 +282,14 @@ export function categoryIndex(cats: string[]): Map<string, number> {
 	return index;
 }
 
-// seriesColor returns the color of the series or slice with the given index: the colors of the chart in turn,
-// or the default palette.
-export function seriesColor(chart: ChartProto | undefined, i: number): string {
+// seriesColor returns the color of the series or slice with the given index: its own color if it has one, else the
+// deprecated colors of the chart in turn, or the default palette.
+export function seriesColor(chart: ChartProto | undefined, i: number, own?: Color): string {
+	const color = colorValue(own);
+	if (color) {
+		return color;
+	}
+
 	const colors = (chart?.colors?.value ?? []).map((c) => colorValue(c)).filter((c) => c.length > 0);
 	if (colors.length > 0) {
 		return colors[i % colors.length];

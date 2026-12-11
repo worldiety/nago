@@ -151,7 +151,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 		>
 			<div class="truncate text-[11px] opacity-70">{{ callout.title }}</div>
 			<div v-for="(row, i) in callout.rows" :key="i" class="flex items-center gap-2 text-xs leading-5">
-				<span class="chart-swatch shrink-0" :class="row.kind" :style="{ background: row.color }" />
+				<span class="flex shrink-0 justify-center" :class="{ 'w-3.5': callout.rows.some((r) => r.pointColor) }">
+					<span
+						v-if="row.pointColor"
+						class="chart-swatch line-point"
+						:style="{ 'background': row.color, '--point': row.pointColor }"
+					/>
+					<span v-else class="chart-swatch" :class="row.kind" :style="{ background: row.color }" />
+				</span>
 				<span class="truncate opacity-70">{{ row.label }}</span>
 				<span class="ml-auto pl-3 font-medium whitespace-nowrap">{{ row.value }}</span>
 				<span v-if="row.detail" class="whitespace-nowrap opacity-70">{{ row.detail }}</span>
@@ -223,6 +230,17 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 
 	&.line {
 		@apply h-0.5 w-2.5 rounded-none;
+	}
+
+	/* a piece of the line with the dot of the data point on it */
+	&.line-point {
+		@apply relative h-0.5 w-3.5 rounded-full;
+
+		&::after {
+			@apply absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full;
+			content: '';
+			background: var(--point);
+		}
 	}
 }
 </style>

@@ -1,5 +1,5 @@
 <!--
- Copyright (c) 2025 worldiety GmbH
+ Copyright (c) 2026 worldiety GmbH
 
  This file is part of the NAGO Low-Code Platform.
  Licensed under the terms specified in the LICENSE file.
@@ -57,7 +57,7 @@ const names = computed(() =>
 		(s, i) => s.label || (series.value.length > 1 ? t('chart.series', { n: i + 1 }) : t('chart.value'))
 	)
 );
-const colors = computed(() => series.value.map((_, i) => seriesColor(props.ui.chart, i)));
+const colors = computed(() => series.value.map((s, i) => seriesColor(props.ui.chart, i, s.color)));
 
 // Goal is a marker of a target value on a single bar.
 interface Goal {
@@ -179,6 +179,7 @@ interface Bar {
 	start: number;
 	end: number;
 	radius: number;
+	color: string;
 }
 
 const bars = computed<Bar[]>(() => {
@@ -222,6 +223,7 @@ const bars = computed<Bar[]>(() => {
 			const length = Math.abs(end - start);
 			const along = Math.min(start, end);
 			const radius = Math.min(3, thickness / 4, length / 2);
+			const color = d.colors[c] ?? colors.value[s];
 			if (horizontal.value) {
 				out.push({
 					series: s,
@@ -234,6 +236,7 @@ const bars = computed<Bar[]>(() => {
 					start,
 					end,
 					radius,
+					color,
 				});
 			} else {
 				out.push({
@@ -247,6 +250,7 @@ const bars = computed<Bar[]>(() => {
 					start,
 					end,
 					radius,
+					color,
 				});
 			}
 		});
@@ -386,7 +390,7 @@ const callout = computed<Callout | undefined>(() => {
 			rows.push({
 				label: names.value[s],
 				value: formatValue(v, rounding.value),
-				color: colors.value[s],
+				color: d.colors[i] ?? colors.value[s],
 				kind: 'square',
 			});
 		}
@@ -469,7 +473,7 @@ function table(): string[][] {
 						:width="num(b.w)"
 						:height="num(b.h)"
 						:rx="num(b.radius)"
-						:fill="colors[b.series]"
+						:fill="b.color"
 					/>
 				</template>
 			</g>

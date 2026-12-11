@@ -1,5 +1,5 @@
 <!--
- Copyright (c) 2025 worldiety GmbH
+ Copyright (c) 2026 worldiety GmbH
 
  This file is part of the NAGO Low-Code Platform.
  Licensed under the terms specified in the LICENSE file.
@@ -64,9 +64,11 @@ const names = computed(() =>
 		(s, i) => s.label || (series.value.length > 1 ? t('chart.series', { n: i + 1 }) : t('chart.value'))
 	)
 );
-const colors = computed(() => series.value.map((_, i) => seriesColor(props.ui.chart, i)));
+const colors = computed(() => series.value.map((s, i) => seriesColor(props.ui.chart, i, s.color)));
+// pointColor is the color of the data point of series s in category c.
+const pointColor = (s: number, c: number) => data.value[s]?.colors[c] ?? colors.value[s];
 const kinds = computed<SwatchKind[]>(() =>
-	types.value.map((type) => (type === ChartSeriesTypeValues.ChartSeriesTypeLine ? 'dot' : 'square'))
+	types.value.map((type) => (type === ChartSeriesTypeValues.ChartSeriesTypeLine ? 'line' : 'square'))
 );
 const columnSeries = computed(() =>
 	series.value.map((_, i) => i).filter((i) => types.value[i] === ChartSeriesTypeValues.ChartSeriesTypeColumn)
@@ -152,6 +154,7 @@ function shows(i: number): boolean {
 interface Column {
 	series: number;
 	value: number;
+	color: string;
 	x: number;
 	y: number;
 	w: number;
@@ -182,7 +185,16 @@ const columns = computed<Column[]>(() => {
 
 			const end = l.valuePos(v);
 			const x = l.bandStart(c) + (l.bandSize - groupWidth) / 2 + k * (thickness + gap);
-			out.push({ series: s, value: v, x, y: Math.min(base, end), w: thickness, h: Math.abs(end - base), end });
+			out.push({
+				series: s,
+				value: v,
+				color: pointColor(s, c),
+				x,
+				y: Math.min(base, end),
+				w: thickness,
+				h: Math.abs(end - base),
+				end,
+			});
 		}
 	});
 
@@ -192,6 +204,7 @@ const columns = computed<Column[]>(() => {
 interface Run {
 	points: Point[];
 	values: number[];
+	colors: string[];
 }
 
 // runs are the points of each line and area series, broken where a category has no value.
@@ -217,12 +230,13 @@ const runs = computed<Run[][]>(() => {
 			}
 
 			if (!run) {
-				run = { points: [], values: [] };
+				run = { points: [], values: [], colors: [] };
 				out.push(run);
 			}
 
 			run.points.push({ x: l.bandCenter(c), y: l.valuePos(v) });
 			run.values.push(v);
+			run.colors.push(pointColor(s, c));
 		}
 
 		return out;
@@ -233,7 +247,7 @@ interface Shape {
 	series: number;
 	line: string;
 	area: string;
-	dots: Point[];
+	dots: (Point & { color: string })[];
 }
 
 const shapes = computed<Shape[]>(() => {
@@ -252,7 +266,7 @@ const shapes = computed<Shape[]>(() => {
 				series: s,
 				line: points.length > 1 ? linePath(points, props.ui.curve) : '',
 				area: area ? areaPath(points, props.ui.curve, base) : '',
-				dots: points.length === 1 ? points : [],
+				dots: r.points.length === 1 ? [{ ...r.points[0], color: r.colors[0] }] : [],
 			};
 		});
 	});
@@ -265,7 +279,9 @@ const markers = computed(() => {
 		return [];
 	}
 
-	return runs.value.flatMap((rs, s) => rs.flatMap((run) => run.points.map((p) => ({ series: s, ...p }))));
+	return runs.value.flatMap((rs, s) =>
+		rs.flatMap((run) => run.points.map((p, k) => ({ series: s, ...p, color: run.colors[k] })))
+	);
 });
 
 interface ValueLabel extends Label {
@@ -339,7 +355,7 @@ const inspection = computed(() => {
 			return [];
 		}
 
-		return [{ series: s, x: l.bandCenter(i), y: l.valuePos(v) }];
+		return [{ series: s, x: l.bandCenter(i), y: l.valuePos(v), color: pointColor(s, i) }];
 	});
 
 	return { x, y1: l.plot.y, y2: l.plot.y + l.plot.h, dots };
@@ -359,7 +375,9 @@ const callout = computed<Callout | undefined>(() => {
 			rows.push({
 				label: names.value[s],
 				value: formatValue(v, rounding.value),
-				color: colors.value[s],
+				...(kinds.value[s] === 'line'
+					? { color: colors.value[s], pointColor: pointColor(s, i) }
+					: { color: pointColor(s, i) }),
 				kind: kinds.value[s],
 			});
 		}
@@ -472,7 +490,7 @@ function table(): string[][] {
 						:width="num(c.w)"
 						:height="num(c.h)"
 						:rx="num(Math.min(3, c.w / 4, c.h / 2))"
-						:fill="colors[c.series]"
+						:fill="c.color"
 					/>
 				</template>
 			</g>
@@ -496,7 +514,7 @@ function table(): string[][] {
 						:cx="num(p.x)"
 						:cy="num(p.y)"
 						r="2.5"
-						:fill="colors[sh.series]"
+						:fill="p.color"
 						stroke="none"
 					/>
 				</template>
@@ -508,7 +526,7 @@ function table(): string[][] {
 					:cx="num(m.x)"
 					:cy="num(m.y)"
 					:r="markerSize"
-					:fill="colors[m.series]"
+					:fill="m.color"
 				/>
 			</g>
 			<g :font-size="labelSize" fill="currentColor" fill-opacity="0.75">
@@ -534,7 +552,7 @@ function table(): string[][] {
 				/>
 				<template v-for="d in inspection.dots" :key="d.series">
 					<circle :cx="num(d.x)" :cy="num(d.y)" r="5.5" fill="var(--M1)" />
-					<circle :cx="num(d.x)" :cy="num(d.y)" r="3.5" :fill="colors[d.series]" />
+					<circle :cx="num(d.x)" :cy="num(d.y)" r="3.5" :fill="d.color" />
 				</template>
 			</g>
 			<g v-if="brushed" data-export="false" stroke="var(--I0)">
