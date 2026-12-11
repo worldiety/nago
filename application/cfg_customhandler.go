@@ -61,10 +61,7 @@ func (c *Configurator) HandleFuncSubject(pattern string, handler http2.SubjectHa
 	c.rawEndpoint = append(c.rawEndpoint, rawEndpoint{
 		pattern: pattern,
 		handler: http2.NewSessionSubjectHandlerFunc(
-			func(r *http.Request) session.ID {
-				id, _ := c.sessionIDOf(r)
-				return session.ID(id)
-			},
+			c.sessionOfRequest,
 			modSessions.UseCases.FindUserSessionByID,
 			modUsers.UseCases.SubjectFromUser,
 			modUsers.UseCases.GetAnonUser,
@@ -73,4 +70,36 @@ func (c *Configurator) HandleFuncSubject(pattern string, handler http2.SubjectHa
 	})
 
 	return nil
+}
+
+// SubjectOf returns the function, which returns the subject of the session of a request on demand, like
+// [Configurator.HandleFuncSubject] passes it to its handler, e.g. for a handler registered with
+// [Configurator.HandleFunc], which asks only for some requests. The same cookie counts, also the one of embedded
+// pages, whose session never has a user, see [Configurator.EmbeddablePages]. Without a session or its user, it
+// returns the anonymous user, and an error, if it cannot load the subject of the user, see [http2.SubjectOf]. Call it
+// while configuring, because it sets up the management of sessions and users, and keep the function for the requests.
+func (c *Configurator) SubjectOf() (http2.SubjectOf, error) {
+	modSessions, err := c.SessionManagement()
+	if err != nil {
+		return nil, err
+	}
+
+	modUsers, err := c.UserManagement()
+	if err != nil {
+		return nil, err
+	}
+
+	return http2.NewSessionSubjectOf(
+		c.sessionOfRequest,
+		modSessions.UseCases.FindUserSessionByID,
+		modUsers.UseCases.SubjectFromUser,
+		modUsers.UseCases.GetAnonUser,
+	), nil
+}
+
+// sessionOfRequest returns the session of a request to a handler of the application, see [Configurator.sessionIDOf].
+// Unlike the page and the wire, it does not take a plain cookie over into the __Host- cookie.
+func (c *Configurator) sessionOfRequest(r *http.Request) session.ID {
+	id, _ := c.sessionIDOf(r)
+	return session.ID(id)
 }

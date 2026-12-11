@@ -190,3 +190,99 @@ func TestHandleFuncSubjectOverHTTPS(t *testing.T) {
 		t.Fatalf("expected the plain cookie to be removed, got %+v", c)
 	}
 }
+
+// SubjectOf chooses the session of a request like HandleFuncSubject, over http and https, for a handler registered
+// with HandleFunc, which asks on demand.
+func TestSubjectOfLikeHandleFuncSubject(t *testing.T) {
+	var cfg *application.Configurator
+	answer := func(w http.ResponseWriter, subject auth.Subject) {
+		if !subject.Valid() {
+			_, _ = io.WriteString(w, "anonymous")
+			return
+		}
+
+		_, _ = io.WriteString(w, string(subject.ID()))
+	}
+	base := nagotest.Serve(t, func(c *application.Configurator) {
+		cfg = c
+		c.SetApplicationID("de.worldiety.subjectoftest")
+		if err := c.HandleFuncSubject("/api/whoami", func(w http.ResponseWriter, r *http.Request, subject auth.Subject) {
+			answer(w, subject)
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		subjectOf, err := c.SubjectOf()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		c.HandleFunc("/api/ondemand", func(w http.ResponseWriter, r *http.Request) {
+			subject, err := subjectOf(r)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+
+			answer(w, subject)
+		})
+	})
+
+	users := std.Must(cfg.UserManagement()).UseCases
+	sessions := std.Must(cfg.SessionManagement()).UseCases
+
+	usr, err := users.Create(user.SU(), user.ShortRegistrationUser{Firstname: "A", Lastname: "B", Email: "alice@example.com", Password: "Sup3r-Geheim!2026", PasswordRepeated: "Sup3r-Geheim!2026", Verified: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const alice = session.ID("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	const tossed = session.ID("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee")
+	if err := sessions.LoginUser(alice, usr.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	get := func(path string, https bool, cookie string) string {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, base+path, nil)
+		if https {
+			req.Header.Set("X-Forwarded-Proto", "https")
+		}
+		if cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		buf, _ := io.ReadAll(res.Body)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", path, res.StatusCode, buf)
+		}
+		return string(buf)
+	}
+
+	for _, row := range []struct {
+		name   string
+		https  bool
+		cookie string
+		want   string
+	}{
+		{name: "http without cookie", want: "anonymous"},
+		{name: "http cookie", cookie: "wdy-ora-access=" + string(alice), want: string(usr.ID)},
+		{name: "http anonymous session", cookie: "wdy-ora-access=" + string(tossed), want: "anonymous"},
+		{name: "https without cookie", https: true, want: "anonymous"},
+		{name: "https cookie", https: true, cookie: "__Host-wdy-ora-access=" + string(alice), want: string(usr.ID)},
+		{name: "https tossed next to the own cookie", https: true, cookie: "wdy-ora-access=" + string(tossed) + "; __Host-wdy-ora-access=" + string(alice), want: string(usr.ID)},
+		{name: "https tossed anonymous session", https: true, cookie: "wdy-ora-access=" + string(tossed), want: "anonymous"},
+		{name: "https logged in by an older version", https: true, cookie: "wdy-ora-access=" + string(alice), want: string(usr.ID)},
+		{name: "https ambiguous plain cookies", https: true, cookie: "wdy-ora-access=" + string(tossed) + "; wdy-ora-access=" + string(alice), want: "anonymous"},
+	} {
+		whoami := get("/api/whoami", row.https, row.cookie)
+		ondemand := get("/api/ondemand", row.https, row.cookie)
+		if ondemand != row.want || whoami != row.want {
+			t.Errorf("%s: SubjectOf %q, HandleFuncSubject %q, want %q", row.name, ondemand, whoami, row.want)
+		}
+	}
+}

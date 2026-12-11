@@ -8,6 +8,7 @@
 package http
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -40,32 +41,48 @@ func NewSubjectHandlerFunc(findSession session.FindUserSessionByID, subjectFromU
 // NewSessionSubjectHandlerFunc is like [NewSubjectHandlerFunc], but takes the session id of the request from the
 // given function. An empty id is anonymous.
 func NewSessionSubjectHandlerFunc(sessionOf func(r *http.Request) session.ID, findSession session.FindUserSessionByID, subjectFromUser user.SubjectFromUser, newAnon user.GetAnonUser, fn SubjectHandlerFunc) http.HandlerFunc {
+	subjectOf := NewSessionSubjectOf(sessionOf, findSession, subjectFromUser, newAnon)
 	return func(w http.ResponseWriter, r *http.Request) {
-		sessionID := sessionOf(r)
-		if sessionID == "" {
-			fn(w, r, newAnon())
-			return
-		}
-
-		s := findSession(sessionID)
-		optUsr := s.User()
-		if optUsr.IsNone() {
-			fn(w, r, newAnon())
-			return
-		}
-
-		optSubject, err := subjectFromUser(nil, optUsr.Unwrap())
+		subject, err := subjectOf(r)
 		if err != nil {
-			slog.Error("failed to load subject for user", "userID", optUsr.Unwrap(), "error", err)
+			slog.Error("failed to load subject for user", "error", err)
 			http.Error(w, "failed to load subject for user", http.StatusInternalServerError)
 			return
 		}
 
-		if optSubject.IsNone() {
-			fn(w, r, newAnon())
-			return
+		fn(w, r, subject)
+	}
+}
+
+// SubjectOf returns the subject of the session of a request on demand, e.g. only for some requests of a handler, see
+// [go.wdy.de/nago/application.Configurator.SubjectOf]. Without a session, or if its session has no user, it is the
+// anonymous user. A subject, which is not valid, e.g. of a disabled user, is returned as it is. An error tells, that
+// the subject of the user of the session could not be loaded.
+type SubjectOf func(r *http.Request) (auth.Subject, error)
+
+// NewSessionSubjectOf returns the subject of the session of a request like [NewSessionSubjectHandlerFunc] passes it to
+// its handler, but returns an error instead of a response with status 500.
+func NewSessionSubjectOf(sessionOf func(r *http.Request) session.ID, findSession session.FindUserSessionByID, subjectFromUser user.SubjectFromUser, newAnon user.GetAnonUser) SubjectOf {
+	return func(r *http.Request) (auth.Subject, error) {
+		sessionID := sessionOf(r)
+		if sessionID == "" {
+			return newAnon(), nil
 		}
 
-		fn(w, r, optSubject.Unwrap())
+		optUsr := findSession(sessionID).User()
+		if optUsr.IsNone() {
+			return newAnon(), nil
+		}
+
+		optSubject, err := subjectFromUser(nil, optUsr.Unwrap())
+		if err != nil {
+			return nil, fmt.Errorf("cannot load the subject of user %s: %w", optUsr.Unwrap(), err)
+		}
+
+		if optSubject.IsNone() {
+			return newAnon(), nil
+		}
+
+		return optSubject.Unwrap(), nil
 	}
 }
