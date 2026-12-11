@@ -759,6 +759,10 @@ func fieldName(f *types.Var, i int) string {
 
 // zero returns an expression, which creates the zero value of t.
 func (e *emitter) zero(t types.Type) string {
+	if isBig(t) {
+		// the zero value of a big.Int is 0, see [nilable]
+		return "0n"
+	}
 	if isStruct(t) {
 		return e.structName(t) + "$z()"
 	}

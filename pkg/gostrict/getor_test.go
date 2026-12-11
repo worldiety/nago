@@ -135,6 +135,8 @@ const orZeroSrc = `package s
 import (
 	"errors"
 
+	"go.wdy.de/nago/pkg/gostrict/std/big"
+	"go.wdy.de/nago/pkg/gostrict/std/decimal"
 	"go.wdy.de/nago/pkg/gostrict/std/dict"
 	"go.wdy.de/nago/pkg/gostrict/std/list"
 	"go.wdy.de/nago/pkg/gostrict/std/opt"
@@ -142,6 +144,37 @@ import (
 )
 
 type Out struct{ N float64 }
+
+// Line has an amount, whose zero value is 0.
+type Line struct {
+	Name   string
+	Amount decimal.Dec
+}
+
+func DecOrZero(s string) string {
+	return decimal.String(opt.OrZero(decimal.Parse(s)))
+}
+
+func dec(s string) (decimal.Dec, error) {
+	if d, ok := decimal.Parse(s); ok {
+		return d, nil
+	}
+	return decimal.FromInt32(7), errors.New("no number")
+}
+
+func DecOrZeroErr(s string) string {
+	return decimal.String(decimal.Add(opt.OrZeroErr(dec(s)), decimal.FromInt32(1)))
+}
+
+func BigOrZero(s string) string {
+	return big.String(big.Add(opt.OrZero(big.Parse(s)), big.FromInt32(1)))
+}
+
+func LineOrZero(i int32) (string, string) {
+	l := list.Of(Line{Name: "a", Amount: decimal.New(big.FromInt32(150), 2)})
+	line := opt.OrZero(l.Get(i))
+	return line.Name, decimal.String(decimal.Add(line.Amount, decimal.FromInt32(1)))
+}
 
 type ID float64
 
@@ -294,6 +327,14 @@ var orZeroRows = []getOrRow{
 	{"opt.OrZeroErr with Out{N float64}, (Out{N: 7}, error): Out{N: 0}", "OutOrZeroErr", []any{true}, []any{float64(0), true}},
 	{"opt.OrZero of a method of an interface, s.Get(1)", "IfaceOrZero", []any{int32(1)}, []any{int32(6)}},
 	{"opt.OrZero of a method of an interface, s.Get(5)", "IfaceOrZero", []any{int32(5)}, []any{int32(0)}},
+	{`opt.OrZero(decimal.Parse("-1.50"))`, "DecOrZero", []any{"-1.50"}, []any{"-1.50"}},
+	{`opt.OrZero(decimal.Parse("x")): 0`, "DecOrZero", []any{"x"}, []any{"0"}},
+	{"opt.OrZeroErr with decimal.Dec, (2.5, nil) + 1", "DecOrZeroErr", []any{"2.5"}, []any{"3.5"}},
+	{"opt.OrZeroErr with decimal.Dec, (7, error) + 1: 0 + 1, not 7 + 1", "DecOrZeroErr", []any{"x"}, []any{"1"}},
+	{`opt.OrZero(big.Parse("41")) + 1`, "BigOrZero", []any{"41"}, []any{"42"}},
+	{`opt.OrZero(big.Parse("x")) + 1`, "BigOrZero", []any{"x"}, []any{"1"}},
+	{"opt.OrZero(l.Get(0)) with a struct with a decimal.Dec field, amount + 1", "LineOrZero", []any{int32(0)}, []any{"a", "2.50"}},
+	{"opt.OrZero(l.Get(5)) with a struct with a decimal.Dec field: amount 0 + 1", "LineOrZero", []any{int32(5)}, []any{"", "1"}},
 }
 
 // getOrRun runs the rows in goja and in the vm. A program, which does not compile, fails all its rows.
@@ -337,9 +378,10 @@ type getOrRejectRow struct {
 	decls string
 }
 
-// getOrRejectRows are the rows of row 9 of the table of the contract (a list, a struct with a list field, decimal.Dec,
-// an interface), each with opt.OrZero and opt.OrZeroErr, and further types of the definition of the detail: a map, a
-// pointer, a function, a type parameter without a core type and a struct, which holds such a struct.
+// getOrRejectRows are the rows of row 9 of the table of the contract (a list, a struct with a list field, an
+// interface), each with opt.OrZero and opt.OrZeroErr, and further types of the definition of the detail: a map, a
+// pointer, a function, a type parameter without a core type and a struct, which holds such a struct. decimal.Dec was
+// a row, until the zero value of a big.Int became 0 (wokoda, review of the ERP core, 2026-12-11), see TestOrZero.
 var getOrRejectRows = []getOrRejectRow{
 	{"OrZero with a list", `
 func Run() int32 {
@@ -374,23 +416,6 @@ func row() (Row, error) {
 func Run() int32 {
 	v := opt.OrZeroErr(row())
 	return v.L.Len()
-}`},
-	{"OrZero with decimal.Dec", `
-func Run() string {
-	d := opt.OrZero(decimal.Parse("1.5"))
-	return decimal.String(d)
-}`},
-	{"OrZeroErr with decimal.Dec", `
-func dec(s string) (decimal.Dec, error) {
-	if d, ok := decimal.Parse(s); ok {
-		return d, nil
-	}
-	return decimal.Zero(), errors.New("no number")
-}
-
-func Run() string {
-	d := opt.OrZeroErr(dec("1.5"))
-	return decimal.String(d)
 }`},
 	{"OrZero with an interface", `
 type Shape interface{ Area() float64 }

@@ -17,8 +17,9 @@ func Equal(a, b big.Int, x, y decimal.Dec, p, q Amount) bool {
 		big.Cmp(a, b) == 0 || decimal.Cmp(x, y) == 0
 }
 
+// Zero returns 0: the zero value of a big.Int is 0, thus also that of a decimal.Dec.
 func Zero() decimal.Dec {
-	var d decimal.Dec // want GS032
+	var d decimal.Dec
 	return d
 }
 

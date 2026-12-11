@@ -595,9 +595,13 @@ var optMarkRows = []optMarkRow{
 	{name: "big.Int32 of 10^12", typ: "int32", call: "big.Int32(big.Pow10(12))", zero: int32(0)},
 	{name: "big.Int32 of -10^12", typ: "int32", call: "big.Int32(big.Neg(big.Pow10(12)))", zero: int32(0)},
 	{name: "opt.Option.Get of None", typ: "int32", decls: "\to := opt.None[int32]()\n", call: "o.Get()", zero: int32(0)},
-	{name: `big.Parse("x")`, typ: "big.Int", call: `big.Parse("x")`, nilType: true},
-	{name: "big.Quo by 0", typ: "big.Int", call: "big.Quo(big.FromInt32(1), big.Zero())", nilType: true},
-	{name: `decimal.Parse("x")`, typ: "decimal.Dec", call: `decimal.Parse("x")`, nilType: true},
+	// the zero value of a big.Int is 0, also in a decimal.Dec
+	{name: `big.Parse("x")`, typ: "big.Int", call: `big.Parse("x")`, zero: "0", required: true},
+	{name: "big.Quo by 0", typ: "big.Int", call: "big.Quo(big.FromInt32(1), big.Zero())", zero: "0", required: true},
+	{name: "big.Rem by 0", typ: "big.Int", call: "big.Rem(big.FromInt32(1), big.Zero())", zero: "0", required: true},
+	{name: `decimal.Parse("x")`, typ: "decimal.Dec", call: `decimal.Parse("x")`, zero: "0", required: true},
+	{name: "list.Pop of an empty list of lists", typ: "list.List[int32]", decls: "\tl := list.New[list.List[int32]]()\n", call: "l.Pop()", nilType: true},
+	{name: "decimal.Quo by 0", typ: "decimal.Dec", call: "decimal.Quo(decimal.FromInt32(1), decimal.Zero(), 2, decimal.HalfUp)", zero: "0", required: true},
 }
 
 // TestOptionalMarked checks the functions of std, which the fix to opt.OrZero resp. opt.OrZeroErr may name: a fix

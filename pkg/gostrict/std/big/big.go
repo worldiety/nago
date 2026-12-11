@@ -22,7 +22,8 @@ import (
 	"go.wdy.de/nago/pkg/gostrict/std/js"
 )
 
-// Int is an integer of any size. Create one with [Zero], [FromInt32] or [Parse].
+// Int is an integer of any size. Create one with [Zero], [FromInt32] or [Parse]. Its zero value is 0, like that of
+// [Zero], also in JavaScript and in the vm.
 type Int struct {
 	ref js.Ref
 }
@@ -77,6 +78,7 @@ var digits = regexp.MustCompile(`^[+-]?[0-9]+$`)
 
 // Parse parses a decimal integer with an optional sign, e.g. "-1234". It returns false for anything else.
 //
+//gostrict:zero
 //gostrict:js (s) => /^[+-]?[0-9]+$/.test(s) ? [BigInt(s), true] : [0n, false]
 func Parse(s string) (Int, bool) {
 	if !digits.MatchString(s) {
@@ -119,6 +121,7 @@ func Mul(a, b Int) Int {
 
 // Quo returns a / b truncated towards zero, like the division of Go, and false, if b is zero.
 //
+//gostrict:zero
 //gostrict:js (a, b) => b === 0n ? [0n, false] : [a / b, true]
 func Quo(a, b Int) (Int, bool) {
 	if val(b).Sign() == 0 {
@@ -129,6 +132,7 @@ func Quo(a, b Int) (Int, bool) {
 
 // Rem returns the remainder of a / b, which has the sign of a, like % of Go, and false, if b is zero.
 //
+//gostrict:zero
 //gostrict:js (a, b) => b === 0n ? [0n, false] : [a % b, true]
 func Rem(a, b Int) (Int, bool) {
 	if val(b).Sign() == 0 {
@@ -139,6 +143,7 @@ func Rem(a, b Int) (Int, bool) {
 
 // QuoRem returns the quotient and the remainder of a / b like [Quo] and [Rem] and false, if b is zero.
 //
+//gostrict:zero
 //gostrict:js (a, b) => b === 0n ? [0n, 0n, false] : [a / b, a % b, true]
 func QuoRem(a, b Int) (Int, Int, bool) {
 	if val(b).Sign() == 0 {

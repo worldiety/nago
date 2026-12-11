@@ -23,8 +23,8 @@ import (
 )
 
 // Dec is the integer M scaled by 10^-S, e.g. 12.30 is {M: 1230, S: 2}. Create a Dec with [FromInt32], [New] or
-// [Parse]. The scale is from 0 to [MaxScale]; the functions treat a scale out of this range, which only a literal can
-// create, as clamped into it.
+// [Parse]; its zero value is 0 with the scale 0, like that of [Zero]. The scale is from 0 to [MaxScale]; the
+// functions treat a scale out of this range, which only a literal can create, as clamped into it.
 type Dec struct {
 	M big.Int
 	S int32
@@ -208,6 +208,27 @@ func Cmp(a, b Dec) int32 {
 // Sign returns -1, 0 or +1.
 func Sign(d Dec) int32 {
 	return big.Sign(d.M)
+}
+
+// Scale returns the number of decimal places, which the value of d needs, without the zeros at the end of its
+// fraction, e.g. 2 for 12.34 and 12.340, 1 for 12.30, and 0 for 12.00, 1200 and 0. Unlike the scale S, which d
+// carries, it tells, whether d fits into the scale s without rounding: then Scale(d) <= s, and Round(d, s, mode) is
+// equal to d for every mode, see [Cmp].
+func Scale(d Dec) int32 {
+	d = norm(d)
+	if big.Sign(d.M) == 0 {
+		return 0
+	}
+	// the zeros at the end of the digits of M, which belong to the fraction, as far as the scale reaches
+	zeros := int32(0)
+	for _, c := range text.Chars(big.String(big.Abs(d.M))).All() {
+		if c == "0" {
+			zeros++
+		} else {
+			zeros = 0
+		}
+	}
+	return max(d.S-zeros, 0)
 }
 
 // Round returns d rounded to the scale s, e.g. Round(12.345, 2, HalfUp) is 12.35. A greater scale adds zeros. Round

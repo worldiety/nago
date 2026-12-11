@@ -12,7 +12,9 @@ package money
 import (
 	"go.wdy.de/nago/pkg/gostrict/std/big"
 	"go.wdy.de/nago/pkg/gostrict/std/decimal"
+	"go.wdy.de/nago/pkg/gostrict/std/dict"
 	"go.wdy.de/nago/pkg/gostrict/std/list"
+	"go.wdy.de/nago/pkg/gostrict/std/opt"
 	"go.wdy.de/nago/pkg/gostrict/std/text"
 )
 
@@ -76,6 +78,59 @@ func Round(amounts list.List[string], s int32) list.List[string] {
 		}
 	}
 	return res
+}
+
+// Scales returns the number of decimal places, which each of the amounts needs, and whether Scale agrees with a
+// rounding to the scale s, followed by literals with a scale out of range, which are clamped.
+func Scales(amounts list.List[string], s int32) list.List[string] {
+	res := list.New[string]()
+	for a := range amounts.Values() {
+		d, ok := decimal.Parse(a)
+		if !ok {
+			res.Append("invalid " + a)
+			continue
+		}
+		fits := decimal.Cmp(d, decimal.Round(d, s, decimal.Down)) == 0
+		agrees := "agrees"
+		if fits != (decimal.Scale(d) <= s) {
+			agrees = "disagrees"
+		}
+		res.Append(text.FromInt(decimal.Scale(d)) + " " + agrees)
+	}
+	// 1200 * 10^3, 1 and 1 + 10^-1000
+	res.Append(text.FromInt(decimal.Scale(decimal.Dec{M: big.FromInt32(1200), S: -3})))
+	res.Append(text.FromInt(decimal.Scale(decimal.Dec{M: big.Pow10(1000), S: 5000})))
+	res.Append(text.FromInt(decimal.Scale(decimal.Dec{M: big.Add(big.Pow10(1000), big.FromInt32(1)), S: 5000})))
+	return res
+}
+
+// Line is a line of an invoice, whose amount is 0 without a value.
+type Line struct {
+	Text   string
+	Amount decimal.Dec
+}
+
+// Zeros computes with the zero values of big.Int and decimal.Dec, which are 0: of a variable, of a field, which a
+// literal leaves out, of the elements of list.Make, of opt.OrZero, of a missing element of a list and a map and of a
+// named result, and returns some of them across the boundary.
+func Zeros(s string) (string, string, string, string, string, string, big.Int, decimal.Dec, Line) {
+	var n big.Int
+	var d decimal.Dec
+	line := Line{Text: "x"}
+	sum := decimal.Zero()
+	for a := range list.Make[decimal.Dec](3).Values() {
+		sum = decimal.Add(sum, a)
+	}
+	missing := decimal.Add(opt.OrZero(list.New[decimal.Dec]().Get(0)),
+		opt.OrZero(dict.New[string, decimal.Dec]().Get("k")))
+	return big.String(big.Add(n, big.FromInt32(1))), decimal.String(decimal.Add(d, decimal.New(big.FromInt32(5), 1))),
+		decimal.String(line.Amount), decimal.String(sum), decimal.String(opt.OrZero(decimal.Parse(s))),
+		decimal.String(missing), n, named(), line
+}
+
+// named returns the zero value of its named result.
+func named() (d decimal.Dec) {
+	return d
 }
 
 // Invoice sums the net amounts of the lines, rounds the tax at the rate in percent commercially to cents and

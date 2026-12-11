@@ -17,7 +17,8 @@
 //gostrict:header
 package js
 
-// Ref refers to an object of the host. The zero value refers to nothing and never occurs in a checked program.
+// Ref refers to an object of the host. The zero value refers to nothing and never occurs in a checked program, except
+// in a big.Int of package std/big, whose zero value is 0.
 type Ref struct {
 	v any
 }

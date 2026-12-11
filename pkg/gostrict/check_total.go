@@ -25,7 +25,8 @@ func isError(t types.Type) bool {
 	return t != nil && types.Identical(t, errorType)
 }
 
-// nilable tells, whether the zero value of t contains nil, apart from an error, which may be nil.
+// nilable tells, whether the zero value of t contains nil, apart from an error, which may be nil. The zero value of
+// a big.Int is 0, although it is a handle, so is that of a decimal.Dec, see [isBig].
 func nilable(t types.Type) bool {
 	return nilableSeen(t, map[types.Type]bool{})
 }
@@ -37,6 +38,10 @@ func nilableSeen(t types.Type, seen map[types.Type]bool) bool {
 	seen[t] = true
 	if isOption(t) {
 		// the zero value holds nothing
+		return false
+	}
+	if isBig(t) {
+		// 0n in JavaScript, and 0 in Go and in the vm, which take a big.Int without a value as 0
 		return false
 	}
 	if isOpaque(t) {

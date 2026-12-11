@@ -60,10 +60,12 @@
 //   - big.Int of go.wdy.de/nago/pkg/gostrict/std/big for integers of any size and decimal.Dec of std/decimal for
 //     exact decimals, e.g. amounts of money. Both never change, functions return new values, and == is not
 //     allowed for them, compare with big.Cmp(a, b) == 0 or decimal.Cmp(a, b) == 0. Create them with
-//     big.FromInt32, big.Parse, decimal.FromInt32 or decimal.Parse("19.99"). Addition, subtraction and
-//     multiplication of decimals are exact, a division and rounding take the scale and an explicit rounding:
-//     decimal.Quo(net, decimal.FromInt32(3), 2, decimal.HalfUp) and decimal.Round(d, 2, decimal.HalfEven).
-//     Format them with big.String and decimal.String, never through float64.
+//     big.FromInt32, big.Parse, decimal.FromInt32 or decimal.Parse("19.99"); their zero value is 0, so a
+//     variable, a field and opt.OrZero need no value. Addition, subtraction and multiplication of decimals are
+//     exact, a division and rounding take the scale and an explicit rounding: decimal.Quo(net,
+//     decimal.FromInt32(3), 2, decimal.HalfUp) and decimal.Round(d, 2, decimal.HalfEven). decimal.Scale tells the
+//     decimal places, which a value needs, e.g. before it goes into a column with 2 places. Format them with
+//     big.String and decimal.String, never through float64.
 //
 // There is no nil except for error. Every variable, field and element must have a value, unless it is an
 // opt.Option: var p *T without a value, a struct literal without its pointer, function, interface, list or map
@@ -91,8 +93,8 @@
 //
 // Where a default is wanted, l.GetOr(i, def) and m.GetOr(k, def) return it for any T, and opt.OrZero(l.Get(i)) and
 // opt.OrZeroErr(text.ParseInt(s)) return the zero value for a result (T, bool) or (T, error), but only for a T,
-// whose zero value contains no nil, e.g. a number, a string or a struct of such fields; for another T they are
-// rejected.
+// whose zero value contains no nil, e.g. a number, a string, a big.Int, a decimal.Dec or a struct of such fields; for
+// another T they are rejected.
 //
 // The same guards prove, that an error is not nil, before its method is called, and that an integer divisor is
 // not zero:

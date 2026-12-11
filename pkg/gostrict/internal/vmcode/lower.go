@@ -1058,6 +1058,9 @@ func (c *compiler) zero(t *tinfo, pos token.Pos) expr {
 		return &eStruct{t: t, fields: fields, order: order}
 	case kShared:
 		return &eConst{t: t, r: c.zeroObject(t, pos)}
+	case kBig:
+		// a big.Int is 0 without a value, too, see [bigOf]
+		return &eConst{t: t, r: bigZero}
 	}
 	c.fail(pos, "the zero value of %s is not supported", t)
 	return nil
@@ -1067,7 +1070,7 @@ func (c *compiler) zero(t *tinfo, pos token.Pos) expr {
 // which a checked program assigns before it returns it.
 func (c *compiler) zeroOrNil(t *tinfo) expr {
 	switch t.kind {
-	case kStruct, kShared, kBool, kI32, kU32, kI64, kU64, kF64, kStr:
+	case kStruct, kShared, kBool, kI32, kU32, kI64, kU64, kF64, kStr, kBig:
 		return c.zero(t, token.NoPos)
 	}
 	return &eConst{t: t}
@@ -1090,6 +1093,8 @@ func (c *compiler) zeroSlotsInto(t *tinfo, r []any) {
 			r[f.off.r] = c.zeroObject(f.t, token.NoPos)
 		case kStruct:
 			c.zeroSlotsInto(f.t, r[f.off.r:])
+		case kBig:
+			r[f.off.r] = bigZero
 		}
 	}
 }

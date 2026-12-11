@@ -315,8 +315,8 @@ func isNilIn(info *types.Info, e ast.Expr) bool {
 	return ok && tv.IsNil()
 }
 
-// isZeroLiteral tells, whether e writes a zero value: a constant 0, "" or false, an empty literal of a struct or
-// opt.None.
+// isZeroLiteral tells, whether e writes a zero value: a constant 0, "" or false, an empty literal of a struct,
+// opt.None, or big.Zero and decimal.Zero, whose zero value is 0, see [nilable].
 func isZeroLiteral(info *types.Info, e ast.Expr) bool {
 	e = ast.Unparen(e)
 	if tv, ok := info.Types[e]; ok && tv.Value != nil {
@@ -339,12 +339,29 @@ func isZeroLiteral(info *types.Info, e ast.Expr) bool {
 		if ix, ok := fun.(*ast.IndexExpr); ok {
 			fun = ix.X
 		}
-		se, ok := fun.(*ast.SelectorExpr)
-		if !ok || len(e.Args) != 0 {
+		if len(e.Args) != 0 {
 			return false
 		}
-		fn, ok := info.Uses[se.Sel].(*types.Func)
-		return ok && fn.Pkg() != nil && fn.Pkg().Path() == optPath && fn.Name() == "None"
+		var name *ast.Ident
+		switch f := fun.(type) {
+		case *ast.SelectorExpr:
+			name = f.Sel
+		case *ast.Ident:
+			// within the package itself, e.g. Zero() in package decimal
+			name = f
+		default:
+			return false
+		}
+		fn, ok := info.Uses[name].(*types.Func)
+		if !ok || fn.Pkg() == nil {
+			return false
+		}
+		switch p := fn.Pkg().Path(); {
+		case p == optPath:
+			return fn.Name() == "None"
+		case p == bigPath, p == decimalPath:
+			return fn.Name() == "Zero"
+		}
 	}
 	return false
 }
