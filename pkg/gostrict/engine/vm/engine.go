@@ -199,3 +199,10 @@ func (in *Instance) CallSite() (file string, line int, ok bool) {
 	p := in.bundle.Positions[i]
 	return p.File, p.Line, true
 }
+
+// InCallback tells, whether the innermost function of the host, which the instance runs, has been called within a
+// callback since the innermost entry point began, see [gostrict.InCallback]. Only a function of the host may ask
+// during its call on the goroutine of the call.
+func (in *Instance) InCallback() (callback, ok bool) {
+	return in.m.InCallback()
+}

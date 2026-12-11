@@ -40,11 +40,15 @@ type Machine struct {
 	// calls are the fast calls, the first fast of them are in progress, see [Machine.BeginFast]
 	calls []*fastCall
 	fast  int
-	// site is the position of the call of the innermost function of the host, which runs, see [Machine.Site]
+	// site is the position of the call of the innermost function of the host, which runs, see [Machine.Site]: 0, if
+	// none runs, and noSite, if its call has no position
 	site int32
 	// ifaceSite is the position of the call of a method of an interface, which calls a method of a header package,
 	// see [ifaceSite]
 	ifaceSite int32
+	// callback tells, whether the code, which runs, runs within a callback since the innermost entry point, see
+	// [Machine.InCallback]
+	callback bool
 }
 
 // vmError ends a call of the instance, e.g. because the context ended.
@@ -658,7 +662,11 @@ func (m *Machine) callFunc(cl *Closure, args func(n []uint64, s []string, r []an
 	m.ensure(int(base.n+fn.frame.n), int(base.s+fn.frame.s), int(base.r+fn.frame.r))
 	args(m.n[base.n:], m.s[base.s:], m.r[base.r:])
 	m.enter()
+	// after a panic, the call or the entry point, which recovers it, restores the former one
+	prev := m.callback
+	m.callback = true
 	m.runClosure(cl, int(base.n), int(base.s), int(base.r))
+	m.callback = prev
 	m.depth--
 	return base
 }

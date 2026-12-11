@@ -123,7 +123,8 @@ func resultZero(t *tinfo, n []uint64, s []string, r []any) {
 // $enter returns, replaces the arguments with the results of the entry point: zero values, see [resultZero], and the
 // error. A function of the host, which ends the entry point with an error (gostrict.ReturnError), unwinds its calls
 // and returns the same results after the exit with the error; in an entry point without an error result it aborts
-// the whole call instead, so that no entry point around it takes the error as its result.
+// the whole call instead, so that no entry point around it takes the error as its result. So does a function of the
+// host within a callback, e.g. of list.SortFunc, because the error would unwind the library, which calls it.
 func (m *Machine) callEntry(e *entryInfo, bn, bs, br int) {
 	if res := m.host.Call(e.enter.idx, []any{e.name, e.errT != nil}); len(res) > 0 && res[0] != nil {
 		if e.errT == nil {
@@ -134,6 +135,7 @@ func (m *Machine) callEntry(e *entryInfo, bn, bs, br int) {
 		return
 	}
 	s := m.save()
+	m.callback = false
 	done := false
 	defer func() {
 		if done {
@@ -141,6 +143,12 @@ func (m *Machine) callEntry(e *entryInfo, bn, bs, br int) {
 		}
 		v := recover()
 		err, returned := m.host.Returned(v)
+		if returned && m.callback {
+			// the error comes from a callback of a library, e.g. list.SortFunc, through the library, which the entry
+			// point must not end; a callback of the host recovers it itself, see [Machine.invoke]
+			err = fmt.Errorf("vm: gostrict.ReturnError within a callback: %w", err)
+			v, returned = m.host.Abort(err), false
+		}
 		if returned && e.errT != nil {
 			// a function of the host ended the entry point with an error as its result
 			m.reset(s)
@@ -149,7 +157,7 @@ func (m *Machine) callEntry(e *entryInfo, bn, bs, br int) {
 			return
 		}
 		// no function of the host of the entry point runs anymore, while the abort goes on
-		m.site = s.site
+		m.site, m.callback = s.site, s.callback
 		m.host.Call(e.exit.idx, []any{e.name, errAborted})
 		if returned {
 			// an entry point without an error result aborts the whole call, also within one with an error result
@@ -161,6 +169,7 @@ func (m *Machine) callEntry(e *entryInfo, bn, bs, br int) {
 	m.run(e.inner, bn, bs, br)
 	m.depth--
 	done = true
+	m.callback = s.callback
 	var err any
 	if e.errT != nil {
 		at := layout{int32(bn), int32(bs), int32(br)}.add(e.errAt)

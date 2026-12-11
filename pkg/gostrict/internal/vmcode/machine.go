@@ -132,15 +132,16 @@ func (m *Machine) Context() context.Context {
 
 // saved is the state of the machine, which a call restores, also after a failure.
 type saved struct {
-	hi    layout
-	depth int
-	ctx   context.Context
-	site  int32
+	hi       layout
+	depth    int
+	ctx      context.Context
+	site     int32
+	callback bool
 }
 
 // save returns the state of the machine, which a call restores, see [Machine.reset].
 func (m *Machine) save() saved {
-	return saved{hi: m.hi, depth: m.depth, ctx: m.ctx, site: m.site}
+	return saved{hi: m.hi, depth: m.depth, ctx: m.ctx, site: m.site, callback: m.callback}
 }
 
 // Site returns the index of the position in the table of the bundle, where the program calls the innermost function
@@ -149,16 +150,40 @@ func (m *Machine) save() saved {
 // that call, until it calls the host itself, and afterwards again that of the call, which called it, also after a
 // failure. Only the goroutine of the call may ask.
 func (m *Machine) Site() int {
+	if m.site < 0 {
+		return -1
+	}
 	return int(m.site) - 1
 }
 
-// Invoke calls fn with neutral arguments above the frames in use, e.g. within a host function, which calls a
-// callback, and returns its neutral results. A failure of the engine, e.g. an ended context, is returned as error,
-// a panic of a host function as [PanicError].
+// InCallback tells, whether the innermost function of the host, which runs, has been called within a callback since
+// the innermost entry point began: a function of the program, which the host calls, see [Machine.InvokeCallback] and
+// [Machine.InvokeFast], or a library, e.g. the comparison of list.SortFunc. A call of the instance, e.g. of an
+// exported function, begins without a callback, also within a function of the host. In the aspect of an entry point
+// it tells it for the call of the entry point. ok is false, if no function of the host runs, e.g. in the aspect of the
+// outermost entry point. Only the goroutine of the call may ask.
+func (m *Machine) InCallback() (callback, ok bool) {
+	return m.callback, m.site != 0
+}
+
+// Invoke calls fn with neutral arguments above the frames in use, e.g. an exported function, and returns its neutral
+// results. A failure of the engine, e.g. an ended context, is returned as error, a panic of a host function as
+// [PanicError].
 func (m *Machine) Invoke(ctx context.Context, cl *Closure, args []any) (res []any, err error) {
+	return m.invoke(ctx, cl, args, false)
+}
+
+// InvokeCallback calls fn like [Machine.Invoke] as a callback, e.g. a function of the program, which the host has
+// received and calls within a function of the host or between two calls, see [Machine.InCallback].
+func (m *Machine) InvokeCallback(ctx context.Context, cl *Closure, args []any) (res []any, err error) {
+	return m.invoke(ctx, cl, args, true)
+}
+
+func (m *Machine) invoke(ctx context.Context, cl *Closure, args []any, callback bool) (res []any, err error) {
 	fn := cl.fn
 	s := m.save()
 	m.ctx = ctx
+	m.callback = callback
 	defer m.restore(s, &err)
 	base := m.hi
 	params := fn.params
@@ -199,7 +224,7 @@ func (m *Machine) restore(s saved, err *error) {
 
 // reset restores the state of the machine after a call.
 func (m *Machine) reset(s saved) {
-	m.hi, m.depth, m.ctx, m.site = s.hi, s.depth, s.ctx, s.site
+	m.hi, m.depth, m.ctx, m.site, m.callback = s.hi, s.depth, s.ctx, s.site, s.callback
 	if s.hi == (layout{}) {
 		// the outermost call releases the values of its frames
 		clear(m.s[:m.peak.s])
@@ -207,6 +232,10 @@ func (m *Machine) reset(s saved) {
 		m.peak = layout{}
 	}
 }
+
+// noSite is [Machine.site] during a function of the host, whose call has no position in the source, see
+// [compiler.site].
+const noSite int32 = -2
 
 // callHost calls a function of the host with the arguments at base and writes its results over them. A list of
 // float64 or int64 goes to the host as a typed list (hostArg), a result may be one. The function runs with the
@@ -220,6 +249,10 @@ func (m *Machine) callHost(x *extern, site int32, base layout) {
 	}
 	if site == ifaceSite {
 		site = m.ifaceSite
+	}
+	if site == 0 {
+		// the function runs nevertheless, see [Machine.InCallback]
+		site = noSite
 	}
 	prev := m.site
 	m.site = site

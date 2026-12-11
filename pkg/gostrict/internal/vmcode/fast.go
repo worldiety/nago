@@ -473,7 +473,9 @@ func (m *Machine) InvokeFast() (rd *Reader, err error) {
 	defer m.recoverFast(c, &err)
 	base := c.base
 	m.hi = c.saved.hi
+	m.callback = true
 	m.runClosure(c.cl, int(base.n), int(base.s), int(base.r))
+	m.callback = c.saved.callback
 	// the results stay in the frames in use until End
 	m.hi = base.add(c.cl.fn.results.l)
 	c.r.reset(c.cl.fn.results, m.n[base.n:], m.s[base.s:], m.r[base.r:])
@@ -486,7 +488,7 @@ func (m *Machine) recoverFast(c *fastCall, err *error) {
 		return
 	}
 	// the function of the host, which made the fast call, sees the position of its own call again
-	m.site = c.saved.site
+	m.site, m.callback = c.saved.site, c.saved.callback
 	if e, ok := v.(*vmError); ok {
 		*err = e.err
 		return

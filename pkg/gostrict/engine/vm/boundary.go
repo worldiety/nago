@@ -94,7 +94,7 @@ func (cb *callback) Call(args ...any) ([]any, error) {
 		}
 		return nil, err
 	}
-	res, err := in.m.Invoke(in.m.Context(), cb.fn, args)
+	res, err := in.m.InvokeCallback(in.m.Context(), cb.fn, args)
 	if err != nil {
 		err = in.failure(err)
 		if in.err == nil {
@@ -133,7 +133,7 @@ func (d detached) CallIn(ctx context.Context, target gostrict.Instance, args ...
 	}
 	in.lock()
 	defer in.unlock()
-	res, err := in.m.Invoke(ctx, d.fn, args)
+	res, err := in.m.InvokeCallback(ctx, d.fn, args)
 	if err != nil {
 		return nil, in.failure(err)
 	}

@@ -94,10 +94,28 @@ func AsResult(err error) error {
 // input: the engine unwinds the calls within the entry point, the aspect exits it with err, and its caller handles
 // err like an error, which the entry point returned. Within an entry point, whose last result is not an error, also
 // if an entry point around it has one, or outside of any entry point, it aborts the whole call with err like [Abort].
-// Only a function, which the program calls itself, may end its entry point, not one within a callback, which the
-// host calls.
+// Only a function, which the program calls itself, may end its entry point, not one within a callback, see
+// [InCallback]: the vm aborts the whole call instead, also within a callback of a library, e.g. list.SortFunc.
 func ReturnError(err error) {
 	panic(&ResultError{Err: err})
+}
+
+// InCallback tells, whether the innermost function of the host, which the instance runs, has been called within a
+// callback since the innermost entry point began, e.g. so that the function aborts with a message of its own instead
+// of a [ReturnError], which it may not use there. A callback is a function of the program, which the host calls, e.g.
+// with [Callback.Call] or a [FastCallback], also between two calls, or which a library calls, e.g. the comparison of
+// list.SortFunc. A call of the instance, e.g. of an exported function, begins without a callback, also within a
+// function of the host, and so does each entry point, e.g. one, which a callback calls. In the aspect of an entry
+// point it tells it for the call of the entry point. A function of the host asks for it during its call on the
+// goroutine of the call, like [CallSite]. InCallback returns ok false without a function of the host, e.g. in
+// [Aspect.Enter] of the outermost entry point, and for other engines than the vm.
+func InCallback(in Instance) (callback, ok bool) {
+	if ic, isIC := in.(interface {
+		InCallback() (bool, bool)
+	}); isIC {
+		return ic.InCallback()
+	}
+	return false, false
 }
 
 // Aborted is the panic of [Abort].
