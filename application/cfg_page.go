@@ -405,13 +405,14 @@ func (c *Configurator) newHandler() http.Handler {
 	if c.IsDebug() {
 		r.Use(
 			cors.Handler(cors.Options{
-				AllowedOrigins:   []string{"http://*"},
-				AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-				AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
-				ExposedHeaders:   []string{"Link"},
-				AllowCredentials: true,
+				AllowedOrigins: []string{"http://*"},
+				AllowedMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+				AllowedHeaders: []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
+				ExposedHeaders: []string{"Link"},
+				// no page of another origin reads a response with the session of the user, e.g. another port of the
+				// same machine; the development server of the frontend proxies /api and /wire, see vite.config.ts
+				AllowCredentials: false,
 				MaxAge:           300, // Maximum value not ignored by any of major browsers
-
 			}),
 		)
 		c.defaultLogger().Warn("using debug cors settings")
