@@ -24,7 +24,8 @@ const (
 // Chart defines common chart metadata such as labels, colors, frame, and axis titles,
 // including options like download availability and a fallback message when no data exists.
 type Chart struct {
-	Labels        []string
+	Labels []string
+	// Deprecated: Use Series and DataPoint with individual colors instead of a global color list.
 	Colors        []ui.Color
 	Frame         ui.Frame
 	Downloadable  bool

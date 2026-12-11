@@ -9,6 +9,11 @@
     "2":{
       "name": "Y",
       "type": "Float"
+    },
+    "3": {
+      "doc": "Optional color, used to display the data point with a specific color",
+      "name": "Color",
+      "type": "Color"
     }
   }
 }

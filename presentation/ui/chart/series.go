@@ -9,6 +9,7 @@ package chart
 
 import (
 	"go.wdy.de/nago/presentation/proto"
+	"go.wdy.de/nago/presentation/ui"
 )
 
 type ChartSeriesType int
@@ -30,6 +31,7 @@ type Series struct {
 	Label      string
 	Type       ChartSeriesType
 	DataPoints []DataPoint
+	Color      ui.Color
 }
 
 // Ora converts the Series into its proto.ChartSeries equivalent.
@@ -44,5 +46,6 @@ func (s Series) Ora() proto.ChartSeries {
 		Label:      proto.Str(s.Label),
 		Type:       s.Type.ora(),
 		DataPoints: protoDataPoints,
+		Color:      proto.Color(s.Color),
 	}
 }

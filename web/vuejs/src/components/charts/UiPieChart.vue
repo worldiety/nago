@@ -1,5 +1,5 @@
 <!--
- Copyright (c) 2025 worldiety GmbH
+ Copyright (c) 2026 worldiety GmbH
 
  This file is part of the NAGO Low-Code Platform.
  Licensed under the terms specified in the LICENSE file.
@@ -59,7 +59,8 @@ interface Slice {
 
 // slices are the positive data points of the first series. The labels of the chart win over the X values.
 const slices = computed<Slice[]>(() => {
-	const dps = props.ui.series?.value[0]?.dataPoints?.value ?? [];
+	const series = props.ui.series?.value[0];
+	const dps = series?.dataPoints?.value ?? [];
 	const labels = props.ui.chart?.labels?.value ?? [];
 	const total = dps.reduce((sum, dp) => sum + Math.max(dp.y ?? 0, 0), 0);
 	if (!(total > 0)) {
@@ -81,7 +82,7 @@ const slices = computed<Slice[]>(() => {
 				label: labels[i] || dp.x || '',
 				value,
 				share,
-				color: seriesColor(props.ui.chart, i),
+				color: seriesColor(props.ui.chart, i, dp.color || series?.color),
 				a0,
 				a1: at * 2 * Math.PI,
 			},

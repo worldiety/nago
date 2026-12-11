@@ -19,6 +19,16 @@ defineProps<{
 	<g :font-size="labelSize">
 		<g v-for="(e, i) in items" :key="i" :transform="`translate(${num(e.x)} ${num(e.y + labelHeight / 2)})`">
 			<circle v-if="e.kind === 'dot'" cx="5" cy="0" r="4" :fill="e.color" />
+			<line
+				v-else-if="e.kind === 'line'"
+				x1="1"
+				y1="0"
+				x2="10"
+				y2="0"
+				:stroke="e.color"
+				stroke-width="2"
+				stroke-linecap="round"
+			/>
 			<rect v-else x="1" y="-4" width="8" height="8" rx="2" :fill="e.color" />
 			<text :x="legendSwatch" y="0" dominant-baseline="central" fill="currentColor" fill-opacity="0.65">{{
 				e.label

@@ -13,6 +13,10 @@
     "3": {
       "name": "DataPoints",
       "type": "ChartDataPoints"
+    },
+    "4": {
+      "name": "Color",
+      "type": "Color"
     }
   }
 }
