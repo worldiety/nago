@@ -99,5 +99,11 @@
 	"overrides": {
 		"minimatch": "^11.0.4",
 		"css-what": "^8.1.0"
+	},
+	"allowScripts": {
+		"vue-demi@0.14.10": true,
+		"core-js@3.49.0": true,
+		"core-js-bundle@3.49.0": true,
+		"fsevents@2.3.3": true
 	}
 }
