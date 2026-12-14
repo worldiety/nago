@@ -30,10 +30,12 @@ var (
 type SendPasswordResetMail func(email user.Email) error
 type SendVerificationMail func(uid user.ID) error
 
+// Login is the page to sign in. It leads to the start page or to the page, which [ReturnTo] put into the values of the
+// window, also after a single sign-on.
 func Login(
 	wnd core.Window,
 	loginFn session.Login,
-	startNLSFlow session.StartNLSFlow,
+	startNLSFlow session.StartNLSFlowTo,
 	su user.SysUser,
 	findByMail user.FindByMail,
 	sendResetPwdMail SendPasswordResetMail,
@@ -45,8 +47,8 @@ func Login(
 		return ui.VStack(
 			alert.Banner("Login", "Sie sind bereits eingeloggt.").Intent(alert.IntentOk),
 			ui.PrimaryButton(func() {
-				wnd.Navigation().ForwardTo(".", nil)
-			}).Title("Zurück zur Hauptseite"),
+				forwardToReturnTarget(wnd, returnTarget(wnd.Values()))
+			}).Title(signedInAction(wnd)),
 		).Gap(ui.L8).Frame(ui.Frame{}.MatchScreen())
 	}
 
@@ -92,7 +94,7 @@ func Login(
 			fmt.Println("cannot happen?")
 		} else {
 			password.Set("") // clean the password immediately from memory
-			wnd.Navigation().ForwardTo(".", nil)
+			forwardToReturnTarget(wnd, returnTarget(wnd.Values()))
 		}
 	}
 
@@ -129,6 +131,15 @@ func Login(
 			).Font(ui.BodySmall).Visible(usrSettings.SelfRegistration),
 		).Gap(ui.L16).FullWidth().NoClip(true),
 	).Frame(ui.Frame{}.MatchScreen())
+}
+
+// signedInAction is the title of the button, which a user, who has signed in already, sees instead of the login.
+func signedInAction(wnd core.Window) string {
+	if returnTarget(wnd.Values()) != "" {
+		return "Weiter"
+	}
+
+	return "Zurück zur Hauptseite"
 }
 
 func verificationDialog(
@@ -216,7 +227,7 @@ func forgotPasswordLink(presented *core.State[bool], usrSettings user.Settings) 
 	).Alignment(ui.Leading).FullWidth().NoClip(true)
 }
 
-func ssoLogin(wnd core.Window, startNLSFlow session.StartNLSFlow) core.View {
+func ssoLogin(wnd core.Window, startNLSFlow session.StartNLSFlowTo) core.View {
 	return ui.VStack(
 		ui.HStack(
 			ui.HLine().Frame(ui.Frame{Width: ui.L64}),
@@ -225,7 +236,8 @@ func ssoLogin(wnd core.Window, startNLSFlow session.StartNLSFlow) core.View {
 		).FullWidth().Gap(ui.L8).Padding(ui.Padding{}.Vertical(ui.L8)),
 
 		ui.SecondaryButton(func() {
-			uri, err := startNLSFlow(wnd.Session().ID())
+			// the browser leaves the application, so the target is kept until it comes back to PageNLSAuthentication
+			uri, err := startNLSFlow(wnd.Session().ID(), returnTarget(wnd.Values()))
 			if err != nil {
 				alert.ShowBannerError(wnd, err)
 				return

@@ -36,11 +36,28 @@ the paths `Login`, `Logout` and `Authentication`.
 | `Logout`              | Logs a session out.                                                          |
 | `Clear`               | Removes all sessions, only for fixing session problems.                      |
 | `StartNLSFlow`        | Starts a single sign-on flow and returns the URL of the Nago Login Service.  |
+| `StartNLSFlowTo`      | Like `StartNLSFlow`, but leads to the given page of the application after the sign-in. |
 | `ExchangeNLS`         | Completes the single sign-on flow.                                           |
 
 After a successful login and after each successful single sign-on refresh, the event `session.Authenticated` is
 published. After a logout, also by a failed single sign-on refresh, `session.LoggedOut` is published, and the open
 windows of the session show the application as logged out at once, e.g. after a logout in another tab.
+
+## Return after the sign-in
+
+The sign-in leads to the start page. A page, which needs a user, sends an anonymous one to the login and gets them
+back with the same parameters, also after a single sign-on:
+
+```go
+pages, _ := core.FromContext[uisession.Pages](wnd.Context(), "")
+wnd.Navigation().ForwardTo(pages.Login, uisession.ReturnTo(wnd.Path(), wnd.Values()))
+```
+
+The target is always a page of the application and never another address, because anyone can write the address of the
+login page. The page must not act on its parameters without asking the user.
+
+`uisession.Login` implements the return, hence it also works on a login page of the application itself, which passes
+the use case `StartNLSFlowTo` to it.
 
 ## Permissions
 

@@ -20,13 +20,24 @@ import (
 )
 
 func NewStartNLSFlow(mutex *sync.Mutex, redirect string, repoNonce NLSNonceRepository, loadGlobal settings.LoadGlobal) StartNLSFlow {
+	startTo := NewStartNLSFlowTo(mutex, redirect, repoNonce, loadGlobal)
 	return func(id ID) (string, error) {
+		return startTo(id, "")
+	}
+}
+
+func NewStartNLSFlowTo(mutex *sync.Mutex, redirect string, repoNonce NLSNonceRepository, loadGlobal settings.LoadGlobal) StartNLSFlowTo {
+	return func(id ID, returnTo string) (string, error) {
 		if id == "" {
 			return "", fmt.Errorf("id must not be empty")
 		}
 
 		if id.Embedded() {
 			return "", ErrEmbedded
+		}
+
+		if len(returnTo) > MaxReturnTo {
+			return "", fmt.Errorf("the target of the return has %d bytes, but at most %d are allowed", len(returnTo), MaxReturnTo)
 		}
 
 		usrSettings := settings.ReadGlobal[user.Settings](loadGlobal)
@@ -49,6 +60,7 @@ func NewStartNLSFlow(mutex *sync.Mutex, redirect string, repoNonce NLSNonceRepos
 		if err := repoNonce.Save(NLSNonceEntry{
 			ID:        nonce,
 			Session:   id,
+			Redirect:  returnTo,
 			CreatedAt: time.Now(),
 		}); err != nil {
 			return "", fmt.Errorf("error saving NLS nonce: %v", err)

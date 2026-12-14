@@ -75,9 +75,11 @@ type UserSession interface {
 
 type NLSNonce string
 type NLSNonceEntry struct {
-	ID       NLSNonce `json:"id"`
-	Session  ID       `json:"sid"`
-	Redirect string   `json:"redirect"`
+	ID      NLSNonce `json:"id"`
+	Session ID       `json:"sid"`
+	// Redirect is the page of this application, to which the sign-in leads, see [StartNLSFlowTo]. Empty means the
+	// start page.
+	Redirect string `json:"redirect"`
 	// CreatedAt bounds the time to complete the sign-in, see [NLSNonceLifetime]. Entries of older versions have
 	// none and are rejected.
 	CreatedAt time.Time `json:"createdAt,omitzero"`
@@ -100,6 +102,18 @@ type NLSRefreshToken string
 // is the root of the app by default.
 type StartNLSFlow func(id ID) (uri string, err error)
 
+// MaxReturnTo is the maximum length of the target of [StartNLSFlowTo]. An anonymous visitor determines the target, which
+// is stored until the sign-in.
+const MaxReturnTo = 4096
+
+// StartNLSFlowTo is like [StartNLSFlow], but [ExchangeNLS] returns the given target after the sign-in: a page of this
+// application with its parameters like account/profile?a=b. Empty means the start page. A target longer than
+// [MaxReturnTo] is an error.
+//
+// security note: the target is kept as it is. It may stem from the address of the login page, which anyone can write,
+// so whoever follows it must check, that it is a page of this application, like uisession.PageNLSAuthentication.
+type StartNLSFlowTo func(id ID, returnTo string) (uri string, err error)
+
 // RefreshNLS tries to refresh the given session. It uses the refresh token to issue a request to the NLS server
 // which in turn updates the user.
 type RefreshNLS func(id ID) error
@@ -117,6 +131,7 @@ type UseCases struct {
 	Logout              Logout
 	Clear               Clear
 	StartNLSFlow        StartNLSFlow
+	StartNLSFlowTo      StartNLSFlowTo
 	ExchangeNLS         ExchangeNLS
 }
 
@@ -137,6 +152,7 @@ func NewUseCases(bus events.Bus, defaultNLSRedirectURL string, loadGlobal settin
 		FindUserSessionByID: findUserSessionByIDFn,
 		Clear:               NewClear(&mutex, repo),
 		StartNLSFlow:        NewStartNLSFlow(&mutex, defaultNLSRedirectURL, nonceRepo, loadGlobal),
+		StartNLSFlowTo:      NewStartNLSFlowTo(&mutex, defaultNLSRedirectURL, nonceRepo, loadGlobal),
 		ExchangeNLS:         NewExchangeNLS(&mutex, bus, nonceRepo, repo, loadGlobal, refreshNLSFn),
 	}
 }

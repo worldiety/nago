@@ -116,7 +116,7 @@ func (c *Configurator) SessionManagement() (SessionManagement, error) {
 			return uisession.Login(
 				wnd,
 				c.sessionManagement.UseCases.Login,
-				c.sessionManagement.UseCases.StartNLSFlow,
+				c.sessionManagement.UseCases.StartNLSFlowTo,
 				c.userManagement.UseCases.SysUser,
 				c.userManagement.UseCases.FindByMail,
 				c.SendPasswordResetMail,

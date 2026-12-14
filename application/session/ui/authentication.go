@@ -35,12 +35,7 @@ func PageNLSAuthentication(wnd core.Window, exchange session.ExchangeNLS) core.V
 			return nil
 		}
 
-		if redirect == "" {
-			wnd.Navigation().ForwardTo(".", nil)
-			return nil
-		}
-
-		core.HTTPOpen(wnd.Navigation(), core.URI(redirect), "_self")
+		forwardToReturnTarget(wnd, redirect)
 		return nil
 	}, func(err error) {
 		if err != nil {

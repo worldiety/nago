@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -218,4 +219,34 @@ func mustSession(t *testing.T, repo *datamem.Repository[Session, ID], id ID) Ses
 	}
 
 	return opt.Unwrap()
+}
+
+// ExchangeNLS returns the target, which StartNLSFlowTo got. That a target is a page of the application, is up to the
+// page, which follows it.
+func TestExchangeReturnsTarget(t *testing.T) {
+	f := newNLSFixture(t)
+	if _, err := f.uc.StartNLSFlowTo(victimSession, strings.Repeat("a", MaxReturnTo+1)); err == nil {
+		t.Error("a target, which is too long, must not be stored")
+	}
+
+	for _, want := range []string{"", "account/tokens/authorize?nonce=x", strings.Repeat("a", MaxReturnTo)} {
+		uri, err := f.uc.StartNLSFlowTo(victimSession, want)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		u, err := url.Parse(uri)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := f.uc.ExchangeNLS(victimSession, NLSNonce(u.Query().Get("nonce")))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got != want {
+			t.Errorf("expected the return to %q, got %q", want, got)
+		}
+	}
 }
