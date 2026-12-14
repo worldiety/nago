@@ -38,7 +38,8 @@ type TDialog struct {
 // By default, the dialog has a fixed width of 400dp, max width set to full, and max height
 // limited to the viewport minus 12rem. On a compact viewport, e.g. at a high browser zoom level, the dialog drops
 // its spacing to the screen edges, shrinks its header and footer and lifts the maximum height of the body, so that
-// the body takes all the remaining room. Wrap long content into a [ScrollView] to keep it reachable.
+// the body takes all the remaining room. A longer body scrolls. A body of the full width fills the dialog, a narrower
+// one is centered.
 func Dialog(body core.View) TDialog {
 	return TDialog{
 		frame: Frame{Width: L400, MaxWidth: Full, MaxHeight: "calc(100dvh - 12rem)"},
@@ -115,9 +116,9 @@ func (c TDialog) Render(ctx core.RenderContext) proto.Component {
 		),
 		VStack(
 			c.preBody,
-			ScrollView(
-				c.body,
-			),
+			// Without a width, the scroll view would be as wide as its content, thus a body of the full width would
+			// shrink. It does not align its content either, so the stack keeps a narrow body in the center.
+			ScrollView(VStack(c.body).FullWidth()).FullWidth(),
 		).
 			// the minimum height of 0 lets the body shrink, if the dialog reaches its maximum height
 			Frame(Frame{Width: Full, MinHeight: "0px", MaxHeight: unlimitedWhenCompact(c.frame.MaxHeight)}). // TODO strange mix of layout...
