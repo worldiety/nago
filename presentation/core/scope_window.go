@@ -369,6 +369,9 @@ func (s *scopeWindow) Application() *Application {
 	return s.parent.app
 }
 
+// subjectStateID names the subject of the window as the cause of a render, see [scopeWindow.markStateDirty].
+var subjectStateID = "nago.window.subject"
+
 func (s *scopeWindow) UpdateSubject(subject auth.Subject) {
 	if subject == nil {
 		subject = s.parent.app.getAnonUser()
@@ -382,7 +385,14 @@ func (s *scopeWindow) UpdateSubject(subject auth.Subject) {
 		setter.SetLanguage(s.Locale())
 	}
 
+	former := s.parent.subject.Value()
 	s.parent.subject.SetValue(subject)
+
+	// The views depend on the subject like on a state. The id of the anonymous user is empty. Compare the ids and not
+	// whether the subjects are valid, because the former one may have become invalid since the last render.
+	if former.ID() != "" || subject.ID() != "" {
+		s.markStateDirty(&subjectStateID)
+	}
 }
 
 func (s *scopeWindow) Logout() error {

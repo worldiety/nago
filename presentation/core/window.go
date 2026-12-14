@@ -100,7 +100,9 @@ type Window interface {
 	// it will change over time, either due to refreshing tokens or because the user is logged out.
 	Subject() auth.Subject
 
-	// UpdateSubject sets the current subject.
+	// UpdateSubject sets the current subject and renders the window again, like the change of a [State]. Nil is the
+	// anonymous user. If the window is already anonymous and stays so, nothing is rendered, thus a view may log out
+	// with each render.
 	UpdateSubject(subject auth.Subject)
 
 	// Context returns the wire-lifetime context. Contains additional injected types like User or Logger.

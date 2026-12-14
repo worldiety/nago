@@ -731,7 +731,6 @@ func (s *Scope) sessionLoggedOut(id session.ID) {
 		}
 
 		s.allocatedRootView.Unwrap().UpdateSubject(nil)
-		s.forceRender(0)
 	})
 }
 
