@@ -42,6 +42,8 @@
 // window finds the selection again and repeats it, see [StaleRetries]. A view which changes a state during each render renders endlessly, thus the window does not
 // settle and the test fails.
 //
+// A test without windows, e.g. of use cases and their repositories, uses [NewConfigurator] or, with accounts, [IAM].
+//
 // Dialogs and notifications are part of the rendered tree, e.g. [proto.Modal] or [proto.AlertNotifications],
 // and are found like any other component.
 package nagotest

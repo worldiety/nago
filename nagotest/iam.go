@@ -44,15 +44,7 @@ type IAMKit struct {
 func IAM(t testing.TB, accounts ...user.ID) *IAMKit {
 	t.Helper()
 
-	cfg := application.NewConfigurator()
-	cfg.SetDataDir(t.TempDir())
-
-	// registered after t.TempDir, thus the stores are closed before the directory is removed
-	t.Cleanup(func() {
-		if err := testseam.Release(cfg); err != nil {
-			t.Errorf("nagotest: cannot release the IAM kit: %v", err)
-		}
-	})
+	cfg := NewConfigurator(t)
 
 	roles, err := cfg.RoleManagement()
 	if err != nil {

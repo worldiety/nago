@@ -22,6 +22,7 @@ import "go.wdy.de/nago/application/user"
 // synchronize with a concurrent [user.Create].
 var SaveAccount func(cfg any, usr user.User) error
 
-// Release releases cfg, which must be an *application.Configurator without an application: it closes its stores
-// and its signal context. Use it instead of destroying the application, if none has been created.
+// Release releases cfg, which must be an *application.Configurator: it calls the functions of
+// [application.Configurator.OnDestroy], closes its stores and its signal context. If an application has been created
+// from cfg, it is destroyed, unless it already is.
 var Release func(cfg any) error

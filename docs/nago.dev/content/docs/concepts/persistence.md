@@ -156,6 +156,33 @@ returned. Remove `blob.InvalidKey` only after the store has been rebuilt complet
 Whether a store is derived is not persisted: the process knows it from the call of `Open`. Opening it again without
 `Derived` keeps it derived. The AI assistant keeps the heads of its conversations in such a store.
 
+## Stores in tests
+
+A test of use cases or repositories needs stores, but no windows. Create its configurator with
+`nagotest.NewConfigurator` instead of `application.NewConfigurator`:
+
+```go
+func TestHirePerson(t *testing.T) {
+	cfg := nagotest.NewConfigurator(t)
+	persons, err := application.JSONRepository[Person, PersonID](cfg, "com.example.myapp.person")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// …
+}
+```
+
+Its data directory is a temporary directory of the test. When the test ends, its stores and ndb databases are closed
+and the directory is removed. Without closing them, the test process crashes as soon as the garbage collector runs:
+
+```text
+panic: lockedfile.File …/tdb/tdb.lock became unreachable without a call to Close
+```
+
+For a test of views use `nagotest.New`, for one with accounts, roles and groups `nagotest.IAM`. Both close their stores
+as well.
+
 ## Encryption and backups
 
 Sensitive built-in data, e.g. secrets and sessions, is stored encrypted with the master key of the application,

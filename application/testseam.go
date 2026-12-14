@@ -24,7 +24,7 @@ func init() {
 	}
 
 	testseam.Release = func(cfg any) error {
-		return cfg.(*Configurator).releaseWithoutApplication()
+		return cfg.(*Configurator).release()
 	}
 }
 
@@ -66,9 +66,14 @@ func (c *Configurator) saveAccount(usr user.User) error {
 	return c.userManagement.repository.Save(usr)
 }
 
-// releaseWithoutApplication implements [testseam.Release]. With an application, its destructor does the same.
-func (c *Configurator) releaseWithoutApplication() error {
+// release implements [testseam.Release]. Each step does nothing, if the application has already done the same.
+func (c *Configurator) release() error {
+	if app := c.app.Load(); app != nil {
+		app.Destroy()
+	}
+
 	c.done()
+	c.callDestructors()
 
 	if c.stores == nil {
 		return nil
