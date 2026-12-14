@@ -10,11 +10,13 @@ package application_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.wdy.de/nago/application"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/nagotest"
+	"go.wdy.de/nago/pkg/std"
 	"go.wdy.de/nago/presentation/core"
 	"go.wdy.de/nago/presentation/proto"
 	"go.wdy.de/nago/presentation/ui"
@@ -115,4 +117,78 @@ func TestScaffoldMenuBarVisible(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestScaffoldLoginReturns ensures that a user, who signs in by the menu, continues on the page, on which they have
+// been, with its parameters, except for the start page and those, which make no sense after the sign-in.
+func TestScaffoldLoginReturns(t *testing.T) {
+	var sessions application.SessionManagement
+	var users application.UserManagement
+	base := nagotest.Serve(t, func(cfg *application.Configurator) {
+		configureTokens(t, cfg)
+		sessions = std.Must(cfg.SessionManagement())
+		users = std.Must(cfg.UserManagement())
+		page := func(wnd core.Window) core.View {
+			return ui.Text(fmt.Sprintf("%s id=%s", wnd.Path(), wnd.Values()["id"]))
+		}
+		cfg.RootViewWithDecoration("orders", page)
+		cfg.RootViewWithDecoration("shop/*", page)
+		cfg.RootViewWithDecoration("invitation", page, application.NoLoginReturn())
+		cfg.RootViewWithDecoration("invitation/*", page, application.NoLoginReturn())
+	})
+
+	for i, tt := range []struct {
+		path   core.NavigationPath
+		values core.Values
+		width  int
+		want   core.NavigationPath
+	}{
+		{"orders", core.Values{"id": "42"}, 1280, "orders"},
+		{"orders", core.Values{"id": "42"}, 375, "orders"},
+		{"shop/books", core.Values{"id": "42"}, 1280, "shop/books"},
+		{".", nil, 1280, "."},
+		{"invitation", core.Values{"id": "42"}, 1280, "."},
+		{"invitation", core.Values{"id": "42"}, 375, "."},
+		{"invitation/team", core.Values{"id": "42"}, 1280, "."},
+		{sessions.Pages.Logout, nil, 1280, "."},
+		{users.Pages.ConfirmMail, core.Values{"id": "42"}, 1280, "."},
+		{users.Pages.ResetPassword, core.Values{"id": "42"}, 1280, "."},
+	} {
+		t.Run(fmt.Sprintf("%s/%d", tt.path, tt.width), func(t *testing.T) {
+			win := nagotest.Dial(t, base, tt.path, nagotest.Values(tt.values), nagotest.Size(tt.width, 800), nagotest.Session(strings.Repeat(string(rune('a'+i)), 64)))
+			win.Click(win.Find(nagotest.Text("Anmelden")))
+			if got := win.Route().Path; got != sessions.Pages.Login {
+				t.Fatalf("expected the login page, got %s", got)
+			}
+
+			win.Type(win.Find(nagotest.ID("nago-login")), tokenUserMail)
+			win.Type(win.Find(nagotest.ID("nago-password")), tokenUserPwd)
+			win.Click(win.Find(nagotest.ID("nago-action-login")))
+
+			if got := win.Route().Path; got != tt.want {
+				t.Fatalf("expected to continue on %s, got %s", tt.want, got)
+			}
+			if tt.want != "." {
+				win.Find(nagotest.Text(fmt.Sprintf("%s id=%s", tt.want, tt.values["id"])))
+			}
+		})
+	}
+}
+
+// TestRootViewMetaOfWildcard ensures that the options of a wildcard apply to the paths below it, but not to a page of
+// its own there, like the views.
+func TestRootViewMetaOfWildcard(t *testing.T) {
+	nagotest.New(t, func(cfg *application.Configurator) {
+		cfg.SetApplicationID("de.worldiety.scaffoldtest")
+		page := func(wnd core.Window) core.View { return ui.Text("page") }
+		cfg.RootView("shop/*", page, application.Purpose("browse"))
+		cfg.RootView("shop/cart", page, application.Purpose("pay"))
+		cfg.RootView("shop/help", page)
+
+		for path, want := range map[core.NavigationPath]string{"shop/*": "browse", "shop/books": "browse", "shop/cart": "pay", "shop/help": "", "shop": "", "other": ""} {
+			if got := cfg.RootViewMetaOf(path).Purpose; got != want {
+				t.Errorf("%s: expected %q, got %q", path, want, got)
+			}
+		}
+	})
 }

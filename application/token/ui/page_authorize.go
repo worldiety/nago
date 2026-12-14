@@ -135,7 +135,7 @@ func PageAuthorize(wnd core.Window, uc token.UseCases) core.View {
 }
 
 // authorizeFrame shows the content in the card of the login page without the scaffold of the application: the user
-// shall decide and not navigate away, e.g. by the login of the scaffold, which does not lead back.
+// shall decide and not navigate away.
 func authorizeFrame(wnd core.Window, request string, content core.View, actions ...core.View) core.View {
 	cfg := core.GlobalSettings[theme.Settings](wnd)
 

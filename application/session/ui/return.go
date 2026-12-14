@@ -23,10 +23,16 @@ const returnKey = "return"
 // at path with the given values instead of the start page:
 //
 //	wnd.Navigation().ForwardTo(pages.Login, uisession.ReturnTo(wnd.Path(), wnd.Values()))
+//
+// For the start page without values, there is nothing to return to.
 func ReturnTo(path core.NavigationPath, values core.Values) core.Values {
 	target := string(path)
 	if query := values.URLEncode(); query != "" {
 		target += "?" + query
+	}
+
+	if target == "." {
+		return nil
 	}
 
 	return core.Values{returnKey: target}

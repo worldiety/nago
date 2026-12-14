@@ -132,7 +132,7 @@ func (c *Configurator) SessionManagement() (SessionManagement, error) {
 
 		c.RootView(c.sessionManagement.Pages.Logout, c.DecorateRootView(func(wnd core.Window) core.View {
 			return uisession.Logout(wnd, c.sessionManagement.UseCases.Logout)
-		}))
+		}), NoLoginReturn())
 
 		c.AddOnWindowCreatedObserver(func(wnd core.Window) {
 			optSession, err := useCases.FindSessionByID(wnd.Session().ID())

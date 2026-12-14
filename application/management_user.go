@@ -202,7 +202,7 @@ func (c *Configurator) UserManagement() (UserManagement, error) {
 				c.userManagement.UseCases.ChangeOtherPassword,
 				c.sessionManagement.UseCases.Logout,
 			))
-		})
+		}, NoLoginReturn())
 
 		c.RootViewWithDecoration(c.userManagement.Pages.ResetPassword, func(wnd core.Window) core.View {
 			var path core.NavigationPath
@@ -216,7 +216,7 @@ func (c *Configurator) UserManagement() (UserManagement, error) {
 				c.userManagement.UseCases.ChangePasswordWithCode,
 				c.sessionManagement.UseCases.Logout,
 			))
-		})
+		}, NoLoginReturn())
 
 		c.RootView(c.userManagement.Pages.Register, func(wnd core.Window) core.View {
 			return uiuser.PageSelfRegister(wnd, c.userManagement.Registration, c.sessionManagement.Pages.Login, c.sessionManagement.UseCases.LoginUser, c.userManagement.UseCases.SubjectFromUser)

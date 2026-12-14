@@ -16,6 +16,7 @@ import (
 	httpimage "go.wdy.de/nago/application/image/http"
 	"go.wdy.de/nago/application/permission"
 	"go.wdy.de/nago/application/role"
+	uisession "go.wdy.de/nago/application/session/ui"
 	"go.wdy.de/nago/application/theme"
 	uiuser "go.wdy.de/nago/application/user/ui"
 	"go.wdy.de/nago/auth"
@@ -455,7 +456,11 @@ func (b *ScaffoldBuilder) Decorator() func(wnd core.Window, view core.View) core
 
 		if sessionManagement := b.cfg.sessionManagement; !isMobile && sessionManagement != nil && b.showLogin {
 			if !wnd.Subject().Valid() {
-				menu = append(menu, ui.ForwardScaffoldMenuEntry(wnd, flowbiteOutline.ArrowLeftToBracket, "Anmelden", sessionManagement.Pages.Login))
+				entry := ui.ForwardScaffoldMenuEntry(wnd, flowbiteOutline.ArrowLeftToBracket, "Anmelden", sessionManagement.Pages.Login)
+				entry.Action = func() {
+					b.forwardToLogin(wnd)
+				}
+				menu = append(menu, entry)
 			} else {
 				menu = append(menu, ui.ScaffoldMenuEntry{
 					Icon: b.avatarIcon(wnd),
@@ -530,6 +535,16 @@ func (b *ScaffoldBuilder) logoActionClick(wnd core.Window) func() {
 	}
 }
 
+// forwardToLogin leads to the login page, which leads back to the current page, see [NoLoginReturn].
+func (b *ScaffoldBuilder) forwardToLogin(wnd core.Window) {
+	var values core.Values
+	if !b.cfg.RootViewMetaOf(wnd.Path()).NoLoginReturn {
+		values = uisession.ReturnTo(wnd.Path(), wnd.Values())
+	}
+
+	wnd.Navigation().ForwardTo(b.cfg.sessionManagement.Pages.Login, values)
+}
+
 func (b *ScaffoldBuilder) profileDialog(wnd core.Window, state *core.State[bool], isMobile bool) core.View {
 	var opts []alert.Option
 	// TODO read how many impress, gtc etc entries we have and if we have all 4 use alert.Large
@@ -566,7 +581,7 @@ func (b *ScaffoldBuilder) profileButton(wnd core.Window, menuPresentedState *cor
 	if sessionManagement := b.cfg.sessionManagement; sessionManagement != nil && b.showLogin {
 		if !wnd.Subject().Valid() {
 			return buttonStack(func() {
-				wnd.Navigation().ForwardTo(sessionManagement.Pages.Login, nil)
+				b.forwardToLogin(wnd)
 			}, "Anmelden", ui.ImageIcon(flowbiteOutline.ArrowLeftToBracket).Frame(ui.Frame{}.Size("1.125rem", "1.125rem")))
 		} else {
 			return buttonStack(func() {

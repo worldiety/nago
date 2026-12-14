@@ -20,7 +20,8 @@ cfg.RootView("orders/details", func(wnd core.Window) core.View { ... })
 - Registering the same path twice panics.
 
 `cfg.RootView` accepts options; `application.Purpose("review and settle open invoices")` describes in one
-sentence what a user does on the page, which the AI assistant uses as context.
+sentence what a user does on the page, which the AI assistant uses as context. `application.NoLoginReturn()` excludes
+the page from the return after the sign-in, see [below](#decorators-and-the-scaffold).
 
 ## Navigating
 
@@ -84,6 +85,10 @@ Each `MenuEntry()` is configured with `Title`, `Icon`, `Forward` or `Action` and
 `SubmenuEntry` creates a sub menu. The scaffold also shows the login or profile button (switch it off with
 `Login(false)`), a link to the admin center for users who may see it, and a footer. `Breakpoint` sets the window
 width below which the menu collapses into a burger menu.
+
+Who signs in by the login button comes back to the page, on which they have been, with its parameters. Register a
+page, which makes no sense after the sign-in, e.g. the one of a link, which works only once, with the option
+`application.NoLoginReturn()`; then the sign-in leads to the start page.
 
 {{< callout type="info" >}}
 Menu visibility is a convenience, not a security measure. A user can enter any path directly. Protect the data

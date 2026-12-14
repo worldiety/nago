@@ -45,8 +45,9 @@ windows of the session show the application as logged out at once, e.g. after a 
 
 ## Return after the sign-in
 
-The sign-in leads to the start page. A page, which needs a user, sends an anonymous one to the login and gets them
-back with the same parameters, also after a single sign-on:
+The login button of the [scaffold](/docs/concepts/navigation/#decorators-and-the-scaffold) leads back to the page, on
+which the user has been. A page, which needs a user, sends an anonymous one to the login on its own and gets them back
+with the same parameters, also after a single sign-on:
 
 ```go
 pages, _ := core.FromContext[uisession.Pages](wnd.Context(), "")
@@ -54,7 +55,8 @@ wnd.Navigation().ForwardTo(pages.Login, uisession.ReturnTo(wnd.Path(), wnd.Value
 ```
 
 The target is always a page of the application and never another address, because anyone can write the address of the
-login page. The page must not act on its parameters without asking the user.
+login page. The page must not act on its parameters without asking the user. Without a target, the sign-in leads to
+the start page.
 
 `uisession.Login` implements the return, hence it also works on a login page of the application itself, which passes
 the use case `StartNLSFlowTo` to it.

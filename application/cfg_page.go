@@ -47,14 +47,16 @@ import (
 	"go.wdy.de/nago/presentation/ui/program"
 )
 
-// RootViewMeta is the descriptive metadata attached to a root view at registration time. See [Purpose].
+// RootViewMeta is the metadata attached to a root view at registration time. See [Purpose] and [NoLoginReturn].
 type RootViewMeta struct {
 	// Purpose describes, in one sentence and in the user's terms, what a person does on this screen. Empty
 	// when the registration did not state one.
 	Purpose string
+	// NoLoginReturn excludes the root view from the return after the sign-in, see [NoLoginReturn].
+	NoLoginReturn bool
 }
 
-// RootViewOption augments a root view registration with metadata. See [Purpose].
+// RootViewOption augments a root view registration with metadata. See [Purpose] and [NoLoginReturn].
 type RootViewOption func(*RootViewMeta)
 
 // Purpose states, in one sentence, what a user does on this screen - "review and settle open invoices", not
@@ -72,6 +74,15 @@ func Purpose(text string) RootViewOption {
 	}
 }
 
+// NoLoginReturn lets a user, who signs in by the login of the scaffold on this page, continue on the start page. By
+// default, the sign-in leads back to the page with its parameters. Use it for a page, which makes no sense after the
+// sign-in, e.g. the one of a link, which works only once.
+func NoLoginReturn() RootViewOption {
+	return func(m *RootViewMeta) {
+		m.NoLoginReturn = true
+	}
+}
+
 // RootView registers a factory to create a [core.View] within a [core.Scope].
 // For example, a web browser will create at least a single ViewRoot for each open tab.
 // Note, that leading or succeeding slashes in the factory ids are not allowed, otherwise you can
@@ -82,7 +93,7 @@ func Purpose(text string) RootViewOption {
 // You cannot use path variables. Instead, use [core.Values] to transport a state from one ViewRoot
 // (or window) to another.
 //
-// Optional [RootViewOption]s describe the view; see [Purpose].
+// Optional [RootViewOption]s describe the view; see [Purpose] and [NoLoginReturn].
 func (c *Configurator) RootView(viewRootID core.NavigationPath, factory func(wnd core.Window) core.View, opts ...RootViewOption) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
@@ -140,12 +151,22 @@ func (c *Configurator) AddRootViewInterceptor(interceptor RootViewInterceptor) {
 }
 
 // RootViewMetaOf returns the metadata registered for the given root view. The zero value is returned for a
-// view that was registered without any [RootViewOption], which is the normal case.
+// view that was registered without any [RootViewOption], which is the normal case. Like for the view itself, a path
+// without a registration of its own belongs to the wildcard, which matches it.
 func (c *Configurator) RootViewMetaOf(viewRootID core.NavigationPath) RootViewMeta {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
-	return c.rootViewMeta[proto.RootViewID(viewRootID)]
+	id := proto.RootViewID(viewRootID)
+	if _, ok := c.factories[id]; !ok {
+		for pattern, meta := range c.rootViewMeta {
+			if pattern.IsWildcard() && pattern.Matches(id) {
+				return meta
+			}
+		}
+	}
+
+	return c.rootViewMeta[id]
 }
 
 // RootViewMetas returns the metadata of all root views that were registered with one.
