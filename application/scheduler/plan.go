@@ -186,6 +186,10 @@ func validatePlan(opts Options, settings Settings) error {
 		return fmt.Errorf("%w: negative amount of kept run logs", errInvalidPlan)
 	}
 
+	if settings.KeepRuns < 0 {
+		return fmt.Errorf("%w: negative amount of kept runs", errInvalidPlan)
+	}
+
 	if settings.CatchUp && !opts.Durable {
 		return fmt.Errorf("%w: catching up requires a durable scheduler", errInvalidPlan)
 	}
@@ -205,13 +209,20 @@ func validatePlan(opts Options, settings Settings) error {
 	return nil
 }
 
-// keepRunLogs returns the effective amount of kept run logs.
-func keepRunLogs(settings Settings) int {
-	if settings.KeepRunLogs <= 0 {
-		return KeepRunLogs
+// keepLimits tell, what remains of the runs of a scheduler besides the [RunRetention].
+type keepLimits struct {
+	logs int // the newest runs, which keep their log file
+	runs int // the newest ended runs, 0 keeps all
+}
+
+// keepOf returns the effective limits of the settings.
+func keepOf(settings Settings) keepLimits {
+	k := keepLimits{logs: settings.KeepRunLogs, runs: settings.KeepRuns}
+	if k.logs <= 0 {
+		k.logs = KeepRunLogs
 	}
 
-	return settings.KeepRunLogs
+	return k
 }
 
 // planOf returns everything which determines the dues, to detect a changed plan.

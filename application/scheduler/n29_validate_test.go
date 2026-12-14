@@ -15,8 +15,8 @@ import (
 )
 
 // TestN29InvalidPlansAreRefused checks, that Configure and Update refuse a plan with weekdays together with days of
-// the month, a day of the month 0 or 32, or catch up without Durable, without an effect, next to valid plans which
-// differ in only that value. The clock is Tuesday 2027-06-01 21:00.
+// the month, a day of the month 0 or 32, catch up without Durable or a negative amount of kept runs, without an
+// effect, next to valid plans which differ in only that value. The clock is Tuesday 2027-06-01 21:00.
 //
 // Zusagen: R-SCHEDULE-DEFINE, R-SCHEDULE-PLAN-TIME, R-SCHEDULE-CATCH-UP, R-DEC-SCHEDULE-NAGO
 func TestN29InvalidPlansAreRefused(t *testing.T) {
@@ -34,6 +34,8 @@ func TestN29InvalidPlansAreRefused(t *testing.T) {
 		{"Gegenzeile Tage 1, 31 und letzter Tag", mods(monthDays(1, 31, scheduler.LastDayOfMonth)), true, bln(2027, 6, 30, 6, 0)},
 		{"Nachholen ohne Durable", mods(catchUp, durable(false)), false, time.Time{}},
 		{"Gegenzeile Nachholen mit Durable", mods(catchUp), true, bln(2027, 6, 2, 6, 0)},
+		{"höchstens -1 Läufe behalten", mods(keepRuns(-1)), false, time.Time{}},
+		{"Gegenzeile höchstens 1 Lauf behalten", mods(keepRuns(1)), true, bln(2027, 6, 2, 6, 0)},
 	}
 
 	for _, tt := range tests {

@@ -31,8 +31,11 @@ var (
 	ErrRunLogNotAvailable = errors.New("run log not available")
 	// ErrRunNotFound is returned by [ViewRunLog], if the run is unknown, e.g. because it is older than [RunRetention].
 	ErrRunNotFound = errors.New("run not found")
-	// ErrRunning is returned by [Manager.StartNow], while a run of the scheduler is in progress.
+	// ErrRunning is returned by [Manager.StartNow] and [Manager.StartByMessage], while a run of the scheduler is in
+	// progress.
 	ErrRunning = errors.New("scheduler is running")
+	// ErrPaused is returned by [Manager.StartByMessage], if the scheduler is paused, stopped or disabled.
+	ErrPaused = errors.New("scheduler is paused")
 	// ErrNotRunning is returned by [Manager.CancelRun], if no run of the scheduler is in progress.
 	ErrNotRunning = errors.New("scheduler is not running")
 	// ErrLogNotWritable is the error of a run of a [Options.Quiet] scheduler, whose log could not be written.
@@ -54,11 +57,14 @@ const (
 	TriggerCatchUp
 	// TriggerManual is a run by [Manager.StartNow] or [Manager.ExecuteNow].
 	TriggerManual
+	// TriggerMessage is a run by [Manager.StartByMessage].
+	TriggerMessage
 )
 
 // RunInfo describes the current run to its runner, see [RunInfoFrom].
 type RunInfo struct {
-	// Due is the due of the plan, for a caught up run the latest elapsed due and for a manual run its start.
+	// Due is the due of the plan, for a caught up run the latest elapsed due and for a run by hand or by a message
+	// its start.
 	Due     time.Time
 	Trigger Trigger
 	// By is the name of the person, who started a manual run.
@@ -131,7 +137,7 @@ type DurableState struct {
 	// LastDue is the latest handled due: a due which ran (also if it was cancelled) or which was omitted, because
 	// a run was in progress.
 	LastDue time.Time `json:"lastDue,omitzero"`
-	// LastEnd is the end of the latest run, also of a manual one.
+	// LastEnd is the end of the latest run, also of one by hand or by a message.
 	LastEnd time.Time `json:"lastEnd,omitzero"`
 	// Reference is the latest of the first configuration, the last [Manager.Resume], the last change of the plan,
 	// [Manager.SetReference] and the start of the last manual run.

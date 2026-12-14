@@ -46,7 +46,7 @@ type Scheduler struct {
 	lastStartedAt   atomic.Pointer[time.Time]
 	lastCompletedAt atomic.Pointer[time.Time]
 	nextPlannedAt   atomic.Pointer[time.Time]
-	launchMutex     sync.Mutex                 // protects ctx and cancel and serializes the (re)launch of the loop
+	launchMutex     sync.Mutex                 // protects ctx and cancel and serializes what is listed at messageContext
 	loop            atomic.Pointer[loopHandle] // the current loop of Launch or nil
 	wake            chan struct{}              // signals changed settings to the loop
 	runs            *runStore
@@ -83,10 +83,10 @@ type activeRun struct {
 	logFailed       bool
 
 	gen      uint64
-	async    bool // begun by StartNow
+	async    bool // begun by StartNow or StartByMessage
 	info     RunInfo
 	opts     Options
-	keep     int
+	keep     keepLimits
 	run      Run
 	sink     *runSink
 	epoch    uint64
@@ -638,7 +638,7 @@ func (s *Scheduler) fire(ctx context.Context, due time.Time, trigger Trigger) {
 	s.planMutex.Lock()
 	if s.plan.Paused {
 		s.planMutex.Unlock()
-		s.singleRunMutex.Unlock()
+		s.unlockWithoutRun()
 		return
 	}
 
@@ -673,6 +673,16 @@ func (s *Scheduler) lockUnlessRunning() bool {
 		// the run is beginning or persisting its end, both signal runChanged
 		s.runChanged.Wait()
 	}
+}
+
+// unlockWithoutRun releases the singleRunMutex, if no run begins after all. Who waits in lockUnlessRunning meanwhile
+// would otherwise wait for the signal of a run which never comes.
+func (s *Scheduler) unlockWithoutRun() {
+	s.singleRunMutex.Unlock()
+
+	s.runMutex.Lock()
+	s.runChanged.Broadcast()
+	s.runMutex.Unlock()
 }
 
 func interval(settings Settings) time.Duration {
@@ -866,6 +876,56 @@ func (s *Scheduler) StartNow(by string) error {
 	return nil
 }
 
+// StartByMessage begins a run by message, see [Manager.StartByMessage].
+func (s *Scheduler) StartByMessage() error {
+	// a paused scheduler is paused, also while a run is in progress
+	if _, err := s.messageContext(); err != nil {
+		return err
+	}
+
+	if !s.lockUnlessRunning() {
+		return ErrRunning
+	}
+
+	// Pause and Destroy need the launchMutex as well: they return after the run has begun, or it does not begin
+	s.launchMutex.Lock()
+	defer s.launchMutex.Unlock()
+
+	ctx, err := s.messageContext()
+	if err != nil {
+		s.unlockWithoutRun()
+		return err
+	}
+
+	a, runCtx := s.beginRun(ctx, RunInfo{Trigger: TriggerMessage}, true)
+	go func() {
+		_ = s.execRun(a, runCtx)
+	}()
+
+	return nil
+}
+
+// messageContext returns the context of the loop for a run by message or [ErrPaused], if the scheduler is paused,
+// stopped or disabled. The launchMutex serializes the begin of such a run with the (re)launch and the end of the loop
+// and with a pause: while it is held, the loop stays alive and not paused.
+func (s *Scheduler) messageContext() (context.Context, error) {
+	h := s.loop.Load()
+	if !h.alive() || s.isSuspended() {
+		return nil, ErrPaused
+	}
+
+	settings, err := s.loadSettings()
+	if err != nil {
+		return nil, fmt.Errorf("cannot load the settings of %s: %w", s.id, err)
+	}
+
+	if settings.Disabled {
+		return nil, ErrPaused
+	}
+
+	return h.ctx, nil
+}
+
 // CancelRun cancels the run in progress, without stopping the loop. The run ends as [OutcomeCanceled] with by as
 // [Run.CanceledBy]. Without a run in progress, it returns [ErrNotRunning].
 func (s *Scheduler) CancelRun(by string) error {
@@ -907,7 +967,7 @@ func (s *Scheduler) beginRun(parent context.Context, info RunInfo, async bool) (
 	}
 
 	runCtx, cancel := context.WithCancelCause(parent)
-	a := &activeRun{cancel: cancel, async: async, info: info, opts: opts, keep: keepRunLogs(settings)}
+	a := &activeRun{cancel: cancel, async: async, info: info, opts: opts, keep: keepOf(settings)}
 
 	s.runMutex.Lock()
 	s.runGen++
@@ -1142,14 +1202,16 @@ func (s *Scheduler) storeNextPlanned(t time.Time) {
 	s.nextPlannedAt.Store(&t)
 }
 
-// Pause omits every due until [Scheduler.Resume]. A run in progress is not cancelled.
+// Pause omits every due until [Scheduler.Resume] and refuses each run by message. A run in progress is not cancelled.
 func (s *Scheduler) Pause() {
+	s.launchMutex.Lock() // a run by message has begun or sees the pause
 	s.planMutex.Lock()
 	if !s.plan.Paused {
 		s.plan.Paused = true
 		s.persistPlanLocked()
 	}
 	s.planMutex.Unlock()
+	s.launchMutex.Unlock()
 
 	s.Wake()
 }

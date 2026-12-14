@@ -439,6 +439,26 @@ func (m *Manager) StartNow(id ID, by string) error {
 	return s.StartNow(by)
 }
 
+// StartByMessage begins a run with [TriggerMessage] and returns without waiting for it. It is meant for a scheduler,
+// whose runs follow from something which the caller observes, e.g. a message in a store, usually of kind [Manual]
+// with [Options.Durable].
+//
+// It returns [ErrPaused] without a run, if the scheduler is paused (also by a pause before a restart), stopped or
+// disabled, in contrast to [Manager.StartNow], which is the decision of a person. A [OneShot] scheduler is stopped
+// after its run. Otherwise, while a run is in progress, it returns [ErrRunning] without a run. A run by message has
+// begun before a concurrent [Manager.Pause] or [Manager.Stop] returns, or it never begins.
+//
+// The run is no reference of the plan (see [DurableState.Reference]). Like each run, its end is the end of the
+// previous run of a [Schedule], and a due during it is omitted.
+func (m *Manager) StartByMessage(id ID) error {
+	s, ok := m.scheduler(id)
+	if !ok {
+		return fmt.Errorf("service with id %s not found", id)
+	}
+
+	return s.StartByMessage()
+}
+
 // CancelRun cancels only the run in progress: it ends as [OutcomeCanceled] with by as [Run.CanceledBy], while the
 // scheduler keeps its plan. Without a run in progress, it returns [ErrNotRunning].
 func (m *Manager) CancelRun(id ID, by string) error {
@@ -620,8 +640,8 @@ func (m *Manager) sweepAll() time.Time {
 	return oldest
 }
 
-// pruneRuns deletes the expired runs and the log files beyond the kept ones. It returns the start of the oldest
-// remaining run.
+// pruneRuns deletes the expired runs and the runs and log files beyond the kept ones. It returns the start of the
+// oldest remaining run.
 func (s *Scheduler) pruneRuns() time.Time {
 	opts := s.options()
 	settings, err := s.loadSettingsFor(opts)
@@ -629,7 +649,7 @@ func (s *Scheduler) pruneRuns() time.Time {
 		settings = opts.Defaults
 	}
 
-	oldest, floor, known := s.runs.pruneRuns(s.id, keepRunLogs(settings), locationOf(opts))
+	oldest, floor, known := s.runs.pruneRuns(s.id, keepOf(settings), locationOf(opts))
 	if known {
 		s.planMutex.Lock()
 		if s.plan.LogFloor != floor {

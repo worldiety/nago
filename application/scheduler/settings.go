@@ -32,6 +32,11 @@ type Settings struct {
 	// KeepRunLogs is the amount of runs whose log file is kept. Zero means [KeepRunLogs]. Logs of runs older than
 	// [RunRetention] are deleted in any case.
 	KeepRunLogs int `json:"keepRunLogs,omitempty" visible:"false"`
+	// KeepRuns is the amount of ended runs which are kept: after each run, the older ones are deleted with their log
+	// files, so that a scheduler, which runs often, does not fill its store. Zero keeps all of them. Runs older than
+	// [RunRetention] are deleted in any case. A changed amount applies from the next run on. The statistics of the
+	// last 24 hours count only the runs which are kept.
+	KeepRuns int `json:"keepRuns,omitempty" visible:"false"`
 }
 
 func (s Settings) Identity() ID {

@@ -41,7 +41,7 @@ option.MustZero(schedulers.UseCases.Configure(user.SU(), scheduler.Options{
 | `OneShot`  | once, `StartDelay` after startup                                                              |
 | `Schedule` | repeatedly, with `PauseTime` between runs                                                     |
 | `Cron`     | at `CronHour:CronMinute` in the zone of the job, every day or on the chosen days; with `PauseTime`, repeatedly from then on |
-| `Manual`   | only when started by hand or with `ExecuteNow`                                                |
+| `Manual`   | only when started by hand, with `ExecuteNow` or with `StartByMessage`                         |
 
 Besides `ID`, `Name`, `Description`, `Kind`, `Defaults` and `Runner`, `scheduler.Options` has the fields:
 
@@ -67,6 +67,7 @@ persisted. A change applies at once.
 | `CronMonthDays` | the days of the month of a `Cron` job, 1 to 31 or `scheduler.LastDayOfMonth`; a month without such a day is skipped |
 | `CatchUp`       | a durable job runs once after the start, if at least one due passed while the application was not running |
 | `KeepRunLogs`   | how many run logs are kept; 0 means 5 (`scheduler.KeepRunLogs`)                         |
+| `KeepRuns`      | how many ended runs are kept; 0 means all of the last 30 days. The oldest ones are deleted with their logs after each run. Use it for a job which runs often. The statistics of 24 hours count only the runs which are kept |
 
 The form of the job page shows the settings up to `CronMinute`; set the others in `Defaults`. `Configure`,
 `Reconfigure` and `UpdateSettings` refuse a plan which combines weekdays with days of the month, has a day
@@ -120,12 +121,13 @@ catches up.
 ## Runs and logs
 
 The runner learns about its run from `scheduler.RunInfoFrom(ctx)`: the due, the trigger (`TriggerPlan`,
-`TriggerCatchUp` or `TriggerManual`) and, for a manual run, the name of the person who started it. A due which
-falls into a run in progress is omitted.
+`TriggerCatchUp`, `TriggerManual` or `TriggerMessage`) and, for a manual run, the name of the person who started it.
+A due which falls into a run in progress is omitted.
 
 Log with the logger from `scheduler.LoggerFrom(ctx)`. Each run keeps its own log file. The logs of the last
-`KeepRunLogs` runs are kept, the statistics of the runs for 30 days (`scheduler.RunRetention`). Older runs are
-deleted also when the job does not run any more. Runs are numbered per day in the zone of the job.
+`KeepRunLogs` runs are kept, the statistics of the runs for 30 days (`scheduler.RunRetention`), but at most the last
+`KeepRuns` ones. Older runs are deleted also when the job does not run any more. Runs are numbered per day in the
+zone of the job.
 
 ## Use cases
 
@@ -154,6 +156,7 @@ Besides the methods behind the use cases, the manager offers:
 | Method                 | Description                                                                         |
 |------------------------|-------------------------------------------------------------------------------------|
 | `StartNow(id, by)`     | Starts a manual run without waiting; `scheduler.ErrRunning` while a run is in progress. Works also for a paused or stopped job. |
+| `StartByMessage(id)`   | Starts a run because of something the application observes, e.g. a new message in a store, without waiting; `scheduler.ErrRunning` while a run is in progress, `scheduler.ErrPaused` for a paused, stopped or disabled job. When `Pause` or `Stop` returns, such a run has begun or never begins. |
 | `CancelRun(id, by)`    | Cancels only the run in progress; `scheduler.ErrNotRunning` without one. The plan stays. |
 | `Pause(id)`, `Resume(id)` | Omits every due until the resume. A resume does not start a run.                  |
 | `Update(opts)`         | Replaces the options without cancelling a run in progress. A changed plan applies from the next due on. |

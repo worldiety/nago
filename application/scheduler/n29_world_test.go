@@ -24,6 +24,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/worldiety/option"
 	"go.wdy.de/nago/application/scheduler"
 	"go.wdy.de/nago/pkg/blob"
 	"go.wdy.de/nago/pkg/blob/mem"
@@ -256,6 +257,9 @@ type world struct {
 	cancel   context.CancelFunc
 	ids      []scheduler.ID
 	onRun    atomic.Pointer[func(scheduler.Run)] // called after a run has been written into the store
+
+	onRunRead      atomic.Pointer[func(key string)] // called before a run is read from the store
+	onSettingsRead atomic.Pointer[func(key string)] // called before settings are read from the store
 }
 
 func newWorld(t *testing.T, now time.Time) *world {
@@ -282,8 +286,8 @@ func (w *world) boot() {
 	w.cancel = cancel
 	w.ids = nil
 	w.m = scheduler.NewManagerWith(ctx, scheduler.ManagerOptions{
-		Settings: json.NewSloppyJSONRepository[scheduler.Settings, scheduler.ID](w.settings),
-		Runs:     json.NewSloppyJSONRepository[scheduler.Run, scheduler.RunID](hookStore{BlobStore: w.runStore, onRun: &w.onRun}),
+		Settings: json.NewSloppyJSONRepository[scheduler.Settings, scheduler.ID](hookStore{BlobStore: w.settings, onRead: &w.onSettingsRead}),
+		Runs:     json.NewSloppyJSONRepository[scheduler.Run, scheduler.RunID](hookStore{BlobStore: w.runStore, onRun: &w.onRun, onRead: &w.onRunRead}),
 		LogDir:   w.logDir,
 		Clock:    w.clock,
 	})
@@ -305,16 +309,25 @@ func (w *world) onceStored(match func(scheduler.Run) bool, fn func()) <-chan str
 	return done
 }
 
-// hookStore reports each run, which has been written into the store of the runs.
+// hookStore reports each run, which has been written into the store of the runs, and each key, which is read.
 type hookStore struct {
 	*mem.BlobStore
-	onRun *atomic.Pointer[func(scheduler.Run)]
+	onRun  *atomic.Pointer[func(scheduler.Run)] // nil: the store contains no runs
+	onRead *atomic.Pointer[func(key string)]
+}
+
+func (s hookStore) NewReader(ctx context.Context, key string) (option.Opt[io.ReadCloser], error) {
+	if fn := s.onRead.Load(); fn != nil {
+		(*fn)(key)
+	}
+
+	return s.BlobStore.NewReader(ctx, key)
 }
 
 func (s hookStore) NewWriter(ctx context.Context, key string) (io.WriteCloser, error) {
 	inner, err := s.BlobStore.NewWriter(ctx, key)
-	if err != nil {
-		return nil, err
+	if err != nil || s.onRun == nil {
+		return inner, err
 	}
 
 	return &hookWriter{inner: inner, onRun: s.onRun}, nil
@@ -547,13 +560,25 @@ func (w *world) fire(id scheduler.ID, due time.Time) {
 // startNow calls StartNow and fails, if it does not return while the run is still running.
 func (w *world) startNow(id scheduler.ID, by string) error {
 	w.t.Helper()
+	return returns(w.t, fmt.Sprintf("StartNow(%s, %q)", id, by), func() error { return w.m.StartNow(id, by) })
+}
+
+// startByMessage calls StartByMessage and fails, if it does not return while the run is still running.
+func (w *world) startByMessage(id scheduler.ID) error {
+	w.t.Helper()
+	return returns(w.t, fmt.Sprintf("StartByMessage(%s)", id), func() error { return w.m.StartByMessage(id) })
+}
+
+// returns fails, if fn does not return.
+func returns(t testing.TB, name string, fn func() error) error {
+	t.Helper()
 	done := make(chan error, 1)
-	go func() { done <- w.m.StartNow(id, by) }()
+	go func() { done <- fn() }()
 	select {
 	case err := <-done:
 		return err
 	case <-time.After(waitLimit):
-		w.t.Fatalf("StartNow(%s, %q) kehrt nicht zurück", id, by)
+		t.Fatalf("%s kehrt nicht zurück", name)
 		return nil
 	}
 }
@@ -699,6 +724,26 @@ func intervalOpts(id scheduler.ID, run func(context.Context) error, every time.D
 	return o
 }
 
+// manualOpts is a scheduler without a plan, which keeps its state over restarts, as the one of a message.
+func manualOpts(id scheduler.ID, run func(context.Context) error, mods ...func(*scheduler.Options)) scheduler.Options {
+	o := scheduler.Options{
+		ID:       id,
+		Name:     string(id),
+		Kind:     scheduler.Manual,
+		Defaults: scheduler.Settings{ID: id},
+		Runner:   run,
+		Location: berlin,
+		Durable:  true,
+		Quiet:    true,
+	}
+
+	for _, mod := range mods {
+		mod(&o)
+	}
+
+	return o
+}
+
 func catchUp(o *scheduler.Options) {
 	o.Defaults.CatchUp = true
 }
@@ -727,6 +772,10 @@ func keepLogs(n int) func(*scheduler.Options) {
 	return func(o *scheduler.Options) { o.Defaults.KeepRunLogs = n }
 }
 
+func keepRuns(n int) func(*scheduler.Options) {
+	return func(o *scheduler.Options) { o.Defaults.KeepRuns = n }
+}
+
 // oldStyle removes every new switch, so that the scheduler behaves like nago 0a4135245.
 func oldStyle(o *scheduler.Options) {
 	o.Durable = false
@@ -734,6 +783,7 @@ func oldStyle(o *scheduler.Options) {
 	o.Location = nil
 	o.Defaults.CatchUp = false
 	o.Defaults.KeepRunLogs = 0
+	o.Defaults.KeepRuns = 0
 }
 
 func fileExists(path string) bool {

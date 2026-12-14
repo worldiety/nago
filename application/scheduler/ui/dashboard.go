@@ -121,7 +121,7 @@ func Dashboard(wnd core.Window, model DashboardModel) core.View {
 		),
 
 		cards(small,
-			card("Letzte Läufe", runsTable(loc, small, runs, total, keep, selected.ID, selectRun, runsOffset)).Frame(ui.Frame{}.FullWidth()),
+			card("Letzte Läufe", runsTable(loc, small, runs, total, keep, status.Settings.KeepRuns, selected.ID, selectRun, runsOffset)).Frame(ui.Frame{}.FullWidth()),
 			card("Konfiguration", model.Config).Frame(ui.Frame{}.FullWidth()),
 		),
 
@@ -289,6 +289,8 @@ func triggerStr(r scheduler.Run) string {
 			return "von Hand: " + r.By
 		}
 		return "von Hand"
+	case scheduler.TriggerMessage:
+		return "Nachricht"
 	default:
 		return "Plan"
 	}
@@ -298,7 +300,17 @@ func hasLog(r scheduler.Run) bool {
 	return r.LogFile != "" || r.Outcome == scheduler.OutcomeRunning
 }
 
-func runsTable(loc *time.Location, small bool, runs []scheduler.Run, total, keep int, selected scheduler.RunID, onSelect func(scheduler.Run), offset *core.State[int]) core.View {
+// retentionStr tells, how long the runs and their logs are kept. With an upper bound of runs, total is not the amount
+// of the last 30 days.
+func retentionStr(total, keep, keepRuns int) string {
+	if keepRuns <= 0 {
+		return fmt.Sprintf("%d Läufe in den letzten 30 Tagen, Protokolle der letzten %d Läufe werden aufbewahrt.", total, keep)
+	}
+
+	return fmt.Sprintf("%d Läufe, höchstens die letzten %d werden 30 Tage aufbewahrt, Protokolle der letzten %d Läufe.", total, keepRuns, min(keep, keepRuns))
+}
+
+func runsTable(loc *time.Location, small bool, runs []scheduler.Run, total, keep, keepRuns int, selected scheduler.RunID, onSelect func(scheduler.Run), offset *core.State[int]) core.View {
 	if total == 0 {
 		return ui.Text("Noch keine Läufe erfasst.").Color(ui.ST0)
 	}
@@ -325,7 +337,7 @@ func runsTable(loc *time.Location, small bool, runs []scheduler.Run, total, keep
 				ui.SecondaryButton(func() { offset.Set(offset.Get() + runsPageSize) }).Title("Ältere").Enabled(to < total),
 			).Gap(ui.L8).Wrap(true).FullWidth()
 		}),
-		ui.Text(fmt.Sprintf("%d Läufe in den letzten 30 Tagen, Protokolle der letzten %d Läufe werden aufbewahrt.", total, keep)).Font(ui.BodySmall).Color(ui.ST0),
+		ui.Text(retentionStr(total, keep, keepRuns)).Font(ui.BodySmall).Color(ui.ST0),
 	).Alignment(ui.Leading).Gap(ui.L8).FullWidth()
 }
 

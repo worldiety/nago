@@ -37,6 +37,9 @@ type runStore struct {
 	// floors is the oldest run per scheduler, which may still have a log file. A missing entry means, that it is
 	// unknown, e.g. after a restart of a scheduler without [Options.Durable].
 	floors map[ID]RunID
+	// running are the runs which have begun and not ended in this process. A run without an end, which is not among
+	// them, is a remainder of a crash.
+	running map[RunID]struct{}
 	// epochs are incremented by purge, so that the late end of a purged run does not save it again.
 	epochs  map[ID]uint64
 	indexes logIndexCache
@@ -52,6 +55,7 @@ func newRunStoreWith(repo RunRepository, dir string, clock Clock) *runStore {
 		dir:     dir,
 		clock:   clockOrSystem(clock),
 		floors:  map[ID]RunID{},
+		running: map[RunID]struct{}{},
 		epochs:  map[ID]uint64{},
 		indexes: logIndexCache{files: map[string]*logIndex{}},
 	}
@@ -522,12 +526,13 @@ func (rs *runStore) begin(id ID, info RunInfo, now time.Time, loc *time.Location
 		return Run{}, nil, 0, err
 	}
 
+	rs.running[run.ID] = struct{}{}
 	return run, sink, rs.epochs[id], nil
 }
 
 // end persists the end of the given run and prunes the runs of its scheduler. It returns the start of its oldest
 // remaining run and the oldest run which may still have a log file.
-func (rs *runStore) end(run Run, sink *runSink, epoch uint64, keep int, loc *time.Location) (time.Time, RunID, bool) {
+func (rs *runStore) end(run Run, sink *runSink, epoch uint64, keep keepLimits, loc *time.Location) (time.Time, RunID, bool) {
 	entries, warns, errs := sink.close()
 	run.Entries = entries
 	run.Warnings = warns
@@ -535,6 +540,8 @@ func (rs *runStore) end(run Run, sink *runSink, epoch uint64, keep int, loc *tim
 
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
+
+	delete(rs.running, run.ID)
 
 	if rs.epochs[run.Scheduler] != epoch {
 		// the runs have been purged while this run was in progress
@@ -553,18 +560,18 @@ func (rs *runStore) end(run Run, sink *runSink, epoch uint64, keep int, loc *tim
 }
 
 // pruneRuns is prune with the lock.
-func (rs *runStore) pruneRuns(id ID, keep int, loc *time.Location) (time.Time, RunID, bool) {
+func (rs *runStore) pruneRuns(id ID, keep keepLimits, loc *time.Location) (time.Time, RunID, bool) {
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 
 	return rs.prune(id, keep, loc)
 }
 
-// prune deletes the runs older than [RunRetention] together with their log files and the log files of all runs
-// except the newest keep. It reads the keys, the runs of the day which reaches the retention and the runs whose
-// log file it deletes, not all runs. It returns the start of the oldest remaining run (zero, if there is none)
-// and the oldest run which may still have a log file. It requires the lock.
-func (rs *runStore) prune(id ID, keep int, loc *time.Location) (oldest time.Time, floor RunID, floorKnown bool) {
+// prune deletes the runs older than [RunRetention] and the ended runs except the newest keep.runs together with their
+// log files, and the log files of all runs except the newest keep.logs. It reads the keys, the runs of the day which
+// reaches the retention and the runs whose log file it deletes, not all runs. It returns the start of the oldest
+// remaining run (zero, if there is none) and the oldest run which may still have a log file. It requires the lock.
+func (rs *runStore) prune(id ID, keep keepLimits, loc *time.Location) (oldest time.Time, floor RunID, floorKnown bool) {
 	keys, err := rs.keys(id)
 	if err != nil {
 		slog.Error("cannot prune scheduler runs", "id", id, "err", err.Error())
@@ -574,6 +581,21 @@ func (rs *runStore) prune(id ID, keep int, loc *time.Location) (oldest time.Time
 	knownFloor, known := rs.floors[id]
 	hasLog := func(key RunID) bool {
 		return !known || atOrAfterFloor(key, knownFloor)
+	}
+
+	if surplus, rest := rs.surplus(keys, keep.runs); len(surplus) > 0 {
+		for _, key := range surplus {
+			if hasLog(key) {
+				rs.removeLogFile(id, key)
+			}
+		}
+
+		if err := rs.repo.DeleteAllByID(slices.Values(surplus)); err != nil {
+			slog.Error("cannot delete scheduler runs", "id", id, "err", err.Error())
+			return time.Time{}, "", false
+		}
+
+		keys = rest
 	}
 
 	deadline := rs.now().Add(-RunRetention)
@@ -620,7 +642,7 @@ func (rs *runStore) prune(id ID, keep int, loc *time.Location) (oldest time.Time
 		}
 	}
 
-	keepFrom := max(len(keys)-max(keep, 1), 0)
+	keepFrom := max(len(keys)-max(keep.logs, 1), 0)
 	from := 0
 	if known && knownFloor != "" {
 		from, _ = slices.BinarySearchFunc(keys, knownFloor, compareRunKeys)
@@ -651,6 +673,36 @@ func (rs *runStore) prune(id ID, keep int, loc *time.Location) (oldest time.Time
 
 	rs.floors[id] = floor
 	return oldest, floor, true
+}
+
+// surplus divides the keys of the runs of a scheduler, oldest first, into the ended ones before the newest keep and
+// the others. A run in progress neither counts nor is it surplus. It requires the lock.
+func (rs *runStore) surplus(keys []RunID, keep int) (surplus, rest []RunID) {
+	if keep <= 0 {
+		return nil, keys
+	}
+
+	running := func(key RunID) bool {
+		_, ok := rs.running[key]
+		return ok
+	}
+
+	first := len(keys) // of the newest ones
+	for ended := 0; first > 0 && ended < keep; first-- {
+		if !running(keys[first-1]) {
+			ended++
+		}
+	}
+
+	surplus, rest = keys[:first], keys[first:]
+	if slices.ContainsFunc(surplus, running) {
+		// e.g. of a removed scheduler, whose runner did not end yet, while the same id has been configured again
+		old := slices.DeleteFunc(slices.Clone(surplus), func(key RunID) bool { return !running(key) })
+		surplus = slices.DeleteFunc(slices.Clone(surplus), running)
+		rest = slices.Concat(old, rest)
+	}
+
+	return surplus, rest
 }
 
 // purge deletes all runs, log files and the plan state of the given scheduler.
