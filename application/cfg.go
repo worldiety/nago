@@ -78,7 +78,8 @@ type Configurator struct {
 	rootViewMeta               map[proto.RootViewID]RootViewMeta
 	rootViewInterceptors       []RootViewInterceptor
 	onWindowCreatedObservers   []core.OnWindowCreatedObserver
-	destructors                []func()
+	destructorsMutex           sync.Mutex
+	destructors                []func()                         // guarded by destructorsMutex
 	app                        atomic.Pointer[core.Application] // nil until the application has been built
 	themeMutex                 sync.Mutex                       // orders building the application and theme updates
 	themeDefaults              atomic.Pointer[theme.Colors]     // proposal of the application, see SetThemeDefaults
@@ -124,6 +125,8 @@ type Configurator struct {
 	sitemap *sitemap.Sitemap
 }
 
+// NewConfigurator returns a configurator, whose stores remain open until the application created from it is destroyed.
+// See [Configure] to run an application. A test uses the package nagotest instead, which closes them.
 func NewConfigurator() *Configurator {
 	printEnv()
 
@@ -299,8 +302,25 @@ func (c *Configurator) AddOnWindowCreatedObserver(observer core.OnWindowCreatedO
 	return c
 }
 
+// OnDestroy registers a function, which is called once, when the application is destroyed. It may also be registered
+// while the application is already running.
 func (c *Configurator) OnDestroy(f func()) {
+	c.destructorsMutex.Lock()
+	defer c.destructorsMutex.Unlock()
+
 	c.destructors = append(c.destructors, f)
+}
+
+// callDestructors calls the functions of [Configurator.OnDestroy], which have not been called yet.
+func (c *Configurator) callDestructors() {
+	c.destructorsMutex.Lock()
+	destructors := c.destructors
+	c.destructors = nil
+	c.destructorsMutex.Unlock()
+
+	for _, destructor := range destructors {
+		destructor()
+	}
 }
 
 // NoFooter appends the given paths to the internal no footer path list. This is useful to omit the footer

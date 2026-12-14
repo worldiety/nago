@@ -371,9 +371,7 @@ func (c *Configurator) newCoreApplication() *core.Application {
 	c.themeMutex.Unlock()
 
 	// TODO we are in a weired order here
-	for _, destructor := range c.destructors {
-		app2.AddDestructor(destructor)
-	}
+	app2.AddDestructor(c.callDestructors)
 
 	return app2
 }
