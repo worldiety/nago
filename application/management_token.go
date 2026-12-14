@@ -22,6 +22,7 @@ import (
 	"go.wdy.de/nago/application/rebac"
 	"go.wdy.de/nago/application/role"
 	"go.wdy.de/nago/application/token"
+	httptoken "go.wdy.de/nago/application/token/http"
 	uitoken "go.wdy.de/nago/application/token/ui"
 	"go.wdy.de/nago/application/user"
 	uiuser "go.wdy.de/nago/application/user/ui"
@@ -29,7 +30,6 @@ import (
 	"go.wdy.de/nago/pkg/data/json"
 	"go.wdy.de/nago/pkg/events"
 	"go.wdy.de/nago/presentation/core"
-	flowbiteOutline "go.wdy.de/nago/presentation/icons/flowbite/outline"
 	"go.wdy.de/nago/presentation/ui/layout"
 )
 
@@ -125,6 +125,7 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 			users.UseCases.FindByID,
 			users.UseCases.GetAnonUser,
 			rdb,
+			c.EventBus(),
 		)
 
 		if err != nil {
@@ -136,8 +137,9 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 		c.tokenManagement = &TokenManagement{
 			UseCases: uc,
 			Pages: uitoken.Pages{
-				Tokens:   "admin/iam/tokens",
-				MyTokens: "account/tokens",
+				Tokens:    "admin/iam/tokens",
+				MyTokens:  "account/tokens",
+				Authorize: "account/tokens/authorize",
 			},
 		}
 
@@ -164,7 +166,7 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 		})
 
 		// a user with token.PermCreateUserToken creates tokens of their own, see token.CreateUserToken: a page below
-		// the account and an entry in the account view, which opens it
+		// the account and a section of the profile page, which opens it
 		// an application, which has a page of that path already, keeps it
 		if c.hasRootView(c.tokenManagement.Pages.MyTokens) {
 			slog.Warn("the application has a page of its own at the path of the tokens of a user", "path", c.tokenManagement.Pages.MyTokens)
@@ -180,18 +182,32 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 		}
 
 		myTokens := c.tokenManagement.Pages.MyTokens
-		c.AddAccountSections(func(wnd core.Window, sections []uiuser.AccountSectionModel) []uiuser.AccountSectionModel {
-			// an opt-in of the application: only who may create tokens of their own gets the entry
-			if !wnd.Subject().Valid() || !wnd.Subject().HasPermission(token.PermCreateUserToken) {
+		c.AddProfileSections(func(wnd core.Window, sections []uiuser.Section) []uiuser.Section {
+			section, ok := uitoken.ProfileSection(wnd, myTokens)
+			if !ok {
 				return sections
 			}
 
-			return uiuser.InsertEntry(sections, uiuser.SectionAccount, uiuser.EntryTheme, uiuser.Entry{
-				ID: uitoken.EntryMyTokens,
-				View: uiuser.AccountAction(flowbiteOutline.Code, "Access Tokens verwalten", func() {
-					wnd.Navigation().ForwardTo(myTokens, nil)
-				}),
+			return uiuser.InsertSection(sections, uiuser.SectionProfileActions, section)
+		})
+
+		// a client, e.g. a desktop application, gets a token without showing it to the user: it opens the page in the
+		// browser, on which the user allows it, and polls for the token meanwhile, see token.ApproveNonce
+		if c.hasRootView(c.tokenManagement.Pages.Authorize) {
+			slog.Warn("the application has a page of its own at the path, on which a user allows a client to act as the user", "path", c.tokenManagement.Pages.Authorize)
+		} else {
+			// like the login without the scaffold, see uitoken.PageAuthorize
+			c.RootView(c.tokenManagement.Pages.Authorize, func(wnd core.Window) core.View {
+				return uitoken.PageAuthorize(wnd, c.tokenManagement.UseCases)
 			})
+		}
+
+		c.HandleMethod(http.MethodPost, httptoken.PollPath, httptoken.NewPollHandler(uc.RedeemSecret))
+
+		events.SubscribeFor[token.ClientAuthorized](c.EventBus(), func(evt token.ClientAuthorized) {
+			if err := c.sendClientAuthorized(evt); err != nil {
+				slog.Error("a client got a token of a user, but cannot send the mail about it", "user", evt.User, "token", evt.ID, "err", err)
+			}
 		})
 
 		// the tokens of a deleted user are useless and only waste the in-memory lookup, so they go with the user

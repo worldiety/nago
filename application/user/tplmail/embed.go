@@ -29,6 +29,10 @@ const (
 
 	AlreadyRegistered        template.DefinedTemplateName = "AlreadyRegistered"
 	AlreadyRegisteredSubject template.DefinedTemplateName = "AlreadyRegisteredSubject"
+
+	// ClientAuthorized tells a user, that a client has got an access token of them, see [ClientAuthorizedModel].
+	ClientAuthorized        template.DefinedTemplateName = "ClientAuthorized"
+	ClientAuthorizedSubject template.DefinedTemplateName = "ClientAuthorizedSubject"
 )
 
 //go:embed *.gohtml

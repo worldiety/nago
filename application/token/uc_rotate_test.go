@@ -110,7 +110,7 @@ func TestRotateInvalidatesAuthenticatedPlaintext(t *testing.T) {
 	}
 
 	// only the user rotates their token, see rotationAllowed
-	if _, err := rotate(userSubject{id: "someone"}, tok.ID); err != nil {
+	if _, err := rotate(userSubject{id: "someone", createOwn: true}, tok.ID); err != nil {
 		t.Fatal(err)
 	}
 

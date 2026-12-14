@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"iter"
 	"sync"
+	"time"
 
 	"github.com/worldiety/i18n"
 	"github.com/worldiety/option"
@@ -22,6 +23,7 @@ import (
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/data"
+	"go.wdy.de/nago/pkg/events"
 	"go.wdy.de/nago/pkg/std/concurrent"
 	"go.wdy.de/nago/pkg/xtime"
 	"golang.org/x/text/language"
@@ -62,18 +64,20 @@ type UserCreationData struct {
 type CreateUserToken func(subject auth.Subject, data UserCreationData) (ID, Plaintext, error)
 
 // FindUserTokens lists the tokens of the subject itself, see [CreateUserToken]. Unlike [FindAll], it never contains
-// the tokens of others, also not for an administrator.
+// the tokens of others, also not for an administrator. It requires [PermCreateUserToken].
 type FindUserTokens func(subject auth.Subject) iter.Seq2[Token, error]
 
 // AuthenticateSubject returns always a [auth.Subject]. If the plaintext token is unknown or out of life, an invalid
-// subject is returned. Errors are only returned, if the infrastructure fails.
+// subject is returned. The same applies to a token of a user (see [CreateUserToken]), as long as the user lacks
+// [PermCreateUserToken]. Errors are only returned, if the infrastructure fails.
 type AuthenticateSubject func(plaintext Plaintext) (auth.Subject, error)
 
 // Delete removes a token. A subject can always remove his tokens.
 type Delete func(subject auth.Subject, id ID) error
 
 // Rotate keeps all settings of the given token but assigns a new token. A token, which acts as a user (see
-// [CreateUserToken]), only that user rotates, because the new plaintext would let anyone else act as the user.
+// [CreateUserToken]), only that user rotates, because the new plaintext would let anyone else act as the user. The
+// user needs [PermCreateUserToken] for it like for a new token.
 type Rotate func(subject auth.Subject, id ID) (Plaintext, error)
 
 // FindAll returns all those tokens, which are in the visible scope. At least, a valid user can always see his own
@@ -98,6 +102,9 @@ type UseCases struct {
 	Create              Create
 	CreateUserToken     CreateUserToken
 	FindUserTokens      FindUserTokens
+	ApproveNonce        ApproveNonce
+	DenyNonce           DenyNonce
+	RedeemSecret        RedeemSecret
 	Delete              Delete
 	AuthenticateSubject AuthenticateSubject
 	FindAll             FindAll
@@ -116,6 +123,7 @@ func NewUseCases(
 	findUserByID user.FindByID,
 	getAnonUser user.GetAnonUser,
 	rdb *rebac.DB,
+	bus events.Bus,
 ) (UseCases, error) {
 	var mutex sync.Mutex
 
@@ -171,12 +179,18 @@ func NewUseCases(
 
 	const algo = user.Argon2IdMin
 
+	createUserToken := NewCreateUserToken(&mutex, repo, algo, reverseHashLookup)
+	answers := newAnswers(time.Now)
+
 	return UseCases{
 		Delete:              NewDelete(&mutex, repo),
 		FindAll:             NewFindAll(repo),
 		Create:              NewCreate(&mutex, repo, algo, reverseHashLookup, rdb),
-		CreateUserToken:     NewCreateUserToken(&mutex, repo, algo, reverseHashLookup),
+		CreateUserToken:     createUserToken,
 		FindUserTokens:      NewFindUserTokens(repo),
+		ApproveNonce:        newApproveNonce(answers),
+		DenyNonce:           newDenyNonce(answers),
+		RedeemSecret:        newRedeemSecret(answers, subjectFromUser, createUserToken, bus),
 		AuthenticateSubject: NewAuthenticateSubject(ctx, &mutex, repo, algo, reverseHashLookup, subjectFromUser, subjectLookup, getAnonUser, findRoleByID, rdb),
 		Rotate:              NewRotate(&mutex, repo, algo, reverseHashLookup, subjectLookup),
 		FindByID:            NewFindByID(repo),

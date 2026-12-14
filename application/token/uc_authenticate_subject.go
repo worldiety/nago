@@ -25,9 +25,18 @@ import (
 type authenticated struct {
 	token   ID
 	subject user.Subject
-	// validUntil is the expiry of an impersonating token. The user subject knows nothing of it, so it is checked on
-	// every authentication, also from the cache. A token with rights of its own checks its expiry in its subject.
-	validUntil xtime.Date
+	// impersonated and validUntil belong to a token of a user. The user subject knows nothing of the token, so both
+	// are checked on every authentication, also from the cache, see authenticated.revoked. A token with rights of its
+	// own checks its expiry in its subject.
+	impersonated bool
+	validUntil   xtime.Date
+}
+
+// revoked reports whether a token of a user no longer authenticates, because it is expired or because the user lost
+// [PermCreateUserToken]. Without the permission, the user neither sees nor manages their tokens, so these must not work
+// on either. They work again, if the user gets the permission back.
+func (a authenticated) revoked() bool {
+	return a.impersonated && (expired(a.validUntil) || !a.subject.HasPermission(PermCreateUserToken))
 }
 
 // expired reports whether a token, valid until the given date, is no longer valid, like [subject.Valid].
@@ -49,7 +58,7 @@ func NewAuthenticateSubject(
 ) AuthenticateSubject {
 	return func(plaintext Plaintext) (auth.Subject, error) {
 		cached, ok := subjectLookup.Get(plaintext)
-		if ok && expired(cached.validUntil) {
+		if ok && cached.revoked() {
 			return anonUser(), nil
 		}
 
@@ -104,10 +113,6 @@ func NewAuthenticateSubject(
 			return s, nil
 		}
 
-		if expired(token.ValidUntil) {
-			return anonUser(), nil
-		}
-
 		uid := token.Impersonation.Unwrap()
 		optUsr, err := subjectFromUser(user.SU(), uid)
 		if err != nil {
@@ -118,9 +123,13 @@ func NewAuthenticateSubject(
 			return anonUser(), nil
 		}
 
-		usr := optUsr.Unwrap()
-		subjectLookup.Put(plaintext, authenticated{token: tid, subject: usr, validUntil: token.ValidUntil})
+		a := authenticated{token: tid, subject: optUsr.Unwrap(), impersonated: true, validUntil: token.ValidUntil}
+		if a.revoked() {
+			return anonUser(), nil
+		}
 
-		return usr, nil
+		subjectLookup.Put(plaintext, a)
+
+		return a.subject, nil
 	}
 }

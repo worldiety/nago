@@ -10,15 +10,14 @@ package token
 import (
 	"iter"
 
-	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/auth"
 )
 
 func NewFindUserTokens(repo Repository) FindUserTokens {
 	return func(subj auth.Subject) iter.Seq2[Token, error] {
 		return func(yield func(Token, error) bool) {
-			if !isUser(subj) {
-				yield(Token{}, user.InvalidSubjectErr)
+			if err := auditOwnTokens(subj); err != nil {
+				yield(Token{}, err)
 				return
 			}
 

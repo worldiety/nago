@@ -30,15 +30,7 @@ var ErrExpiredValidUntil = std.NewLocalizedError("Ungültiges Ablaufdatum", "Ab 
 
 func NewCreateUserToken(mutex *sync.Mutex, repo Repository, algo user.HashAlgorithm, reverseHashLookup *concurrent.RWMap[Hash, ID]) CreateUserToken {
 	return func(subj auth.Subject, cdata UserCreationData) (ID, Plaintext, error) {
-		// security note: a real user, neither the anonymous subject nor a token with rights of its own, whose ID
-		// names the token and not a user. The subject of a token of a user is that user, so such a token can issue
-		// further tokens of the same user, but never gain more than the user has. The permission is an opt-in of the
-		// application: a token bypasses the sign-in, also a single sign-on and a second factor.
-		if !isUser(subj) {
-			return "", "", user.InvalidSubjectErr
-		}
-
-		if err := subj.Audit(PermCreateUserToken); err != nil {
+		if err := auditOwnTokens(subj); err != nil {
 			return "", "", err
 		}
 
@@ -96,6 +88,20 @@ func NewCreateUserToken(mutex *sync.Mutex, repo Repository, algo user.HashAlgori
 
 		return token.ID, plaintext, nil
 	}
+}
+
+// auditOwnTokens returns an error, if subj must not have tokens of their own, see [CreateUserToken].
+//
+// security note: it must be a real user, neither the anonymous subject nor a token with rights of its own, whose ID
+// names the token and not a user. The subject of a token of a user is that user, so such a token can issue further
+// tokens of the same user, but never gain more than the user has. The permission is an opt-in of the application: a
+// token bypasses the sign-in, also a single sign-on and a second factor.
+func auditOwnTokens(subj auth.Subject) error {
+	if !isUser(subj) {
+		return user.InvalidSubjectErr
+	}
+
+	return subj.Audit(PermCreateUserToken)
 }
 
 // isUser reports whether subj is a valid user, as opposed to the anonymous subject or a token with rights of its own.

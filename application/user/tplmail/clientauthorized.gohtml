@@ -1,0 +1,27 @@
+{{define "ClientAuthorized"}}
+    {{template "header"}}
+    {{- /*gotype: go.wdy.de/nago/application/user/tplmail.ClientAuthorizedModel*/ -}}
+                    <tr>
+                        <td class="wrapper">
+                            <p>Hallo{{with .Firstname}} {{.}}{{end}},</p>
+
+                            <p>mit Deinem Konto bei {{.ApplicationName}} wurde im Browser einer Anwendung der Zugriff
+                                erlaubt. Sie hat jetzt ein eigenes Access Token und kann damit alles, was Du auch
+                                kannst.</p>
+
+                            <p>Name der Anwendung laut eigener Angabe: {{.ClientName}}<br>
+                                Der Zugriff endet am: {{.ValidUntil}}</p>
+
+                            <p>Warst Du das selbst, musst Du nichts tun. Falls nicht, oder falls Dir jemand den Link
+                                dazu geschickt hat, lösche das Token sofort und informiere Deine Administration:</p>
+
+                            <p><a href="{{.TokensURL}}">Meine Access Tokens</a></p>
+                        </td>
+                    </tr>
+
+    {{template "footer"}}
+{{end}}
+
+{{define "ClientAuthorizedSubject" -}}
+    Neuer Zugriff auf Dein Konto bei {{.ApplicationName}}
+{{- end}}

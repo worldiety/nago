@@ -28,6 +28,11 @@ func TestRegistrationTemplates(t *testing.T) {
 		{string(RegistrationLinkSubject), RegistrationLinkModel{ApplicationName: "Demo"}, "Konto erstellen bei Demo"},
 		{string(AlreadyRegistered), AlreadyRegisteredModel{LoginURL: "https://example.com/account/login", ApplicationName: "Demo"}, "https://example.com/account/login"},
 		{string(AlreadyRegisteredSubject), AlreadyRegisteredModel{ApplicationName: "Demo"}, "Dein Konto bei Demo"},
+		{string(ClientAuthorized), ClientAuthorizedModel{Firstname: "Alice", ClientName: "App"}, "Hallo Alice,"},
+		{string(ClientAuthorized), ClientAuthorizedModel{ClientName: "App"}, "Hallo,"},
+		{string(ClientAuthorized), ClientAuthorizedModel{ClientName: "<a href=//evil>App</a>", ValidUntil: "14.03.2027"}, "laut eigener Angabe: &lt;a href=//evil&gt;App&lt;/a&gt;<br>"},
+		{string(ClientAuthorized), ClientAuthorizedModel{TokensURL: "https://example.com/account/tokens"}, `href="https://example.com/account/tokens"`},
+		{string(ClientAuthorizedSubject), ClientAuthorizedModel{ApplicationName: "Demo", ClientName: "App"}, "Neuer Zugriff auf Dein Konto bei Demo"},
 	}
 
 	for _, c := range cases {

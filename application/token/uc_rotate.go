@@ -78,11 +78,12 @@ func NewRotate(mutex *sync.Mutex, repo Repository, algo user.HashAlgorithm, reve
 
 // rotationAllowed reports whether subject may rotate the token. A token, which acts as a user, only that user
 // rotates: the rotation hands out the new plaintext, which would let anyone else act as that user. Others,
-// administrators too, may only delete it. Any other token is rotated with PermRotate on it.
+// administrators too, may only delete it. The user needs PermCreateUserToken, because a new plaintext is as good as
+// a new token. Any other token is rotated with PermRotate on it.
 func rotationAllowed(subject auth.Subject, ns rebac.Namespace, token Token) bool {
 	if token.Impersonation.IsSome() {
 		uid := token.Impersonation.Unwrap()
-		return uid != "" && uid == subject.ID()
+		return uid != "" && uid == subject.ID() && subject.HasPermission(PermCreateUserToken)
 	}
 
 	return subject.HasResourcePermission(ns, rebac.Instance(token.ID), PermRotate)

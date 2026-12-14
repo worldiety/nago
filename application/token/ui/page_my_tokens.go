@@ -18,12 +18,17 @@ import (
 	"go.wdy.de/nago/presentation/ui/form"
 )
 
-// PageMyTokens is the page of the tokens of the signed-in user: list, rotate and delete them, and create them with
-// [token.PermCreateUserToken]. Such a token acts as the user with their current permissions, see
-// [token.CreateUserToken]. A button opens the OpenAPI documentation, if opts names it.
+// PageMyTokens is the page of the tokens of the signed-in user: list, create, rotate and delete them, also those,
+// which the user allowed a client on [PageAuthorize]. It requires [token.PermCreateUserToken]. Such a token acts as
+// the user with their current permissions, see [token.CreateUserToken]. A button opens the OpenAPI documentation, if
+// opts names it.
 func PageMyTokens(wnd core.Window, uc token.UseCases, opts PageCrudOptions) core.View {
 	if !wnd.Subject().Valid() {
 		return alert.BannerError(user.InvalidSubjectErr)
+	}
+
+	if err := wnd.Subject().Audit(token.PermCreateUserToken); err != nil {
+		return alert.BannerError(err)
 	}
 
 	selectedToken := core.AutoState[token.Token](wnd)
@@ -64,7 +69,7 @@ func PageMyTokens(wnd core.Window, uc token.UseCases, opts PageCrudOptions) core
 	return ui.VStack(
 		ui.H1("Meine Access Tokens"),
 		ui.TextLayout(
-			ui.Text("Mit einem eigenen Access Token greifen Skripte und Werkzeuge in Ihrem Namen auf die Programmierschnittstelle (REST-API) dieser Anwendung zu. Der Token hat genau Ihre Berechtigungen, auch wenn diese sich später ändern. Geben Sie ihn nicht weiter und löschen Sie ihn, wenn Sie ihn nicht mehr brauchen."),
+			ui.Text("Mit einem eigenen Access Token greifen Anwendungen, Skripte und Werkzeuge in Ihrem Namen auf die Programmierschnittstelle (REST-API) dieser Anwendung zu. Der Token hat genau Ihre Berechtigungen, auch wenn diese sich später ändern. Geben Sie ihn nicht weiter und löschen Sie ihn, wenn Sie ihn nicht mehr brauchen."),
 		),
 		createUserTokenDialog(wnd, createPresented, plainToken, uc),
 		deleteDialog(wnd, deletePresented, selectedToken.Get(), uc),
@@ -74,9 +79,9 @@ func PageMyTokens(wnd core.Window, uc token.UseCases, opts PageCrudOptions) core
 			ui.If(opts.APIDoc != "", ui.SecondaryButton(func() {
 				core.HTTPOpen(wnd.Navigation(), opts.APIDoc, "_blank")
 			}).PreIcon(flowbiteOutline.BookOpen).AccessibilityLabel("Open API Dokumentation anzeigen")),
-			ui.If(wnd.Subject().HasPermission(token.PermCreateUserToken), ui.PrimaryButton(func() {
+			ui.PrimaryButton(func() {
 				createPresented.Set(true)
-			}).Title("Access Token erstellen")),
+			}).Title("Access Token erstellen"),
 		).FullWidth().Alignment(ui.Trailing).Gap(ui.L8),
 		ui.Table(
 			ui.TableColumn(ui.Text("Name")),

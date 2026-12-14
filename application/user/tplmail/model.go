@@ -57,3 +57,18 @@ type AlreadyRegisteredModel struct {
 	LoginURL        core.URI
 	ApplicationName string
 }
+
+// ClientAuthorizedModel is the model of [ClientAuthorized].
+type ClientAuthorizedModel struct {
+	ID        user.ID
+	Firstname string
+	Lastname  string
+	Email     user.Email
+	// ClientName is the one, which the client gave itself. It proves nothing.
+	ClientName string
+	// ValidUntil is the day, from which on the token is no longer valid, like 14.03.2027.
+	ValidUntil string
+	// TokensURL is the page, on which the user deletes the token.
+	TokensURL       core.URI
+	ApplicationName string
+}

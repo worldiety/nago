@@ -35,8 +35,10 @@ type userSubject struct {
 	admin        bool
 }
 
-func (s userSubject) ID() user.ID { return s.id }
-func (s userSubject) Valid() bool { return true }
+func (s userSubject) ID() user.ID   { return s.id }
+func (s userSubject) Valid() bool   { return true }
+func (s userSubject) Name() string  { return "name of " + string(s.id) }
+func (s userSubject) Email() string { return string(s.id) + "@example.com" }
 func (s userSubject) HasPermission(p permission.ID) bool {
 	return s.admin || s.createOwn && p == PermCreateUserToken
 }
@@ -48,6 +50,16 @@ func (s userSubject) Audit(p permission.ID) error {
 }
 func (s userSubject) HasResourcePermission(rebac.Namespace, rebac.Instance, permission.ID) bool {
 	return s.admin
+}
+
+// livePermission is a user, whose permission for tokens of their own changes while the subject is in use.
+type livePermission struct {
+	userSubject
+	mayOwn *bool
+}
+
+func (s livePermission) HasPermission(p permission.ID) bool {
+	return *s.mayOwn && p == PermCreateUserToken
 }
 
 type userTokens struct {
@@ -273,30 +285,60 @@ func TestUserTokenExpires(t *testing.T) {
 	}
 }
 
-// Creating a token of one's own is an opt-in of the application: without nago.token.create_own, a user creates none,
-// but still lists, rotates and deletes the tokens they have.
+// Tokens of one's own are an opt-in of the application: without nago.token.create_own, a user neither creates nor
+// lists nor rotates them, and those they have no longer authenticate, also from the lookup. A rotation is as good as a
+// new token. The user still deletes a token, which only takes access away. With the permission back, a token works
+// again.
 func TestCreateUserTokenNeedsPermission(t *testing.T) {
 	f := newUserTokens(t)
 	alice := f.user("alice")
-	id, _, err := f.uc.CreateUserToken(alice, UserCreationData{Name: "before"})
+	id, plain, err := f.uc.CreateUserToken(alice, UserCreationData{Name: "before"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	// the subject of the lookup follows the permissions of the user like the one of user.SubjectFromUser
+	mayOwn := true
+	f.users[alice.ID()] = livePermission{userSubject: alice, mayOwn: &mayOwn}
+	valid := func() bool {
+		t.Helper()
+		s, err := f.uc.AuthenticateSubject(plain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Valid()
+	}
+	if !valid() || f.subjects.Len() != 1 {
+		t.Fatal("premise: the token authenticates and is in the lookup")
+	}
+
 	// the permission is taken away
-	alice.createOwn = false
-	f.users[alice.ID()] = alice
+	alice.createOwn, mayOwn = false, false
+	if valid() {
+		t.Error("the token must not authenticate from the lookup without the permission")
+	}
+	f.subjects.Clear()
+	if valid() {
+		t.Error("the token must not authenticate without the permission")
+	}
+	mayOwn = true
+	if !valid() {
+		t.Error("the token must authenticate again with the permission")
+	}
+	mayOwn = false
 	var denied user.PermissionDeniedError
 	if _, _, err := f.uc.CreateUserToken(alice, UserCreationData{Name: "after"}); !errors.As(err, &denied) {
 		t.Fatalf("a user without the permission must not create a token: %v", err)
 	}
 
-	if mine := f.mine(t, alice); len(mine) != 1 || mine[0].ID != id {
-		t.Fatalf("the user must still see their token: %+v", mine)
+	for tok, err := range f.uc.FindUserTokens(alice) {
+		if !errors.As(err, &denied) {
+			t.Fatalf("a user without the permission must not list their tokens: %+v, %v", tok, err)
+		}
 	}
 
-	if _, err := f.uc.Rotate(alice, id); err != nil {
-		t.Fatalf("the user must still rotate their token: %v", err)
+	if _, err := f.uc.Rotate(alice, id); !errors.As(err, &denied) {
+		t.Fatalf("a user without the permission must not rotate their token: %v", err)
 	}
 
 	if err := f.uc.Delete(alice, id); err != nil {
