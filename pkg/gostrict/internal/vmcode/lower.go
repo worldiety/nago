@@ -15,6 +15,7 @@ import (
 	"go/types"
 	"math"
 	"strings"
+	"sync/atomic"
 )
 
 // compiler lowers the checked program into the IR and the IR into bytecode.
@@ -46,6 +47,8 @@ type compiler struct {
 	hostMethods map[*Func]bool
 	// dynamic are the names of the methods, which the program calls through an interface, see dynamicMethods
 	dynamic map[string]bool
+	// counters are the indexes of the counters of the statements, see Source.Counter
+	counters map[*atomic.Uint64]int32
 }
 
 type funcDecl struct {
@@ -90,6 +93,7 @@ func Compile(src *Source) (p *Program, err error) {
 		tctx:    types.NewContext(),
 
 		hostMethods: map[*Func]bool{},
+		counters:    map[*atomic.Uint64]int32{},
 	}
 	defer func() {
 		if r := recover(); r != nil {
@@ -483,6 +487,7 @@ func (l *fnLower) block(list []ast.Stmt) []stmt {
 
 func (l *fnLower) stmts(list []ast.Stmt) {
 	for _, s := range list {
+		l.cover(s)
 		l.stmt(s, "")
 	}
 }

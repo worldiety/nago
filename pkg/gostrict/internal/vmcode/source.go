@@ -11,6 +11,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"sync/atomic"
 )
 
 // Source is the checked program, which [Compile] compiles, as package gostrict passes it.
@@ -40,6 +41,9 @@ type Source struct {
 	// Unions are the variants of the unions of the boundary by the full name of the union, and whether they are
 	// handles.
 	Unions map[string]Union
+	// Counter returns the counter of the statement at the position, see [Counted], or nil for one, which does not count.
+	// Counter is nil without a coverage, then the program has no code to count.
+	Counter func(token.Pos) *atomic.Uint64
 }
 
 // Union is a sealed interface of the boundary.

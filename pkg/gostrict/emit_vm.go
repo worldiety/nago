@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"go/token"
 	"go/types"
+	"sync/atomic"
 
 	"go.wdy.de/nago/pkg/gostrict/internal/vmcode"
 )
@@ -77,6 +78,10 @@ func (e *emitter) emitVM(b *Bundle, exports map[string]*types.Func) (p *vmcode.P
 	}
 	for name, u := range b.Unions {
 		src.Unions[name] = vmcode.Union{Variants: u.Variants, Handles: u.Handles}
+	}
+	if c := e.prog.Coverage; c != nil {
+		c.Add(e.prog)
+		src.Counter = func(pos token.Pos) *atomic.Uint64 { return c.counter(e.prog, pos) }
 	}
 	p, err = vmcode.Compile(src)
 	if err != nil {

@@ -84,6 +84,8 @@ func (g *gen) stmt(s stmt) {
 		g.breaks[s.target] = append(g.breaks[s.target], g.emit(opJmp, 0, 0, 0))
 	case *sContinue:
 		g.conts[s.target] = append(g.conts[s.target], g.emit(opJmp, 0, 0, 0))
+	case *sCover:
+		g.emit(opCover, s.i, 0, 0)
 	case *sReturn:
 		g.ret(s)
 	default:

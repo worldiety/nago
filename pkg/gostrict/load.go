@@ -90,6 +90,8 @@ type Program struct {
 	// importNames maps the name of a file to its import path and name, e.g. example.com/app/main.go, which a
 	// source map shows instead of the path on disk
 	importNames map[string]string
+	// Coverage counts the statements of the program, if it is set before [Emit] or [EmitEntries].
+	Coverage *Coverage
 }
 
 // Package returns the loaded package or nil.

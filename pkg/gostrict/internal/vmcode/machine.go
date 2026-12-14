@@ -85,6 +85,9 @@ func NewMachine(ctx context.Context, p *Program, h Host, maxDepth int) (*Machine
 		maxDepth = 10000
 	}
 	m := &Machine{prog: p, host: h, maxDepth: maxDepth, fuel: fuelChunk}
+	if len(p.counters) > 0 {
+		m.counts = make([]uint64, len(p.counters))
+	}
 	if err := m.initShared(ctx); err != nil {
 		return nil, err
 	}

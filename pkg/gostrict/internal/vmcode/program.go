@@ -18,6 +18,8 @@ type Program struct {
 	funcs   []*Func
 	externs []*extern
 	exports map[string]*Func
+	// counters are the counters of the statements, if the program is compiled with a coverage, see Source.Counter
+	counters []*atomic.Uint64
 	// the constants of the bytecode
 	nconst []uint64
 	sconst []string
@@ -333,4 +335,5 @@ const (
 	// the start at off.n, the element at dst.n
 	opRangeN    // if i < n && i < len { element = list[i] } else { pc = a }
 	opIncRangeN // i++; if i < n && i < len { element = list[i]; pc = a, burns fuel like opLoop }
+	opCover     // counters[a]++, only with a coverage
 )

@@ -331,6 +331,11 @@
 // contains only the parts of the runtime, which it uses, and has a [Bundle.Hash], under which an engine caches
 // its compiled form and a browser may cache it forever.
 //
+// # Coverage
+//
+// With [Program.Coverage], the bytecode for package engine/vm counts, how often each statement runs, e.g. for the tests
+// of a host, see [Coverage]. Without it the bytecode is the same as ever.
+//
 // # Engines
 //
 // An [Engine] executes a [Bundle] behind a neutral interface, so an application may replace goja by another

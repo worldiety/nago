@@ -20,9 +20,11 @@ import (
 type Machine struct {
 	prog *Program
 	host Host
-	n    []uint64
-	s    []string
-	r    []any
+	// counts are the runs of the statements since the last FlushCounts, see Source.Counter
+	counts []uint64
+	n      []uint64
+	s      []string
+	r      []any
 	// hi is the end of the frames in use, where a callback from the host begins its frame
 	hi       layout
 	depth    int
@@ -191,6 +193,8 @@ func (m *Machine) exec(f *Func, bn, bs, br int) {
 		}
 		switch in.op {
 		case opNop:
+		case opCover:
+			m.counts[in.a]++
 		case opMovN:
 			n[in.a] = n[in.b]
 		case opMovNK:

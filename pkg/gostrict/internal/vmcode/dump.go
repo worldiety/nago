@@ -132,6 +132,7 @@ var opNames = [...]string{
 	opJNltLen:     "jnltlen",
 	opRangeN:      "rangen",
 	opIncRangeN:   "incrangen",
+	opCover:       "cover",
 	opJmpT:        "jmpt",
 	opJmpF:        "jmpf",
 	opJNltI:       "jnlti",

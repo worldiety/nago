@@ -164,6 +164,9 @@ func (in *Instance) lock() {
 }
 
 func (in *Instance) unlock() {
+	if in.m != nil {
+		in.m.FlushCounts()
+	}
 	in.depth.Add(-1)
 	in.mu.Unlock()
 }
