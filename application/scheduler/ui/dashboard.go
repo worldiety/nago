@@ -43,6 +43,9 @@ type DashboardModel struct {
 	Config core.View
 	// Hints are shown above the statistics, after the error of the last failed run.
 	Hints []core.View
+	// Unplanned is shown at "Nächster Lauf" instead of "nicht geplant", while no due is planned, e.g. what the next run
+	// waits for, if [scheduler.Manager.StartByMessage] begins it. Empty keeps "nicht geplant".
+	Unplanned string
 }
 
 // runsPageSize is the amount of runs in a page of "Letzte Läufe".
@@ -114,7 +117,7 @@ func Dashboard(wnd core.Window, model DashboardModel) core.View {
 		ui.IfFunc(runsErr != nil, func() core.View { return alert.BannerError(runsErr) }),
 
 		grid([5]int{1, 2, 4, 4, 4},
-			nextRunKpi(loc, status),
+			nextRunKpi(loc, status, model.Unplanned),
 			kpi("Zuletzt gestartet", relTime(status.LastStartedAt), "", formatDate(loc, status.LastStartedAt), ""),
 			lastEndedKpi(loc, ended, hasEnded),
 			failedKpi(status.Stats),
@@ -201,14 +204,18 @@ func errorCallout(loc *time.Location, status scheduler.StatusResult, showErrors 
 	return alert.Banner("Letzter Fehler", status.LastError.Error()).Frame(ui.Frame{}.FullWidth())
 }
 
-func nextRunKpi(loc *time.Location, status scheduler.StatusResult) core.View {
+func nextRunKpi(loc *time.Location, status scheduler.StatusResult, unplanned string) core.View {
+	if unplanned == "" {
+		unplanned = "nicht geplant"
+	}
+
 	switch {
 	case status.State == scheduler.Running:
 		return kpi("Nächster Lauf", "läuft gerade", ui.SG0, "seit "+countdown(time.Since(status.LastStartedAt)), "")
 	case status.Suspended:
 		return kpi("Nächster Lauf", "pausiert", ui.SW0, "bis zum Fortsetzen", "")
 	case status.State == scheduler.Stopped || status.State == scheduler.Disabled || status.NextPlannedAt.IsZero():
-		return kpi("Nächster Lauf", "–", "", "nicht geplant", "")
+		return kpi("Nächster Lauf", "–", "", unplanned, "")
 	default:
 		d := time.Until(status.NextPlannedAt)
 		return kpi("Nächster Lauf", "in "+countdown(d), "", formatDate(loc, status.NextPlannedAt), "")

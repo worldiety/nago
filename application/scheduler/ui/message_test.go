@@ -68,3 +68,49 @@ func TestDashboardTriggerAndKeptRuns(t *testing.T) {
 		})
 	}
 }
+
+// TestDashboardUnplanned checks, that the dashboard says what the next run waits for, but only while no due is planned and
+// the scheduler neither runs nor is paused.
+//
+// Zusagen: R-SCHEDULE-PLAN-MESSAGE, R-SCHEDULE-PAGE
+func TestDashboardUnplanned(t *testing.T) {
+	const message, none = "bei der nächsten Nachricht", "nicht geplant"
+
+	due := time.Now().Add(time.Hour)
+	tests := []struct {
+		name, unplanned string
+		status          scheduler.StatusResult
+		want            string
+		hidden          []string
+	}{
+		{"ohne Fälligkeit", message, scheduler.StatusResult{State: scheduler.Stopped}, message, []string{none}},
+		{"abgeschaltet", message, scheduler.StatusResult{State: scheduler.Disabled}, message, []string{none}},
+		{"ohne Text", "", scheduler.StatusResult{State: scheduler.Stopped}, none, []string{message}},
+		{"mit Fälligkeit", message, scheduler.StatusResult{State: scheduler.Paused, NextPlannedAt: due}, due.UTC().Format("02.01.2006"), []string{message, none}},
+		{"pausiert", message, scheduler.StatusResult{State: scheduler.Paused, Suspended: true}, "bis zum Fortsetzen", []string{message, none}},
+		{"läuft", message, scheduler.StatusResult{State: scheduler.Running, LastStartedAt: time.Now()}, "läuft gerade", []string{message, none}},
+	}
+
+	p := servePages(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := p.open(t, tt.name, uischeduler.DashboardModel{
+				Status:    func() (scheduler.StatusResult, error) { return tt.status, nil },
+				Runs:      func(offset, limit int) ([]scheduler.Run, int, error) { return nil, 0, nil },
+				RunLog:    func(scheduler.RunID, scheduler.LogQuery) (scheduler.LogPage, error) { return scheduler.LogPage{}, nil },
+				Location:  time.UTC,
+				Config:    ui.Text("n29-config"),
+				Unplanned: tt.unplanned,
+			})
+			w.WaitFor(nagotest.TextContains(tt.want), waitLimit)
+
+			for _, s := range textsOfTree(w) {
+				for _, h := range tt.hidden {
+					if strings.Contains(s, h) {
+						t.Errorf("%q steht da, erwartet nur %q", s, tt.want)
+					}
+				}
+			}
+		})
+	}
+}
