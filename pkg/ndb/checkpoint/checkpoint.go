@@ -219,7 +219,9 @@ type Handler func(typeID ndb.TypeID, msg ndb.Message) error
 // The watermark advances AFTER the handler applies a Seq's side effect, which is
 // the exact read-your-write boundary. The persisted cursor advances separately
 // and is batched (see [Options]); read-your-write needs "effect applied", not
-// "cursor durably saved", so the two are deliberately decoupled.
+// "cursor durably saved", so the two are deliberately decoupled. After a restart
+// the watermark starts at the cursor: what a previous process has committed, has
+// been applied.
 //
 // # Out of scope: event self-sufficiency
 //
@@ -235,11 +237,16 @@ type Consumer struct {
 	fn    Handler
 
 	// processed is the highest global Seq whose handler has completed
-	// successfully. It is the read-your-write watermark and advances contiguously
-	// with Tail's delivery.
+	// successfully, in this process or in a previous one. It is the
+	// read-your-write watermark and advances contiguously with Tail's delivery.
 	processed atomic.Uint64
 	waitMu    sync.Mutex
 	waitCh    chan struct{}
+
+	// resumed is set once processed covers the persisted cursor, after which the
+	// store has nothing to tell any more: only this consumer moves the cursor.
+	resumed  atomic.Bool
+	resumeMu sync.Mutex // serializes the load
 }
 
 // NewConsumer builds a [Consumer] that reads from src, resumes from the cursor
@@ -274,6 +281,8 @@ func (c *Consumer) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	c.advance(cp.Committed())
+	c.resumed.Store(true)
 
 	var handlerErr error
 	for typeID, msg := range stream {
@@ -302,8 +311,9 @@ func (c *Consumer) Run(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// Processed returns the highest global Seq whose handler has completed. It is 0
-// before anything has been processed. Lock-free read.
+// Processed returns the highest global Seq whose handler has completed. Once
+// [Consumer.Run] has started, or [Consumer.WaitFor] had to look, it is at least
+// the persisted cursor; before, it is 0. Lock-free read.
 func (c *Consumer) Processed() ndb.Seq {
 	return ndb.Seq(c.processed.Load())
 }
@@ -311,7 +321,9 @@ func (c *Consumer) Processed() ndb.Seq {
 // WaitFor blocks until the consumer has applied the side effect of every event
 // up to and including seq, or until ctx is done. It returns nil once
 // Processed >= seq, or ctx.Err() if cancelled first. A seq of 0, or one already
-// reached, returns immediately.
+// reached, returns immediately, also one which a previous process has reached
+// and before [Consumer.Run] is called: the first call, which needs it, loads the
+// persisted cursor and returns the error if that fails.
 //
 // This is the opt-in read-your-write primitive: pass the global Seq your write
 // returned ([ndb.Envelope]/Append), then read the sink. It does not poll — it
@@ -321,6 +333,12 @@ func (c *Consumer) WaitFor(ctx context.Context, seq ndb.Seq) error {
 	for {
 		if c.processed.Load() >= target {
 			return nil
+		}
+
+		if !c.resumed.Load() {
+			if err := c.resume(); err != nil {
+				return err
+			}
 		}
 
 		c.waitMu.Lock()
@@ -337,6 +355,24 @@ func (c *Consumer) WaitFor(ctx context.Context, seq ndb.Seq) error {
 		case <-ch:
 		}
 	}
+}
+
+// resume moves the watermark to the persisted cursor, unless that has been done.
+// A failed load is tried again by the next call.
+func (c *Consumer) resume() error {
+	c.resumeMu.Lock()
+	defer c.resumeMu.Unlock()
+	if c.resumed.Load() {
+		return nil
+	}
+
+	seq, err := c.store.Load()
+	if err != nil {
+		return err
+	}
+	c.advance(seq)
+	c.resumed.Store(true)
+	return nil
 }
 
 // advance moves the watermark forward and wakes any waiters. It is monotonic:

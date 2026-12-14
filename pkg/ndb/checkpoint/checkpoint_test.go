@@ -10,10 +10,14 @@ package checkpoint_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/worldiety/option"
+	"go.wdy.de/nago/pkg/blob"
 	"go.wdy.de/nago/pkg/blob/mem"
 	"go.wdy.de/nago/pkg/ndb"
 	"go.wdy.de/nago/pkg/ndb/checkpoint"
@@ -454,5 +458,144 @@ func TestConsumerWatermarkStopsAtHandlerError(t *testing.T) {
 	// Watermark advanced to 2 (seqs 1,2 succeeded) but NOT to 3 (handler failed).
 	if got := c.Processed(); got != 2 {
 		t.Fatalf("Processed = %d, want 2 (must not include the failed seq 3)", got)
+	}
+}
+
+// flakyBlobs counts the reads of a blob store and lets them fail.
+type flakyBlobs struct {
+	blob.Store
+	reads atomic.Int64
+	err   atomic.Pointer[error]
+}
+
+func (f *flakyBlobs) NewReader(ctx context.Context, key string) (option.Opt[io.ReadCloser], error) {
+	f.reads.Add(1)
+	if err := f.err.Load(); err != nil {
+		return option.None[io.ReadCloser](), *err
+	}
+
+	return f.Store.NewReader(ctx, key)
+}
+
+// TestConsumerWaitForAfterARestart waits with a new consumer, whose cursor a previous one has saved at 5 of 5 messages.
+func TestConsumerWaitForAfterARestart(t *testing.T) {
+	tests := []struct {
+		name    string
+		seq     ndb.Seq
+		covered bool
+	}{
+		{"nothing", 0, true},
+		{"first", 1, true},
+		{"last processed", 5, true},
+		{"next", 6, false},
+	}
+
+	for _, tt := range tests {
+		for _, run := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, running %v", tt.name, run), func(t *testing.T) {
+				m, closeDB := openMessages(t)
+				defer closeDB()
+				appendN(t, m, 5)
+
+				blobs := mem.NewBlobStore("cp")
+				option.MustZero(checkpoint.NewBlobStore(blobs, "cursor").Save(5))
+				c := checkpoint.NewConsumer(m, []ndb.TypeID{typeID}, blobs, "cursor", checkpoint.Options{SaveEvery: 1},
+					func(_ ndb.TypeID, msg ndb.Message) error {
+						if msg.Seq <= 5 {
+							t.Errorf("message %d again", msg.Seq)
+						}
+						return nil
+					})
+
+				if run {
+					ctx, cancel := context.WithCancel(context.Background())
+					done := make(chan error, 1)
+					go func() { done <- c.Run(ctx) }()
+					defer func() { cancel(); <-done }()
+				}
+
+				// a canceled context tells a call, which returns at once, from one, which waits
+				canceled, cancel := context.WithCancel(context.Background())
+				cancel()
+				if err := c.WaitFor(canceled, tt.seq); (err == nil) != tt.covered {
+					t.Fatalf("WaitFor(%d): %v", tt.seq, err)
+				}
+
+				if tt.covered || !run {
+					return
+				}
+
+				// the positive counterpart: the message arrives
+				appendN(t, m, 1)
+				ctx, cancelWait := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancelWait()
+				if err := c.WaitFor(ctx, tt.seq); err != nil {
+					t.Fatalf("WaitFor(%d) after the message: %v", tt.seq, err)
+				}
+			})
+		}
+	}
+}
+
+// TestConsumerProcessedStartsAtTheCursor observes Processed from the first call of the handler, thus after Run has
+// started, but before it has processed anything.
+func TestConsumerProcessedStartsAtTheCursor(t *testing.T) {
+	m, closeDB := openMessages(t)
+	defer closeDB()
+	appendN(t, m, 6)
+
+	blobs := mem.NewBlobStore("cp")
+	option.MustZero(checkpoint.NewBlobStore(blobs, "cursor").Save(5))
+	stop := errors.New("stop")
+	var c *checkpoint.Consumer
+	var got ndb.Seq
+	c = checkpoint.NewConsumer(m, []ndb.TypeID{typeID}, blobs, "cursor", checkpoint.Options{},
+		func(_ ndb.TypeID, msg ndb.Message) error { got = c.Processed(); return stop })
+	if err := c.Run(context.Background()); !errors.Is(err, stop) {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if got != 5 {
+		t.Fatalf("Processed at the first message: %d, want 5", got)
+	}
+}
+
+func TestConsumerWaitForReturnsTheErrorOfTheStore(t *testing.T) {
+	m, closeDB := openMessages(t)
+	defer closeDB()
+
+	blobs := &flakyBlobs{Store: mem.NewBlobStore("cp")}
+	option.MustZero(checkpoint.NewBlobStore(blobs, "cursor").Save(5))
+	c := checkpoint.NewConsumer(m, []ndb.TypeID{typeID}, blobs, "cursor", checkpoint.Options{},
+		func(_ ndb.TypeID, _ ndb.Message) error { return nil })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	broken := errors.New("broken")
+	blobs.err.Store(&broken)
+	if err := c.WaitFor(ctx, 5); !errors.Is(err, broken) {
+		t.Errorf("WaitFor with a broken store: %v", err)
+	}
+
+	blobs.err.Store(nil)
+	if err := c.WaitFor(ctx, 5); err != nil {
+		t.Errorf("WaitFor with the store back: %v", err)
+	}
+
+	// what is known is not loaded again, also not for a number, which is not processed yet
+	before := blobs.reads.Load()
+	canceled, cancelNow := context.WithCancel(context.Background())
+	cancelNow()
+	for range 100 {
+		if err := c.WaitFor(ctx, 5); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.WaitFor(canceled, 6); !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	}
+
+	if got := blobs.reads.Load() - before; got != 0 {
+		t.Errorf("the cursor was loaded %d times again", got)
 	}
 }
