@@ -33,8 +33,8 @@ var errClosed = errors.New("msgstore: store is closed")
 // Snapshot calls add with the files of a consistent image of the store, named relative to its directory: every
 // message, which an Append or a Put has written before the moment of the snapshot, and none after it, with the time
 // index as far as it was written, like after a crash at that moment. Appends and Puts wait only while that moment is
-// taken; DeleteType, DeleteSeq and RebuildTimeIndex wait until the snapshot has ended, because they remove or
-// overwrite files in place.
+// taken; DeleteType, DeleteSeq, DeleteThrough and RebuildTimeIndex wait until the snapshot has ended, because they
+// remove or overwrite files in place.
 func (db *DB) Snapshot(ctx context.Context, add ndb.SnapshotAdd) error {
 	db.snapMu.Lock()
 	defer db.snapMu.Unlock()

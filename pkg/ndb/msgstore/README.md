@@ -90,7 +90,7 @@ So macht es Sinn, dass wenn eine Retention-Strategie nach Tagen gewählt wird, d
 Es ist anzunehmen, dass dies ein eher seltener oder explorativer Fall ist und kein reguläres Query-Verhalten darstellt.
 Daher ist ein grob vorgeclusterter Inverser-Index vorgesehen, der die nicht eindeutigen aber monoton steigenden Zeitstempel nach Tagen sortiert abspeichert, um diese immer noch in O(log(n)) ohne In-Memory Datenstruktur aufzulösen.
 Das Hinzufügen ist damit in O(1) lösbar.
-* Ein beliebiges Löschen ist grundsätzlich nicht vorgesehen.
+* Ein beliebiges Löschen mit Freigabe des Platzes ist grundsätzlich nicht vorgesehen, nur das der ältesten Events eines Typs, siehe [Löschen](#löschen).
 Stattdessen werden die Typen der zu löschenden Events entsprechend auf gelöscht gesetzt und der Payload mit Nullen überschrieben.
 Eine optionale Compaction-Phase könnte dann die komplette Sequenz-Datei neu schreiben und dadurch den nicht mehr benötigten Speicher freigeben.
 Die monotone Ordnung der Sequenznummern muss jedoch immer beibehalten werden und freigegebener Speicher darf nicht mit neueren Events aufgefüllt werden.
@@ -140,6 +140,22 @@ Die übersprungenen IDs gelten als endgültig fehlend, `CommittedSeq` schließt 
 `Get` liefert nie ein gelöschtes Event, sondern das letzte verbliebene des Typs, auch wenn es in einem früheren Segment steht.
 Nur das erste `Get` nach der Löschung des letzten Events sucht danach.
 
+## Löschen
+
+* `DeleteSeq(typ, seq)` macht aus einem Event einen Tombstone. Die Segment-Datei behält ihre Größe.
+* `DeleteType(typ)` entfernt das Verzeichnis des Typs.
+* `DeleteThrough(typ, seq)` entfernt alle Events des Typs bis einschließlich `seq`, z.B. für eine Aufbewahrungsfrist, und gibt den Platz frei.
+  Segment-Dateien, deren Events alle gehen, werden gelöscht, auch die offene; das nächste Append beginnt eine neue.
+  In Segmenten mit verbleibenden Events werden die gelöschten in einem Durchlauf je Datei zu Tombstones.
+  Danach steht der Payload der gelöschten Events in keiner Datei des Stores mehr.
+  Unlesbare Bytes vor dem ersten verbleibenden Event werden ebenfalls überschrieben, weil sie ein gelöschtes Event sein können, dessen Tombstone ein Stromausfall zerrissen hat.
+
+Nach einem Absturz ist jedes betroffene Event entweder ganz oder gar nicht mehr da, und ein erneuter Aufruf von `DeleteThrough` erledigt den Rest.
+Kann eine Datei nicht entfernt, überschrieben oder zu Ende gelesen werden, liefert `DeleteThrough` einen Fehler, nachdem es die übrigen Segmente bearbeitet hat.
+Während einer Löschung warten Schreiber desselben Typs, andere Typen nicht.
+Ein laufendes Replay kann die gelöschten Events auslassen, aber kein anderes.
+Die Einträge im Zeitindex bleiben bei jeder Löschung stehen; sie enthalten nur Zeitstempel und Sequenz-ID.
+
 ## Snapshot
 
 `DB.Snapshot` (der `ndb.Snapshotter` der Engine, den das Backup von nago nutzt) kopiert den Store, während weiter geschrieben wird.
@@ -148,7 +164,7 @@ In diesem Moment legt er für jeden Typ ohne Zustand einen an, damit kein späte
 Er merkt sich die finalisierten Segmente, das offene Segment bis zum geschriebenen Ende, die Untergrenze der Sequenz-IDs und den Zeitindex nach einem Flush.
 Den Anfang des offenen Segments mit der ersten Nachricht, die ein Put an Ort und Stelle überschreibt, hält er im Speicher.
 Das offene Segment selbst, das ein Split umbenennt, hält er als Hardlink in einem Verzeichnis `.snapshot-<zufall>` oder als offenes Handle.
-Danach kopiert er. DeleteType, DeleteSeq und RebuildTimeIndex warten, bis der Snapshot fertig ist, weil sie Dateien entfernen oder an Ort und Stelle überschreiben.
+Danach kopiert er. DeleteType, DeleteSeq, DeleteThrough und RebuildTimeIndex warten, bis der Snapshot fertig ist, weil sie Dateien entfernen oder an Ort und Stelle überschreiben.
 Ein Store auf dem Abbild hat den Zustand eines Absturzes in diesem Moment: jede Nachricht, deren Sequenznummer vorher vergeben war, und keine danach.
 
 ## Skalierbarkeit

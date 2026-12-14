@@ -119,6 +119,11 @@ func TestSeqIsNotReissuedAfterADeletion(t *testing.T) {
 		{"every type", func(db *msgstore.DB) error {
 			return errors.Join(db.DeleteType("a"), db.DeleteType("b"))
 		}, nil},
+		{"through a lower message", func(db *msgstore.DB) error { return db.DeleteThrough("b", 4) }, []uint64{1, 2, 3, 5, 6}},
+		{"through the highest message", func(db *msgstore.DB) error { return db.DeleteThrough("b", 6) }, []uint64{1, 2, 3}},
+		{"through a number never issued", func(db *msgstore.DB) error {
+			return db.DeleteThrough("b", math.MaxUint64)
+		}, []uint64{1, 2, 3}},
 	}
 
 	for _, tt := range tests {
@@ -488,6 +493,7 @@ func TestClosedStoreRefusesWrites(t *testing.T) {
 		{"AdvanceSeq", func(db *msgstore.DB) error { return db.AdvanceSeq(100) }},
 		{"Append", func(db *msgstore.DB) error { _, err := db.Append("a", msgstore.TraceID{}, nil); return err }},
 		{"DeleteSeq", func(db *msgstore.DB) error { return db.DeleteSeq("a", 1) }},
+		{"DeleteThrough", func(db *msgstore.DB) error { return db.DeleteThrough("a", 1) }},
 	}
 
 	for _, tt := range tests {
@@ -612,6 +618,8 @@ func TestDeletionNeedsTheSeqFloor(t *testing.T) {
 	}{
 		{"DeleteSeq", func(db *msgstore.DB) error { return db.DeleteSeq("a", 3) }, []uint64{1, 2}, 4},
 		{"DeleteType", func(db *msgstore.DB) error { return db.DeleteType("a") }, nil, 4},
+		{"DeleteThrough a part", func(db *msgstore.DB) error { return db.DeleteThrough("a", 2) }, []uint64{3}, 4},
+		{"DeleteThrough all", func(db *msgstore.DB) error { return db.DeleteThrough("a", 3) }, nil, 4},
 		{"AdvanceSeq", func(db *msgstore.DB) error { return db.AdvanceSeq(10) }, []uint64{1, 2, 3}, 11},
 	}
 
@@ -654,6 +662,7 @@ func TestSnapshot_KeepsTheSeqFloor(t *testing.T) {
 		{"nothing deleted", func(db *msgstore.DB) error { return nil }, 4},
 		{"DeleteSeq", func(db *msgstore.DB) error { return db.DeleteSeq("a", 3) }, 4},
 		{"DeleteType", func(db *msgstore.DB) error { return db.DeleteType("a") }, 4},
+		{"DeleteThrough", func(db *msgstore.DB) error { return db.DeleteThrough("a", 3) }, 4},
 		{"AdvanceSeq", func(db *msgstore.DB) error { return db.AdvanceSeq(50) }, 51},
 	}
 

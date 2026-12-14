@@ -414,34 +414,78 @@ func TestTailRetainedTypeDoesNotBlockAppendType(t *testing.T) {
 }
 
 // TestTailStepsOverDeletedType covers the third source of permanent holes:
-// DeleteType removes a whole directory, so an entire range of sequence numbers
-// disappears at once.
+// DeleteType removes a whole directory and DeleteThrough whole segments, and
+// AdvanceSeq skips numbers, so an entire range of sequence numbers disappears
+// at once.
 func TestTailStepsOverDeletedType(t *testing.T) {
-	m, closeDB := openMessages(t)
-	defer closeDB()
-
 	const doomed ndb.TypeID = "doomed"
 	const kept ndb.TypeID = "kept"
-	var trace [16]byte
+	for name, remove := range map[string]func(m ndb.Messages, last ndb.Seq) error{
+		"DeleteType":    func(m ndb.Messages, last ndb.Seq) error { return m.DeleteType(doomed) },
+		"DeleteThrough": func(m ndb.Messages, last ndb.Seq) error { return m.DeleteThrough(doomed, last) },
+		"AdvanceSeq":    func(m ndb.Messages, last ndb.Seq) error { return m.AdvanceSeq(last + 100) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, closeDB := openMessages(t)
+			defer closeDB()
 
-	first := option.Must(m.Append(kept, trace, []byte("a")))
-	for range 5 {
-		option.Must(m.Append(doomed, trace, []byte("x")))
+			var trace [16]byte
+			first := option.Must(m.Append(kept, trace, []byte("a")))
+			var gone ndb.Seq
+			for range 5 {
+				gone = option.Must(m.Append(doomed, trace, []byte("x")))
+			}
+
+			if err := remove(m, gone); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+
+			c, cancel := tailCollect(t, m, []ndb.TypeID{kept}, ndb.TailOptions{FromSeq: 1})
+			defer cancel()
+
+			last := option.Must(m.Append(kept, trace, []byte("b")))
+
+			if !c.waitForLen(t, 2, 2*time.Second) {
+				t.Fatalf("tail stalled on deleted type: got %v", c.snapshot())
+			}
+			if got, want := c.snapshot(), []ndb.Seq{first, last}; !slices.Equal(got, want) {
+				t.Fatalf("got %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// TestTailFollowsASplit splits the segment, which the follower is reading: the split renames it. If the replay lost
+// its remaining messages thereby and went on with the later one of another type, the hole looked permanent and was
+// skipped for good.
+func TestTailFollowsASplit(t *testing.T) {
+	m, err := msgstore.Open(t.TempDir(), msgstore.Options{
+		Compress:    msgstore.NoCompression,
+		ShouldSplit: msgstore.SplitByCount(3),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { option.MustZero(m.Close()) }()
+
+	for _, typeID := range []ndb.TypeID{"a", "a", "a", "b"} {
+		option.Must(m.Append(typeID, ndb.TraceID{}, []byte("p")))
 	}
 
-	if err := m.DeleteType(doomed); err != nil {
-		t.Fatalf("delete type: %v", err)
-	}
-
-	c, cancel := tailCollect(t, m, []ndb.TypeID{kept}, ndb.TailOptions{FromSeq: 1})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-
-	last := option.Must(m.Append(kept, trace, []byte("b")))
-
-	if !c.waitForLen(t, 2, 2*time.Second) {
-		t.Fatalf("tail stalled on deleted type: got %v", c.snapshot())
+	var got []ndb.Seq
+	for _, msg := range ndb.Tail(m, nil, ndb.TailOptions{FromSeq: 1, Ctx: ctx}) {
+		got = append(got, msg.Seq)
+		if msg.Seq == 1 {
+			option.Must(m.Append("a", ndb.TraceID{}, []byte("p"))) // splits the segment of 1 to 3
+		}
+		if msg.Seq == 5 {
+			break
+		}
 	}
-	if got, want := c.snapshot(), []ndb.Seq{first, last}; !slices.Equal(got, want) {
+
+	if want := []ndb.Seq{1, 2, 3, 4, 5}; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }

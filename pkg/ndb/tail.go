@@ -57,8 +57,8 @@ type TailOptions struct {
 // Ordering and completeness are the guarantees; a gap-free run of sequence
 // numbers is not. Sequence numbers are allowed to have permanent holes, because
 // a message can be tombstoned via [Pruner.DeleteSeq], superseded by a later
-// [Retained.Put] on the same type, or removed wholesale by [Pruner.DeleteType],
-// and the Seq it occupied is never reissued. Tail delivers every message that
+// [Retained.Put] on the same type, or removed wholesale by [Pruner.DeleteType]
+// or [RangePruner.DeleteThrough], and the Seq it occupied is never reissued. Tail delivers every message that
 // exists, in order, and steps over the numbers of those that do not. (The same
 // applies to Kafka offsets under log compaction, and for the same reason.)
 //

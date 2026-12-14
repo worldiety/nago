@@ -238,6 +238,18 @@ type Pruner interface {
 	DeleteSeq(typeID TypeID, seq Seq) error
 }
 
+// RangePruner is the optional capability to delete the beginning of a stream,
+// e.g. for a retention or for a duty to erase data, and to give its space back.
+// Like with [Pruner], the numbers are never reissued.
+type RangePruner interface {
+	// DeleteThrough removes all messages of typeID with a Seq up to and
+	// including seq, so that no file of the engine contains their payload any
+	// more. An unknown type or nothing to delete is no error. An error means
+	// that some of them may be left; calling it again tries them again, also
+	// after a crash.
+	DeleteThrough(typeID TypeID, seq Seq) error
+}
+
 // SeqAdvancer is the optional capability to continue the sequence space behind
 // a number, which the engine does not know, because it has lost the message. An
 // engine derives the next [Seq] from its own files. After a restore from a
@@ -339,6 +351,7 @@ type Messages interface {
 	Retained
 	TimeLookup
 	Pruner
+	RangePruner
 	SeqAdvancer
 	Notifier
 	Watermark

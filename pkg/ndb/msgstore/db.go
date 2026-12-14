@@ -42,8 +42,8 @@ type DB struct {
 	ownPool  bool            // true only if pool was created by this DB (default); shared/injected pools are not closed here
 	notify   *notifyRegistry // live append/put subscribers
 
-	// snapMu is held for writing by Snapshot during the whole snapshot and for reading by DeleteType, DeleteSeq and
-	// RebuildTimeIndex, which remove or overwrite files in place. It is taken before typesMu and typeState.mu, and
+	// snapMu is held for writing by Snapshot during the whole snapshot and for reading by DeleteType, DeleteSeq,
+	// DeleteThrough and RebuildTimeIndex, which remove or overwrite files in place. It is taken before typesMu and typeState.mu, and
 	// typesMu before typeState.mu.
 	snapMu sync.RWMutex
 }
@@ -57,6 +57,7 @@ var (
 	_ ndb.Retained    = (*DB)(nil)
 	_ ndb.TimeLookup  = (*DB)(nil)
 	_ ndb.Pruner      = (*DB)(nil)
+	_ ndb.RangePruner = (*DB)(nil)
 	_ ndb.SeqAdvancer = (*DB)(nil)
 	_ ndb.Notifier    = (*DB)(nil)
 	_ ndb.Watermark   = (*DB)(nil)
@@ -607,8 +608,8 @@ func (db *DB) SeqForTime(tsNano int64) (Seq, error) {
 // CommittedSeq returns the highest [Seq] for which no allocation is still
 // outstanding: every Seq at or below it is either durably readable via Replay
 // or permanently gone (tombstoned by [DB.DeleteSeq], superseded by [DB.Put],
-// removed by [DB.DeleteType], or skipped by [DB.AdvanceSeq]). No future write
-// can fill a hole at or below it.
+// removed by [DB.DeleteType] or [DB.DeleteThrough], or skipped by
+// [DB.AdvanceSeq]). No future write can fill a hole at or below it.
 //
 // This is what lets a follower distinguish the two reasons a Seq can be missing
 // from a replay. Above the watermark a gap may still be a write in progress and
