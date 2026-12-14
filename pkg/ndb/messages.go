@@ -238,6 +238,21 @@ type Pruner interface {
 	DeleteSeq(typeID TypeID, seq Seq) error
 }
 
+// SeqAdvancer is the optional capability to continue the sequence space behind
+// a number, which the engine does not know, because it has lost the message. An
+// engine derives the next [Seq] from its own files. After a restore from a
+// backup, or after a power failure has taken the tail of the log, it would issue
+// numbers a second time, which may have been stored elsewhere, handed to users
+// or passed by the cursor of a follower. A caller, who knows the highest of them,
+// closes that gap.
+type SeqAdvancer interface {
+	// AdvanceSeq makes sure that every Seq issued after it returns, also after
+	// a reopen, is greater than seq. The skipped numbers are permanently gone
+	// (see [Watermark]). If seq has already been issued, the next Seq does not
+	// change.
+	AdvanceSeq(seq Seq) error
+}
+
 // Watermark is the optional committed-sequence capability. It reports the
 // boundary below which the sequence space has settled: every [Seq] at or below
 // [Watermark.CommittedSeq] is either durably readable via [History.Replay] or
@@ -324,6 +339,7 @@ type Messages interface {
 	Retained
 	TimeLookup
 	Pruner
+	SeqAdvancer
 	Notifier
 	Watermark
 	io.Closer

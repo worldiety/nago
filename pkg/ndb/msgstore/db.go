@@ -3,12 +3,13 @@ package msgstore
 import (
 	"container/heap"
 	"encoding/binary"
+	"errors"
 	"fmt"
-	"hash/crc32"
 	"iter"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,7 +24,10 @@ type DB struct {
 	dir  string
 	opts Options
 
-	nextSeq atomic.Uint64 // next sequence ID to assign; only ever read/advanced via inflight.allocate
+	nextSeq atomic.Uint64 // next sequence ID to assign; only ever advanced via inflight.allocate and inflight.advance
+
+	floorMu sync.Mutex // protects floor and its file
+	floor   uint64     // persisted sequence floor, see raiseSeqFloor
 
 	// inflight tracks allocated-but-not-yet-durable sequence numbers so that
 	// CommittedSeq can tell a pending write from a permanent hole.
@@ -39,7 +43,8 @@ type DB struct {
 	notify   *notifyRegistry // live append/put subscribers
 
 	// snapMu is held for writing by Snapshot during the whole snapshot and for reading by DeleteType, DeleteSeq and
-	// RebuildTimeIndex, which remove or overwrite files in place.
+	// RebuildTimeIndex, which remove or overwrite files in place. It is taken before typesMu and typeState.mu, and
+	// typesMu before typeState.mu.
 	snapMu sync.RWMutex
 }
 
@@ -47,25 +52,39 @@ type DB struct {
 // well as each disjoint capability on its own. If a method signature drifts
 // from the ndb contract, this fails to build.
 var (
-	_ ndb.Messages   = (*DB)(nil)
-	_ ndb.History    = (*DB)(nil)
-	_ ndb.Retained   = (*DB)(nil)
-	_ ndb.TimeLookup = (*DB)(nil)
-	_ ndb.Pruner     = (*DB)(nil)
-	_ ndb.Notifier   = (*DB)(nil)
-	_ ndb.Watermark  = (*DB)(nil)
+	_ ndb.Messages    = (*DB)(nil)
+	_ ndb.History     = (*DB)(nil)
+	_ ndb.Retained    = (*DB)(nil)
+	_ ndb.TimeLookup  = (*DB)(nil)
+	_ ndb.Pruner      = (*DB)(nil)
+	_ ndb.SeqAdvancer = (*DB)(nil)
+	_ ndb.Notifier    = (*DB)(nil)
+	_ ndb.Watermark   = (*DB)(nil)
 )
 
 // typeState tracks the pending segment for a single event type.
 // All file I/O goes through db.pool – no *os.File is held here.
 type typeState struct {
-	mu            sync.Mutex // per-type lock for concurrent append
-	dir           string
-	seg           *segmentFile
-	writeOffset   int64 // current append position in the pending segment
-	lastSeq       uint64
-	lastMsgOffset int64  // file offset where the last written message starts (for O(1) Get)
-	writeBuf      []byte // reusable marshal buffer, avoids per-append heap allocation
+	mu          sync.Mutex // per-type lock for concurrent append, also held by whoever removes or overwrites files of the type
+	dir         string
+	seg         *segmentFile
+	writeOffset int64 // current append position in the pending segment
+
+	// lastSeq is the highest sequence ID of the messages in the pending segment. Tombstones do not count, so it is 0
+	// exactly if seg.info.MessageCount is.
+	lastSeq uint64
+
+	// the last message of the type, for O(1) Get: the segment and the file offset where it starts, 0 if there is none.
+	// searchLast means that the pending segment has none after a reopen, but that an earlier one may have it.
+	lastMsgPath   string
+	lastMsgOffset int64
+	searchLast    bool
+
+	writeBuf []byte // reusable marshal buffer, avoids per-append heap allocation
+
+	// stale means that a deletion or a failed split has changed the files in a way this state does not describe. Nobody
+	// may use it any more, see lockTypeState.
+	stale bool
 }
 
 // Open opens (or creates) the event store at dir.
@@ -139,18 +158,31 @@ func (db *DB) bootstrap(eventsDir string) error {
 		}
 
 		typeDir := filepath.Join(eventsDir, e.Name())
-		maxSeq := findMaxSeqInDir(db.pool, typeDir, db.opts.MaxMessageSize)
-		if maxSeq > globalMax {
-			globalMax = maxSeq
+		maxSeq, err := findMaxSeqInDir(db.pool, typeDir, db.opts.MaxMessageSize)
+		if err != nil {
+			// a store, which does not know its highest number, would issue numbers again
+			return fmt.Errorf("msgstore: find highest sequence id: %w", err)
 		}
+		globalMax = max(globalMax, maxSeq)
 	}
+
+	// the numbers up to the floor are not on the disk any more, if their messages have been deleted
+	db.floor = db.loadSeqFloor()
+	globalMax = max(globalMax, db.floor)
 
 	db.nextSeq.Store(globalMax + 1)
 	// nothing is in flight after a bootstrap, so everything ever allocated is
 	// resolved: either readable on disk or permanently gone
 	db.inflight.maxEnded = globalMax
-	slog.Info("msgstore: bootstrap complete", "nextSeq", db.nextSeq.Load())
+	slog.Info("msgstore: bootstrap complete", "nextSeq", db.nextSeq.Load(), "seqFloor", db.floor)
 	return nil
+}
+
+// isClosed reports whether Close has been called.
+func (db *DB) isClosed() bool {
+	db.typesMu.RLock()
+	defer db.typesMu.RUnlock()
+	return db.types == nil
 }
 
 // getTypeState returns (or lazily creates) the pending segment for a type.
@@ -180,6 +212,10 @@ func (db *DB) getTypeState(typeID TypeID) (*typeState, error) {
 // newTypeStateLocked creates the state of a type, which has none yet, and continues its pending segment. Caller holds
 // typesMu for writing.
 func (db *DB) newTypeStateLocked(typeID TypeID) (*typeState, error) {
+	if db.types == nil {
+		return nil, errClosed
+	}
+
 	if !ndb.ValidTypeID(string(typeID)) {
 		return nil, fmt.Errorf("msgstore: invalid type id %q", string(typeID))
 	}
@@ -210,41 +246,90 @@ func (db *DB) newTypeStateLocked(typeID TypeID) (*typeState, error) {
 		return nil, err
 	}
 
-	// rebuild info for existing pending segments
-	var lastSeq uint64
-	var lastMsgOff int64
-	if seg.info.ByteSize > segHeaderSize {
-		var count uint64
-		var firstSeq uint64
-		var firstTS int64
-		off := int64(segHeaderSize)
-		for msg, msgErr := range readMessages(db.pool, seg.path, db.opts.MaxMessageSize) {
-			if msgErr != nil {
-				break
-			}
-			count++
-			if firstSeq == 0 {
-				firstSeq = uint64(msg.Seq)
-				firstTS = msg.TimeNano
-			}
-			lastMsgOff = off
-			lastSeq = uint64(msg.Seq)
-			off += int64(msgFrameOverhead + msgFixedSize + len(msg.Payload))
-		}
-		seg.info.MessageCount = count
-		seg.info.FirstSeqID = firstSeq
-		seg.info.FirstTimestamp = firstTS
+	ts := &typeState{
+		dir:         typeDir,
+		seg:         seg,
+		writeOffset: seg.info.ByteSize,
+		searchLast:  true,
 	}
 
-	ts := &typeState{
-		dir:           typeDir,
-		seg:           seg,
-		writeOffset:   seg.info.ByteSize,
-		lastSeq:       lastSeq,
-		lastMsgOffset: lastMsgOff,
+	// rebuild info for existing pending segments from the messages, which are left. Taking a tombstone for the last
+	// message would lose lastSeq, and the next split would leave this segment pending beside the new one.
+	if seg.info.ByteSize > segHeaderSize {
+		err := scanSegment(db.pool, seg.path, db.opts.MaxMessageSize, func(offset int64, msg Message) bool {
+			if msg.IsTombstone() {
+				return true
+			}
+			seg.info.MessageCount++
+			if seg.info.FirstSeqID == 0 {
+				seg.info.FirstSeqID = uint64(msg.Seq)
+				seg.info.FirstTimestamp = msg.TimeNano
+			}
+			if uint64(msg.Seq) > ts.lastSeq {
+				ts.lastSeq = uint64(msg.Seq)
+				ts.lastMsgPath = seg.path
+				ts.lastMsgOffset = offset
+			}
+			return true
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
+
 	db.types[typeID] = ts
 	return ts, nil
+}
+
+// lockTypeState returns the state of a type, creating it if necessary, with its mu held.
+func (db *DB) lockTypeState(typeID TypeID) (*typeState, error) {
+	for {
+		ts, err := db.getTypeState(typeID)
+		if err != nil {
+			return nil, err
+		}
+
+		ts.mu.Lock()
+		if !ts.stale {
+			return ts, nil
+		}
+
+		// continue from the files as they are now
+		db.unlockTypeState(typeID, ts)
+	}
+}
+
+// lockStoredTypeState is like lockTypeState for a type, which has files, and returns nil for any other, so that a
+// deletion does not create it.
+func (db *DB) lockStoredTypeState(typeID TypeID) (*typeState, error) {
+	if !ndb.ValidTypeID(string(typeID)) {
+		return nil, fmt.Errorf("msgstore: invalid type id %q", string(typeID))
+	}
+
+	if _, err := os.Stat(filepath.Join(db.dir, "events", string(typeID))); err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("msgstore: stat type dir: %w", err)
+	}
+
+	return db.lockTypeState(typeID)
+}
+
+// unlockTypeState releases ts.mu and forgets the state if it is stale, so that the next one, who needs it, reads it
+// from the files.
+func (db *DB) unlockTypeState(typeID TypeID, ts *typeState) {
+	stale := ts.stale
+	ts.mu.Unlock()
+	if !stale {
+		return
+	}
+
+	db.typesMu.Lock()
+	defer db.typesMu.Unlock()
+	if db.types[typeID] == ts {
+		delete(db.types, typeID)
+	}
 }
 
 // Append writes a new event to the store. It assigns a globally unique,
@@ -261,22 +346,20 @@ func (db *DB) Append(typeID TypeID, traceID TraceID, payload []byte) (Seq, error
 		return 0, fmt.Errorf("%w: %d bytes", ErrPayloadTooLarge, len(payload))
 	}
 
-	ts, err := db.getTypeState(typeID)
-	if err != nil {
-		return 0, err
-	}
-
 	// compress before taking the per-type lock: compression is CPU-bound and
 	// must not extend a critical section that already spans a write syscall
 	enc, compressed := db.opts.Compress(typeID, payload)
 
 	// per-type lock: allocate, marshal, write, update segment info
-	ts.mu.Lock()
+	ts, err := db.lockTypeState(typeID)
+	if err != nil {
+		return 0, err
+	}
 
 	// check split condition before writing
 	if ts.seg.info.MessageCount > 0 && db.opts.ShouldSplit(ts.seg.info) {
 		if err := db.splitSegment(ts); err != nil {
-			ts.mu.Unlock()
+			db.unlockTypeState(typeID, ts)
 			return 0, fmt.Errorf("msgstore: split segment: %w", err)
 		}
 	}
@@ -326,6 +409,7 @@ func (db *DB) Append(typeID TypeID, traceID TraceID, payload []byte) (Seq, error
 	}
 
 	// update segment info
+	ts.lastMsgPath = ts.seg.path
 	ts.lastMsgOffset = ts.writeOffset
 	ts.seg.info.MessageCount++
 	ts.seg.info.ByteSize += int64(n)
@@ -354,29 +438,25 @@ func (db *DB) Append(typeID TypeID, traceID TraceID, payload []byte) (Seq, error
 	return Seq(seqID), nil
 }
 
-// splitSegment finalizes the current pending segment and opens a new one.
+// splitSegment finalizes the current pending segment, which has at least one
+// message and thus a lastSeq, and opens a new one.
 // The typeState is updated in-place. Caller must hold ts.mu.
 func (db *DB) splitSegment(ts *typeState) error {
-	if ts.lastSeq > 0 {
-		if err := ts.seg.finalize(db.pool, ts.lastSeq); err != nil {
-			return err
-		}
+	if err := ts.seg.finalize(db.pool, ts.lastSeq); err != nil {
+		return err
 	}
+	ts.lastMsgPath = ts.seg.path // still the last message, until the next one is written
 
-	newMinSeq := ts.lastSeq + 1
-	if newMinSeq == 1 {
-		newMinSeq = db.nextSeq.Load()
-	}
-
-	seg, err := openOrCreatePending(db.pool, ts.dir, newMinSeq, db.opts.MaxMessageSize)
+	seg, err := openOrCreatePending(db.pool, ts.dir, ts.lastSeq+1, db.opts.MaxMessageSize)
 	if err != nil {
+		ts.stale = true // ts.seg is finalized, nobody may append to it
 		return err
 	}
 
 	// update in-place – no map modification needed
 	ts.seg = seg
 	ts.writeOffset = seg.info.ByteSize
-	ts.lastMsgOffset = 0
+	ts.lastSeq = 0
 	// writeBuf is kept for reuse
 	return nil
 }
@@ -390,6 +470,11 @@ func (db *DB) splitSegment(ts *typeState) error {
 //
 // Pending (not yet finalized) segments are always included so that the most
 // recent events are never silently omitted.
+//
+// Every message, which was written before the replay starts and is not deleted
+// meanwhile, is yielded exactly once, also if concurrent appends split segments
+// or concurrent deletions remove them. A message deleted meanwhile may be
+// missing.
 //
 // Performance: the iterator uses zero-copy deserialization internally. The
 // yielded Message.Payload is a view into a reusable read buffer and is only
@@ -419,7 +504,7 @@ func (db *DB) Replay(types []TypeID, minSeq, maxSeq Seq) iter.Seq2[TypeID, Messa
 		}()
 
 		for _, td := range typeDirs {
-			segments, err := listSegments(td.dir)
+			segments, err := db.listSegmentsOf(td)
 			if err != nil {
 				slog.Warn("msgstore: replay list segments", "type", td.id, "err", err)
 				continue
@@ -452,6 +537,33 @@ func (db *DB) Replay(types []TypeID, minSeq, maxSeq Seq) iter.Seq2[TypeID, Messa
 type typeDir struct {
 	id  TypeID
 	dir string
+}
+
+// listSegmentsOf lists the segments of a type while no split renames one, which a listing of the directory could
+// otherwise contain twice or not at all.
+func (db *DB) listSegmentsOf(td typeDir) ([]segmentFile, error) {
+	for {
+		db.typesMu.RLock()
+		ts, ok := db.types[td.id]
+		if !ok {
+			// nobody writes a type without a state, and it gets none as long as typesMu is held
+			defer db.typesMu.RUnlock()
+			return listSegments(td.dir)
+		}
+		db.typesMu.RUnlock()
+
+		ts.mu.Lock()
+		stale := ts.stale
+		var segments []segmentFile
+		var err error
+		if !stale {
+			segments, err = listSegments(td.dir)
+		}
+		db.unlockTypeState(td.id, ts)
+		if !stale {
+			return segments, err
+		}
+	}
 }
 
 func (db *DB) resolveTypeDirs(eventsDir string, types []TypeID) []typeDir {
@@ -494,8 +606,9 @@ func (db *DB) SeqForTime(tsNano int64) (Seq, error) {
 
 // CommittedSeq returns the highest [Seq] for which no allocation is still
 // outstanding: every Seq at or below it is either durably readable via Replay
-// or permanently gone (tombstoned by [DB.DeleteSeq], superseded by [DB.Put], or
-// removed by [DB.DeleteType]). No future write can fill a hole at or below it.
+// or permanently gone (tombstoned by [DB.DeleteSeq], superseded by [DB.Put],
+// removed by [DB.DeleteType], or skipped by [DB.AdvanceSeq]). No future write
+// can fill a hole at or below it.
 //
 // This is what lets a follower distinguish the two reasons a Seq can be missing
 // from a replay. Above the watermark a gap may still be a write in progress and
@@ -533,16 +646,14 @@ func (db *DB) Put(typeID TypeID, traceID TraceID, payload []byte) (Seq, error) {
 		return 0, fmt.Errorf("%w: %d bytes", ErrPayloadTooLarge, len(payload))
 	}
 
-	ts, err := db.getTypeState(typeID)
-	if err != nil {
-		return 0, err
-	}
-
 	// compress before taking the per-type lock (see Append)
 	enc, compressed := db.opts.Compress(typeID, payload)
 
 	// per-type lock: allocate, marshal, overwrite at fixed offset, update info
-	ts.mu.Lock()
+	ts, err := db.lockTypeState(typeID)
+	if err != nil {
+		return 0, err
+	}
 
 	// Allocate under the lock, for the same reason as Append: allocation order
 	// and write order must agree within a type. Put additionally overwrites the
@@ -580,6 +691,7 @@ func (db *DB) Put(typeID TypeID, traceID TraceID, payload []byte) (Seq, error) {
 	ts.seg.info.FirstSeqID = seqID
 	ts.seg.info.FirstTimestamp = now
 	ts.writeOffset = segHeaderSize + int64(n)
+	ts.lastMsgPath = ts.seg.path
 	ts.lastMsgOffset = segHeaderSize
 	ts.lastSeq = seqID
 
@@ -601,26 +713,33 @@ func (db *DB) Put(typeID TypeID, traceID TraceID, payload []byte) (Seq, error) {
 // (history) types by reading directly from the cached lastMsgOffset
 // in a single ReadAt call – no segment scanning required.
 //
-// Returns an empty option (with a nil error) if no message has been written
-// for the type yet. The returned Message.Payload is an independent copy safe
-// to retain, and Message.Type is set to typeID.
+// If the last message has been deleted, Get returns the last one that remains,
+// also from an earlier segment. Only the first Get after that scans for it.
+//
+// Returns an empty option (with a nil error) if the type has no message. The
+// returned Message.Payload is an independent copy safe to retain, and
+// Message.Type is set to typeID.
 //
 // This implements [ndb.Retained].
 func (db *DB) Get(typeID TypeID) (option.Opt[Message], error) {
-	ts, err := db.getTypeState(typeID)
+	ts, err := db.lockTypeState(typeID)
 	if err != nil {
 		return option.None[Message](), err
 	}
-
-	ts.mu.Lock()
 	defer ts.mu.Unlock()
+
+	if ts.lastMsgOffset == 0 && ts.searchLast {
+		if err := db.findLastMessage(ts); err != nil {
+			return option.None[Message](), err
+		}
+	}
 
 	if ts.lastMsgOffset == 0 {
 		return option.None[Message](), nil
 	}
 
 	pool := db.pool
-	path := ts.seg.path
+	path := ts.lastMsgPath
 	maxMsgSize := db.opts.MaxMessageSize
 
 	// read the frame header to determine the total message size
@@ -649,6 +768,37 @@ func (db *DB) Get(typeID TypeID) (option.Opt[Message], error) {
 	msg.Type = typeID
 
 	return option.Some(msg), nil
+}
+
+// findLastMessage looks for the last message of a type, whose pending segment has none, from the newest segment to the
+// oldest. Caller holds ts.mu.
+func (db *DB) findLastMessage(ts *typeState) error {
+	segments, err := listSegments(ts.dir)
+	if err != nil {
+		return fmt.Errorf("msgstore: list segments: %w", err)
+	}
+
+	for _, seg := range slices.Backward(segments) {
+		var last Seq
+		err := scanSegment(db.pool, seg.path, db.opts.MaxMessageSize, func(offset int64, msg Message) bool {
+			if msg.Seq > last {
+				last = msg.Seq
+				ts.lastMsgPath = seg.path
+				ts.lastMsgOffset = offset
+			}
+			return true
+		})
+		if err != nil {
+			ts.lastMsgOffset = 0
+			return err
+		}
+		if last > 0 {
+			break
+		}
+	}
+
+	ts.searchLast = false
+	return nil
 }
 
 // Subscribe registers fn for messages newly written via Append or Put for the
@@ -759,36 +909,63 @@ func (db *DB) RebuildTimeIndex() error {
 
 // DeleteType removes all events for the given event type by deleting the
 // entire type directory. The in-memory state for the type is also cleaned up.
-// Time index entries are intentionally kept for performance reasons.
+// Time index entries are intentionally kept for performance reasons. The
+// numbers of the events are not issued again, also not after a reopen.
 //
 // This implements [ndb.Pruner].
 func (db *DB) DeleteType(typeID TypeID) error {
+	if !ndb.ValidTypeID(string(typeID)) {
+		return fmt.Errorf("msgstore: invalid type id %q", string(typeID)) // "" would be the directory of all types
+	}
+
 	db.snapMu.RLock()
 	defer db.snapMu.RUnlock()
 
-	// remove from in-memory map first
-	db.typesMu.Lock()
-	ts, ok := db.types[typeID]
-	if ok {
-		delete(db.types, typeID)
-	}
-	db.typesMu.Unlock()
-
-	typeDir := filepath.Join(db.dir, "events", string(typeID))
-
-	// evict the current pending segment handle from the pool
-	if ok {
-		ts.mu.Lock()
-		if ts.seg != nil {
-			db.pool.Evict(ts.seg.path)
+	for {
+		db.typesMu.Lock()
+		ts, ok := db.types[typeID]
+		if !ok {
+			// nobody writes a type without a state, and it gets none as long as typesMu is held
+			defer db.typesMu.Unlock()
+			return db.removeTypeDir(typeID)
 		}
-		ts.mu.Unlock()
+		db.typesMu.Unlock()
+
+		ts.mu.Lock()
+		if ts.stale {
+			db.unlockTypeState(typeID, ts)
+			continue
+		}
+
+		// also if it fails, since a part of the files may be gone by then
+		ts.stale = true
+		defer db.unlockTypeState(typeID, ts)
+		return db.removeTypeDir(typeID)
+	}
+}
+
+// removeTypeDir removes the directory of a type with its segments. Caller keeps everybody from writing the type.
+func (db *DB) removeTypeDir(typeID TypeID) error {
+	typeDir := filepath.Join(db.dir, "events", string(typeID))
+	segments, err := listSegments(typeDir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("msgstore: list segments: %w", err)
 	}
 
-	// evict any finalized segment handles that might still be in the pool
-	segments, _ := listSegments(typeDir)
+	// any number issued so far may be the one of a message of this type
+	if err := db.raiseSeqFloor(db.nextSeq.Load() - 1); err != nil {
+		return err
+	}
+
+	// through the pool, so that a concurrent replay can not bring back the handle of a removed file, which would take
+	// the writes to the next file of the same name
 	for _, seg := range segments {
-		db.pool.Evict(seg.path)
+		if err := db.pool.Remove(seg.path); err != nil {
+			return fmt.Errorf("msgstore: remove segment: %w", err)
+		}
 	}
 
 	// remove the entire type directory
@@ -801,33 +978,52 @@ func (db *DB) DeleteType(typeID TypeID) error {
 
 // DeleteSeq soft-deletes a single message by overwriting it as a tombstone.
 // The Seq is set to 0 and the payload is zeroed out. The message frame
-// size and time index entries are preserved for performance reasons.
+// size and time index entries are preserved for performance reasons. The number
+// is not issued again, also not after a reopen.
 // Returns ErrNotFound if no message with the given seq exists for the type.
+//
+// Appends to the type wait until the segment with the message is searched.
 //
 // This implements [ndb.Pruner].
 func (db *DB) DeleteSeq(typeID TypeID, seq Seq) error {
 	db.snapMu.RLock()
 	defer db.snapMu.RUnlock()
 
-	seqID := uint64(seq)
-	typeDir := filepath.Join(db.dir, "events", string(typeID))
+	ts, err := db.lockStoredTypeState(typeID)
+	if err != nil {
+		return err
+	}
+	if ts == nil {
+		return ErrNotFound
+	}
+	defer db.unlockTypeState(typeID, ts)
 
-	segments, err := listSegments(typeDir)
+	segments, err := listSegments(ts.dir)
 	if err != nil {
 		return fmt.Errorf("msgstore: list segments: %w", err)
 	}
 
-	maxMsgSize := db.opts.MaxMessageSize
-	pool := db.pool
-
 	for _, seg := range segments {
 		// skip finalized segments where seqID is outside range
-		if !seg.isPending() && (seqID < seg.minSeq || seqID > seg.maxSeq) {
+		if shouldSkipSegment(seg, uint64(seq), uint64(seq)) {
 			continue
 		}
 
-		found, err := tombstoneMessage(pool, seg.path, seqID, maxMsgSize)
-		if err != nil {
+		found := false
+		var delErr error
+		err := scanSegment(db.pool, seg.path, db.opts.MaxMessageSize, func(offset int64, msg Message) bool {
+			if msg.IsTombstone() || msg.Seq != seq {
+				return true
+			}
+
+			found = true
+			if delErr = db.raiseSeqFloor(uint64(seq)); delErr == nil {
+				ts.stale = seg.path == ts.lastMsgPath && offset == ts.lastMsgOffset
+				delErr = writeTombstone(db.pool, seg.path, offset, msg)
+			}
+			return false
+		})
+		if err := errors.Join(err, delErr); err != nil {
 			return err
 		}
 		if found {
@@ -838,98 +1034,18 @@ func (db *DB) DeleteSeq(typeID TypeID, seq Seq) error {
 	return ErrNotFound
 }
 
-// tombstoneMessage scans a segment file for a message with the given seqID
-// and overwrites it in-place as a tombstone: SequenceID is set to 0, the
-// payload is zeroed, encoding is set to raw, and the CRC is recomputed.
-// Returns true if the message was found and overwritten.
-func tombstoneMessage(pool *FilePool, path string, seqID uint64, maxMsgSize int64) (bool, error) {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return false, fmt.Errorf("msgstore: stat segment: %w", err)
+// writeTombstone overwrites a message in place as a tombstone: SequenceID is set to 0, the payload is zeroed, encoding
+// is set to raw, and the CRC is recomputed. The frame header with the length stays as it is, so that a concurrent
+// replay, which reads a part of the old and a part of the new message, still finds the next one.
+func writeTombstone(pool *FilePool, path string, offset int64, msg Message) error {
+	data := MarshalBinary(&Message{
+		TimeNano: msg.TimeNano,
+		TraceID:  msg.TraceID,
+		Encoding: EncodingRaw,
+		Payload:  make([]byte, len(msg.Payload)),
+	})
+	if _, err := pool.WriteAt(path, data[msgFrameOverhead:], offset+msgFrameOverhead); err != nil {
+		return fmt.Errorf("msgstore: write tombstone: %w", err)
 	}
-
-	fileSize := fi.Size()
-	if fileSize <= segHeaderSize {
-		return false, nil
-	}
-
-	var readBuf []byte
-	offset := int64(segHeaderSize)
-
-	for offset < fileSize {
-		remaining := fileSize - offset
-		if remaining < int64(msgFrameOverhead) {
-			break
-		}
-
-		// read frame header to determine message size
-		if cap(readBuf) < prePayloadSize {
-			readBuf = make([]byte, max(4096, prePayloadSize))
-		}
-		readBuf = readBuf[:prePayloadSize]
-
-		readLen := int64(prePayloadSize)
-		if readLen > remaining {
-			break
-		}
-		if _, err := pool.ReadAt(path, readBuf[:readLen], offset); err != nil {
-			break
-		}
-
-		// validate sync marker
-		if [8]byte(readBuf[0:8]) != syncMarker {
-			break
-		}
-
-		innerLen := binary.BigEndian.Uint32(readBuf[8:12])
-		if int64(innerLen) < int64(msgFixedSize) || int64(innerLen) > maxMsgSize+int64(msgFixedSize) {
-			break
-		}
-
-		framedTotal := int64(msgFrameOverhead) + int64(innerLen)
-		if remaining < framedTotal {
-			break
-		}
-
-		// read full framed message
-		if int64(cap(readBuf)) < framedTotal {
-			readBuf = make([]byte, framedTotal)
-		} else {
-			readBuf = readBuf[:framedTotal]
-		}
-		if _, err := pool.ReadAt(path, readBuf, offset); err != nil {
-			break
-		}
-
-		inner := readBuf[msgFrameOverhead:]
-		msgSeqID := binary.BigEndian.Uint64(inner[0:8])
-
-		if msgSeqID == seqID {
-			// set SequenceID to 0 (tombstone marker)
-			binary.BigEndian.PutUint64(inner[0:8], 0)
-
-			// zero out payload bytes
-			payloadLen := binary.BigEndian.Uint32(inner[33:37])
-			clear(inner[41 : 41+payloadLen])
-
-			// reset encoding and uncompressed length
-			inner[32] = byte(EncodingRaw)
-			binary.BigEndian.PutUint32(inner[37:41], 0)
-
-			// recompute CRC over the modified inner body
-			newCRC := crc32.ChecksumIEEE(inner[:int(innerLen)-4])
-			binary.BigEndian.PutUint32(inner[int(innerLen)-4:], newCRC)
-
-			// write the modified inner portion back at the same offset
-			if _, err := pool.WriteAt(path, inner[:innerLen], offset+int64(msgFrameOverhead)); err != nil {
-				return false, fmt.Errorf("msgstore: write tombstone: %w", err)
-			}
-
-			return true, nil
-		}
-
-		offset += framedTotal
-	}
-
-	return false, nil
+	return nil
 }

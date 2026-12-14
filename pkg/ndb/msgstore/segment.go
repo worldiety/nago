@@ -2,7 +2,9 @@ package msgstore
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"io/fs"
 	"iter"
 	"log/slog"
 	"os"
@@ -73,15 +75,15 @@ func openOrCreatePending(pool *FilePool, dir string, minSeq uint64, maxMsgSize i
 }
 
 // finalize renames a pending segment to its finalized name with maxSeq.
-// The old path is evicted from the pool before the rename.
+// It renames through the pool, so that a concurrent reader can not put a handle
+// of the old name back into the pool: such a handle would keep the space of a
+// segment, which is removed later, and would take the writes to a new file of
+// the same name.
 func (s *segmentFile) finalize(pool *FilePool, maxSeq uint64) error {
 	newName := fmt.Sprintf("%d_%d.bin", s.minSeq, maxSeq)
 	newPath := filepath.Join(filepath.Dir(s.path), newName)
 
-	// evict the old handle before renaming so the pool stays consistent
-	pool.Evict(s.path)
-
-	if err := os.Rename(s.path, newPath); err != nil {
+	if err := pool.Rename(s.path, newPath); err != nil {
 		return fmt.Errorf("msgstore: finalize segment: %w", err)
 	}
 
@@ -149,6 +151,27 @@ func listSegments(dir string) ([]segmentFile, error) {
 	return segments, nil
 }
 
+// finalizedPath returns the path, to which a split has renamed the pending
+// segment at path meanwhile, or "" if there is none.
+func finalizedPath(path string) string {
+	minSeq, _, pending, err := parseSegmentName(filepath.Base(path))
+	if err != nil || !pending {
+		return ""
+	}
+
+	segments, err := listSegments(filepath.Dir(path))
+	if err != nil {
+		return ""
+	}
+
+	for _, seg := range segments {
+		if seg.minSeq == minSeq && !seg.isPending() {
+			return seg.path
+		}
+	}
+	return ""
+}
+
 // prePayloadSize is the frame overhead plus the fixed portion of the inner
 // message before the variable-length payload:
 // SyncMarker(8)+TotalLen(4) + SeqID(8)+Timestamp(8)+TraceID(16)+Encoding(1)+PayloadLen(4)+UncompressedLen(4) = 53.
@@ -158,7 +181,7 @@ const prePayloadSize = msgFrameOverhead + 8 + 8 + 16 + 1 + 4 + 4
 // offset. It reads in overlapping chunks to handle markers that span chunk
 // boundaries. Returns the file offset where the sync marker starts, or -1 if
 // none is found before EOF.
-func scanForNextSync(pool *FilePool, path string, offset int64, fileSize int64) int64 {
+func scanForNextSync(readAt func(buf []byte, offset int64) error, offset int64, fileSize int64) (int64, error) {
 	const chunkSize = 32 * 1024
 	// overlap by len(syncMarker)-1 to catch markers at chunk boundaries
 	buf := make([]byte, chunkSize+len(syncMarker)-1)
@@ -168,139 +191,132 @@ func scanForNextSync(pool *FilePool, path string, offset int64, fileSize int64) 
 		if readSize > int64(len(buf)) {
 			readSize = int64(len(buf))
 		}
-		if readSize < int64(len(syncMarker)) {
-			return -1 // not enough bytes left for a sync marker
-		}
-		n, err := pool.ReadAt(path, buf[:readSize], offset)
-		if err != nil || n < len(syncMarker) {
-			return -1
+		if err := readAt(buf[:readSize], offset); err != nil {
+			return -1, err
 		}
 
-		for i := 0; i <= n-len(syncMarker); i++ {
+		for i := 0; i <= int(readSize)-len(syncMarker); i++ {
 			if [8]byte(buf[i:i+8]) == syncMarker {
-				return offset + int64(i)
+				return offset + int64(i), nil
 			}
 		}
 
 		// advance past this chunk, minus overlap
-		advance := int64(n) - int64(len(syncMarker)-1)
-		if advance <= 0 {
-			return -1 // cannot make progress
-		}
-		offset += advance
+		offset += readSize - int64(len(syncMarker)-1)
 	}
-	return -1
+	return -1, nil
 }
 
-// readMessages iterates over all valid messages in a segment file.
-// All I/O is performed through the FilePool via per-message ReadAt calls,
-// so no additional file handles are opened or leaked.
-//
-// When a corrupt message is encountered (CRC mismatch, invalid sync marker,
-// implausible lengths), the iterator scans forward for the next valid sync
-// marker and continues from there. This allows recovery from bitrot or
-// partial corruption in the middle of a segment file.
-//
-// Truncated data at the end of the file is silently ignored (crash recovery).
-//
-// The yielded Message.Payload is a zero-copy view into a shared read buffer.
-// It is only valid until the iterator advances to the next message. Callers
-// that need to retain the payload must copy it before continuing iteration.
+// readMessages iterates over all valid messages in a segment file, see
+// [scanSegment]. A failed read ends the iteration with an error.
 func readMessages(pool *FilePool, path string, maxMsgSize int64) iter.Seq2[Message, error] {
 	return func(yield func(Message, error) bool) {
-		fi, err := os.Stat(path)
+		err := scanSegment(pool, path, maxMsgSize, func(_ int64, msg Message) bool {
+			return yield(msg, nil)
+		})
 		if err != nil {
-			yield(Message{}, fmt.Errorf("msgstore: stat segment %s: %w", path, err))
-			return
-		}
-
-		fileSize := fi.Size()
-		if fileSize < segHeaderSize {
-			yield(Message{}, fmt.Errorf("msgstore: segment too small: %s", path))
-			return
-		}
-
-		// validate header
-		hdr := make([]byte, segHeaderSize)
-		if _, err := pool.ReadAt(path, hdr, 0); err != nil {
-			yield(Message{}, fmt.Errorf("msgstore: read header %s: %w", path, err))
-			return
-		}
-		if err := validateSegHeader(hdr); err != nil {
 			yield(Message{}, err)
-			return
+		}
+	}
+}
+
+// frameSize returns the size of a message in a segment file.
+func frameSize(msg Message) int64 {
+	return int64(msgFrameOverhead + msgFixedSize + len(msg.Payload))
+}
+
+// scanSegment calls visit with every valid message in a segment file, also a
+// tombstone, and the offset at which its frame starts, until visit returns
+// false. All I/O is performed through the FilePool via per-message ReadAt
+// calls, so no additional file handles are opened or leaked.
+//
+// When a corrupt message is encountered (CRC mismatch, invalid sync marker,
+// implausible lengths), the scan searches forward for the next valid sync
+// marker and continues from there. This allows recovery from bitrot or
+// partial corruption in the middle of a segment file. The length of a corrupt
+// message is not trusted for that, since it may reach over valid messages.
+//
+// Truncated data at the end of the file is ignored (crash recovery). An error
+// means that the file could not be read, thus that messages may be missing.
+//
+// A split, which finalizes the segment during the scan, renames its file. The
+// scan follows it, so that the rest of the messages is not lost.
+//
+// Message.Payload is a zero-copy view into a shared read buffer. It is only
+// valid until visit returns.
+func scanSegment(pool *FilePool, path string, maxMsgSize int64, visit func(offset int64, msg Message) bool) error {
+	fi, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if finalized := finalizedPath(path); finalized != "" {
+			path = finalized
+			fi, err = os.Stat(path)
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("msgstore: stat segment %s: %w", path, err)
+	}
+
+	fileSize := fi.Size()
+	if fileSize < segHeaderSize {
+		return fmt.Errorf("msgstore: segment too small: %s", path)
+	}
+
+	readAt := func(buf []byte, offset int64) error {
+		_, err := pool.ReadAt(path, buf, offset)
+		if errors.Is(err, fs.ErrNotExist) {
+			if finalized := finalizedPath(path); finalized != "" {
+				path = finalized
+				_, err = pool.ReadAt(path, buf, offset)
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("msgstore: read segment %s at %d: %w", path, offset, err)
+		}
+		return nil
+	}
+
+	// validate header
+	hdr := make([]byte, segHeaderSize)
+	if err := readAt(hdr, 0); err != nil {
+		return err
+	}
+	if err := validateSegHeader(hdr); err != nil {
+		return err
+	}
+
+	// reusable read buffer – grown as needed, never shrunk within one scan.
+	// This eliminates per-message heap allocations completely.
+	readBuf := make([]byte, 4096)
+
+	offset := int64(segHeaderSize)
+	for offset < fileSize {
+		remaining := fileSize - offset
+
+		// not enough room for the frame header and the fixed fields → tail truncation
+		if remaining < int64(prePayloadSize) {
+			slog.Warn("msgstore: truncated message header at EOF", "file", path, "offset", offset)
+			return nil
 		}
 
-		// reusable read buffer – grown as needed, never shrunk within one iteration.
-		// This eliminates per-message heap allocations completely.
-		var readBuf []byte
+		// read frame header + fixed fields to determine total message size
+		readBuf = readBuf[:prePayloadSize]
+		if err := readAt(readBuf, offset); err != nil {
+			return err
+		}
 
-		offset := int64(segHeaderSize)
-		for offset < fileSize {
-			remaining := fileSize - offset
+		innerLen := int64(binary.BigEndian.Uint32(readBuf[8:12]))
+		framedTotal := int64(msgFrameOverhead) + innerLen
 
-			// not enough room for even the frame header → tail truncation
-			if remaining < int64(msgFrameOverhead) {
-				slog.Warn("msgstore: truncated frame at EOF", "file", path, "offset", offset)
-				return
-			}
-
-			// ensure readBuf can hold at least the pre-payload header
-			if cap(readBuf) < prePayloadSize {
-				readBuf = make([]byte, max(4096, prePayloadSize))
-			}
-			readBuf = readBuf[:prePayloadSize]
-
-			// read frame header + fixed fields to determine total message size
-			readLen := int64(prePayloadSize)
-			if readLen > remaining {
-				readLen = remaining
-			}
-			readBuf = readBuf[:readLen]
-			if _, err := pool.ReadAt(path, readBuf, offset); err != nil {
-				slog.Warn("msgstore: read frame header", "file", path, "offset", offset, "err", err)
-				return
-			}
-
-			// validate sync marker
-			if len(readBuf) < len(syncMarker) || [8]byte(readBuf[0:8]) != syncMarker {
-				slog.Warn("msgstore: invalid sync marker, scanning forward", "file", path, "offset", offset)
-				nextOff := scanForNextSync(pool, path, offset+1, fileSize)
-				if nextOff < 0 {
-					slog.Warn("msgstore: no further sync marker found", "file", path, "offset", offset)
-					return
-				}
-				offset = nextOff
-				continue
-			}
-
-			// not enough data for the full pre-payload header → tail truncation
-			if readLen < int64(prePayloadSize) {
-				slog.Warn("msgstore: truncated message header at EOF", "file", path, "offset", offset)
-				return
-			}
-
-			// read TotalLen from frame header
-			innerLen := binary.BigEndian.Uint32(readBuf[8:12])
-
-			// plausibility check on innerLen
-			if int64(innerLen) < int64(msgFixedSize) || int64(innerLen) > maxMsgSize+int64(msgFixedSize) {
-				slog.Warn("msgstore: implausible frame length, scanning forward",
-					"file", path, "offset", offset, "innerLen", innerLen)
-				nextOff := scanForNextSync(pool, path, offset+1, fileSize)
-				if nextOff < 0 {
-					return
-				}
-				offset = nextOff
-				continue
-			}
-
-			framedTotal := int64(msgFrameOverhead) + int64(innerLen)
-			if remaining < framedTotal {
-				slog.Warn("msgstore: truncated message at EOF", "file", path, "offset", offset)
-				return
-			}
-
+		var msg Message
+		var corrupt error
+		switch {
+		case [8]byte(readBuf[0:8]) != syncMarker:
+			corrupt = ErrInvalidSyncMarker
+		case innerLen < int64(msgFixedSize) || innerLen > maxMsgSize+int64(msgFixedSize):
+			corrupt = fmt.Errorf("msgstore: implausible frame length %d", innerLen)
+		case remaining < framedTotal:
+			corrupt = ErrTruncated
+		default:
 			// grow readBuf if needed, preserving already-read header bytes
 			if int64(cap(readBuf)) < framedTotal {
 				newBuf := make([]byte, framedTotal)
@@ -311,43 +327,44 @@ func readMessages(pool *FilePool, path string, maxMsgSize int64) iter.Seq2[Messa
 			}
 
 			// read remaining bytes after the pre-payload header
-			if tailSize := framedTotal - int64(prePayloadSize); tailSize > 0 {
-				if _, err := pool.ReadAt(path, readBuf[prePayloadSize:], offset+int64(prePayloadSize)); err != nil {
-					slog.Warn("msgstore: read message body", "file", path, "offset", offset, "err", err)
-					return
-				}
+			if err := readAt(readBuf[prePayloadSize:], offset+int64(prePayloadSize)); err != nil {
+				return err
 			}
 
 			// zero-copy unmarshal: msg.Payload is a view into readBuf
-			msg, n, err := UnmarshalMessageNoCopy(readBuf, maxMsgSize)
-			if err != nil {
-				slog.Warn("msgstore: corrupt message, skipping", "file", path, "offset", offset, "err", err)
-				// try to skip past this frame using innerLen if plausible,
-				// otherwise scan for next sync marker
-				skipTo := offset + framedTotal
-				if skipTo <= offset || skipTo > fileSize {
-					nextOff := scanForNextSync(pool, path, offset+1, fileSize)
-					if nextOff < 0 {
-						return
-					}
-					offset = nextOff
-				} else {
-					offset = skipTo
-				}
-				continue
-			}
-			if !yield(msg, nil) {
-				return
-			}
-			offset += int64(n)
+			msg, _, corrupt = UnmarshalMessageNoCopy(readBuf, maxMsgSize)
 		}
+
+		if corrupt != nil {
+			slog.Warn("msgstore: corrupt message, scanning forward", "file", path, "offset", offset, "err", corrupt)
+			next, err := scanForNextSync(readAt, offset+1, fileSize)
+			if err != nil {
+				return err
+			}
+			if next < 0 {
+				return nil
+			}
+			offset = next
+			continue
+		}
+
+		if !visit(offset, msg) {
+			return nil
+		}
+		offset += framedTotal
 	}
+
+	return nil
 }
 
 // repairTailTruncation scans all messages in a segment file and truncates
 // any trailing garbage after the last valid message. This handles crash
 // recovery where a partial write left incomplete data at the end of the file.
 // Returns the byte offset of the validated end (= new file size).
+//
+// Valid messages behind a corrupt one stay. Only the remains of a value, which
+// a smaller Put has overwritten, count as garbage, also if they are complete
+// messages: they are older than the message before them.
 func repairTailTruncation(pool *FilePool, path string, maxMsgSize int64) (int64, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -358,68 +375,19 @@ func repairTailTruncation(pool *FilePool, path string, maxMsgSize int64) (int64,
 		return fileSize, nil
 	}
 
-	// iterate over all messages tracking the end offset of the last valid one
 	lastValidEnd := int64(segHeaderSize)
-	for msg, msgErr := range readMessages(pool, path, maxMsgSize) {
-		if msgErr != nil {
-			break
+	var highest Seq
+	err = scanSegment(pool, path, maxMsgSize, func(offset int64, msg Message) bool {
+		if offset > lastValidEnd && msg.Seq < highest {
+			return true
 		}
-		// compute the wire size of this message to advance our end tracker
-		wireSize := int64(msgFrameOverhead + msgFixedSize + len(msg.Payload))
-		lastValidEnd += wireSize
-	}
-
-	// The above approach double-counts when readMessages skips corrupt
-	// messages internally. We need a more reliable approach: re-scan
-	// ourselves keeping track of offset.
-	lastValidEnd = int64(segHeaderSize)
-	var readBuf []byte
-	offset := int64(segHeaderSize)
-	for offset < fileSize {
-		remaining := fileSize - offset
-		if remaining < int64(msgFrameOverhead) {
-			break
-		}
-
-		if cap(readBuf) < msgFrameOverhead {
-			readBuf = make([]byte, msgFrameOverhead)
-		}
-		readBuf = readBuf[:msgFrameOverhead]
-		if _, err := pool.ReadAt(path, readBuf, offset); err != nil {
-			break
-		}
-
-		if [8]byte(readBuf[0:8]) != syncMarker {
-			break
-		}
-
-		innerLen := binary.BigEndian.Uint32(readBuf[8:12])
-		if int64(innerLen) < int64(msgFixedSize) || int64(innerLen) > maxMsgSize+int64(msgFixedSize) {
-			break
-		}
-
-		framedTotal := int64(msgFrameOverhead) + int64(innerLen)
-		if remaining < framedTotal {
-			break
-		}
-
-		// read the full framed message to validate CRC
-		if int64(cap(readBuf)) < framedTotal {
-			readBuf = make([]byte, framedTotal)
-		} else {
-			readBuf = readBuf[:framedTotal]
-		}
-		if _, err := pool.ReadAt(path, readBuf, offset); err != nil {
-			break
-		}
-
-		_, n, err := UnmarshalMessageNoCopy(readBuf, maxMsgSize)
-		if err != nil {
-			break
-		}
-
-		offset += int64(n)
-		lastValidEnd = offset
+		lastValidEnd = offset + frameSize(msg)
+		highest = max(highest, msg.Seq)
+		return true
+	})
+	if err != nil {
+		// where the messages end is unknown, hence nothing is cut
+		return 0, err
 	}
 
 	if lastValidEnd < fileSize {
@@ -434,35 +402,43 @@ func repairTailTruncation(pool *FilePool, path string, maxMsgSize int64) (int64,
 	return lastValidEnd, nil
 }
 
-// findMaxSeqInDir scans all segment files in dir and returns the highest
-// sequence ID found. Returns 0 if the directory is empty or has no messages.
-func findMaxSeqInDir(pool *FilePool, dir string, maxMsgSize int64) uint64 {
-	segments, err := listSegments(dir)
-	if err != nil || len(segments) == 0 {
-		return 0
+// highestSeq returns the highest sequence ID of the messages in a segment
+// file, 0 if it has none. A file, which is no segment, is reported to the log
+// and has none, but a file, which can not be read, is an error, because its
+// numbers are unknown.
+func highestSeq(pool *FilePool, path string, maxMsgSize int64) (uint64, error) {
+	var highest Seq
+	err := scanSegment(pool, path, maxMsgSize, func(_ int64, msg Message) bool {
+		highest = max(highest, msg.Seq)
+		return true
+	})
+	if _, ok := errors.AsType[*fs.PathError](err); ok {
+		return 0, err
 	}
+	if err != nil {
+		slog.Warn("msgstore: skipping damaged segment", "file", path, "err", err)
+	}
+	return uint64(highest), nil
+}
 
-	last := segments[len(segments)-1]
-	if !last.isPending() {
-		return last.maxSeq
+// findMaxSeqInDir returns the highest sequence ID in the segment files of dir.
+// Returns 0 if the directory is empty or has no messages.
+func findMaxSeqInDir(pool *FilePool, dir string, maxMsgSize int64) (uint64, error) {
+	segments, err := listSegments(dir)
+	if err != nil {
+		return 0, err
 	}
 
 	var maxSeq uint64
-	for msg, err := range readMessages(pool, last.path, maxMsgSize) {
-		if err != nil {
-			break
+	for _, seg := range segments {
+		last := seg.maxSeq
+		if seg.isPending() {
+			if last, err = highestSeq(pool, seg.path, maxMsgSize); err != nil {
+				return 0, err
+			}
 		}
-		if uint64(msg.Seq) > maxSeq {
-			maxSeq = uint64(msg.Seq)
-		}
+		maxSeq = max(maxSeq, last)
 	}
 
-	if maxSeq == 0 && len(segments) > 1 {
-		secondLast := segments[len(segments)-2]
-		if !secondLast.isPending() {
-			return secondLast.maxSeq
-		}
-	}
-
-	return maxSeq
+	return maxSeq, nil
 }

@@ -68,6 +68,19 @@ func (s *inflightSet) allocate(counter *atomic.Uint64) uint64 {
 	return seq
 }
 
+// advance lets the next allocation return a number greater than seq. The numbers
+// it skips will never be written, thus they are retired at once. It holds the
+// same lock as allocate, so that no number at or below seq is handed out later.
+func (s *inflightSet) advance(counter *atomic.Uint64, seq uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if counter.Load() > seq {
+		return
+	}
+	counter.Store(seq + 1)
+	s.maxEnded = max(s.maxEnded, seq)
+}
+
 // end retires seq, either because its write became durable or because the write
 // failed and the Seq is burned. Both cases are resolutions: the Seq will never
 // appear later, so the watermark may advance past it.

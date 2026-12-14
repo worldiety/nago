@@ -70,7 +70,8 @@ Der Nachrichten-Typ wird über das physische Ordner-Layout kodiert und benötigt
       - 0_999123.bin # min-inc to max-inc sequence id
       - 999123_.bin # pending segment file
       - ...
-    
+
+- seqfloor # highest sequence id, which must not be issued again although its event may be deleted
 
 ```
 
@@ -94,7 +95,7 @@ Stattdessen werden die Typen der zu löschenden Events entsprechend auf gelösch
 Eine optionale Compaction-Phase könnte dann die komplette Sequenz-Datei neu schreiben und dadurch den nicht mehr benötigten Speicher freigeben.
 Die monotone Ordnung der Sequenznummern muss jedoch immer beibehalten werden und freigegebener Speicher darf nicht mit neueren Events aufgefüllt werden.
 Frei gewordenen Sequenz-ID dürfen niemals erneut ausgeteilt werden.
-* Die nächste ID kann durch ein einfaches Listing aller Event-Typ-Verzeichnisse und den darin enthaltenen Segment-Dateien zum Start der Datenbank erfolgen.
+* Die nächste ID ergibt sich beim Öffnen aus der höchsten ID, die in den Segment-Dateien aller Event-Typen steht, oder aus der Untergrenze in der Datei `seqfloor`, falls diese höher ist, siehe [Sequenz-IDs](#sequenz-ids).
 * Das Speichern eines neuen Events ist immer in O(1) durch das Anhängen an eine Segment-Datei im jeweiligen Event-Typ-Ordner möglich.
 Wird ein Split-Kriterium angewendet, wird das Event in eine neue pending-Segmentdatei geschrieben.
 
@@ -112,6 +113,7 @@ Darin enthalten ist auch eine Prüfsumme des gesamten Eintrags.
 Somit können einzelne korrupte Einträge oder Abrisse am Dateiende erkannt und ignoriert werden.
 Bei besonders starken Datei-Korruptions tritt im Zweifel ein Verlust der kompletten Segment-Datei ein, jedoch nie ein vollständiger Verlust, da alle nicht betroffenen Segment-Dateien intakt sind und unabhängig gelesen werden können.
 Die Menge an Datenverlust kann also auch durch das Split-Kriterium bestimmt werden.
+Die einzige Ausnahme ist die Datei `seqfloor`, siehe [Sequenz-IDs](#sequenz-ids).
 Es wird eine optionale Event-Erweiterung vorgesehen, mit der ein fsync explizit für bestimmte Events herbeigeführt werden kann, um besonders schützenswerte Daten direkt zu committen.
 * Das Produktiv-System ist auf Ubuntu LTS Versionen auf einem virtuellen Server beschränkt.
 Ein Produktiv-Betrieb auf MacOS oder Window oder anderen Linux Versionen ist ausgeschlossen.
@@ -120,12 +122,30 @@ Ein Produktiv-Betrieb auf MacOS oder Window oder anderen Linux Versionen ist aus
 * Data-Korruption-Fälle sollen als Fehler zurückgegeben oder geloggt werden, aber den Weiterbetrieb im Allgemeinen nicht blockieren.
 Der konsistente Weiterbetrieb wird höher priorisiert, als die Wiedergabe aller Events, damit beispielsweise Bitrot-Fehler nicht zu einem Stillstand der Datenverarbeitung führen.
 
+## Sequenz-IDs
+
+Eine Sequenz-ID wird nie zweimal ausgeteilt, auch nicht nach einem Neustart.
+Die Segment-Dateien allein können das nicht zusichern: Ist das Event mit der höchsten ID gelöscht, kennt sie niemand mehr.
+Deshalb schreibt der Store vor einer Löschung die höchste bisher ausgeteilte ID in die Datei `seqfloor`, aber nur, wenn die gelöschte ID über dem Stand der Datei liegt.
+Append schreibt sie nie.
+Die Datei wird über eine temporäre Datei mit atomic-Rename ersetzt und als einzige mit fsync geschrieben, weil sonst ein Stromausfall die Löschung behalten und die Untergrenze verlieren könnte.
+Fehlt die Datei, wurde noch nichts gelöscht.
+Ist sie beschädigt, öffnet der Store trotzdem, meldet es mit `slog.Error` und zählt ab der höchsten ID in den Segment-Dateien weiter.
+Kann er dagegen ein offenes Segment nicht lesen, kennt er die höchste ID nicht, und `Open` liefert den Fehler.
+
+`AdvanceSeq(seq)` hebt die Untergrenze von außen an: Jede danach ausgeteilte ID ist größer als `seq`, auch nach einem Neustart.
+Das braucht, wer IDs außerhalb des Stores aufhebt und den Store aus einer Sicherung wiederherstellt oder bei einem Stromausfall das Ende verliert, denn dann kennt nur er die höchste ausgeteilte ID.
+Die übersprungenen IDs gelten als endgültig fehlend, `CommittedSeq` schließt sie ein.
+
+`Get` liefert nie ein gelöschtes Event, sondern das letzte verbliebene des Typs, auch wenn es in einem früheren Segment steht.
+Nur das erste `Get` nach der Löschung des letzten Events sucht danach.
+
 ## Snapshot
 
 `DB.Snapshot` (der `ndb.Snapshotter` der Engine, den das Backup von nago nutzt) kopiert den Store, während weiter geschrieben wird.
 Für den Moment des Snapshots hält er die Sperre aller Typen, sodass Append und Put nur so lange warten.
 In diesem Moment legt er für jeden Typ ohne Zustand einen an, damit kein späterer Schreiber das offene Segment repariert und überschreibt.
-Er merkt sich die finalisierten Segmente, das offene Segment bis zum geschriebenen Ende und den Zeitindex nach einem Flush.
+Er merkt sich die finalisierten Segmente, das offene Segment bis zum geschriebenen Ende, die Untergrenze der Sequenz-IDs und den Zeitindex nach einem Flush.
 Den Anfang des offenen Segments mit der ersten Nachricht, die ein Put an Ort und Stelle überschreibt, hält er im Speicher.
 Das offene Segment selbst, das ein Split umbenennt, hält er als Hardlink in einem Verzeichnis `.snapshot-<zufall>` oder als offenes Handle.
 Danach kopiert er. DeleteType, DeleteSeq und RebuildTimeIndex warten, bis der Snapshot fertig ist, weil sie Dateien entfernen oder an Ort und Stelle überschreiben.
@@ -249,6 +269,19 @@ Segment file header specification
 +----------------+--------+--------------------------------------------+
 ```
 
+### Sequence Floor File
+
+```
+| Field          | Bytes  | Description                                |
++----------------+--------+--------------------------------------------+
+| Magic          | 4      | 0x4E41474F ("NAGO")                        |
+| Format Magic   | 4      | 0x4E535146 ("NSQF") Nago Sequence Floor    |
+| Version        | 1      | Format version, z.B. 0x01                  |
+| Floor          | 8      | no SequenceID up to it is issued again     |
+| CRC32          | 4      | CRC of Magic..Floor                        |
++----------------+--------+--------------------------------------------+
+```
+
 ### Message Format in Segment File v1
 
 Each message is wrapped in a frame that starts with a fixed 8-byte sync marker followed by the inner message length.
@@ -276,8 +309,9 @@ TotalLen equals msgFixedSize (45) + PayloadLen and is cross-validated during des
 
 #### Recovery semantics
 
-* **Bitrot / mid-file corruption**: When a CRC mismatch, invalid sync marker, or implausible TotalLen/PayloadLen is detected, the reader scans forward byte-by-byte for the next valid sync marker and continues from there. Corrupt messages are logged and skipped.
-* **Tail truncation (crash recovery)**: When the file ends with an incomplete message (partial write due to crash), the trailing bytes are silently ignored during reads. For pending segments, the incomplete tail is physically truncated on next open so that subsequent appends start at a clean boundary.
+* **Bitrot / mid-file corruption**: When a CRC mismatch, invalid sync marker, or implausible TotalLen/PayloadLen is detected, the reader scans forward byte-by-byte for the next valid sync marker and continues from there. Corrupt messages are logged and skipped. The TotalLen of a corrupt message is not trusted, because it may reach over valid ones.
+* **Tail truncation (crash recovery)**: When the file ends with an incomplete message (partial write due to crash), the trailing bytes are silently ignored during reads. For pending segments, the incomplete tail is physically truncated on next open so that subsequent appends start at a clean boundary. Only the bytes behind the last valid message are cut: valid messages behind a corrupt one stay.
+* **Split during a replay**: A split renames the pending segment. A replay, which is reading it, continues in the renamed file.
 
 To protect against wrong usage or attacks, the maximum allowed message size can be configured, but defaults to 16MiB.
 Also, the transparent compression can be enabled and is extensible for future algorithms.

@@ -95,6 +95,13 @@ func (db *DB) cut(img *ndb.SnapshotImage) error {
 		}
 	}
 
+	// no deletion runs, but AdvanceSeq may, hence the bytes and not the file
+	db.floorMu.Lock()
+	if db.floor > 0 {
+		img.Add(seqFloorFile, ndb.SnapshotBytes(marshalSeqFloor(db.floor)))
+	}
+	db.floorMu.Unlock()
+
 	return db.cutTimeIndex(img)
 }
 

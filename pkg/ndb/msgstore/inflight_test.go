@@ -83,6 +83,33 @@ func TestInflightWatermarkIsMonotonic(t *testing.T) {
 	}
 }
 
+// TestInflightAdvance skips numbers while a write is pending: the watermark may
+// cover the skipped ones only when the write has ended.
+func TestInflightAdvance(t *testing.T) {
+	var counter atomic.Uint64
+	counter.Store(1)
+	var s inflightSet
+
+	a := s.allocate(&counter)
+	s.advance(&counter, 10)
+	if got := s.committed(); got != a-1 {
+		t.Fatalf("pending: committed = %d, want %d", got, a-1)
+	}
+
+	s.end(a)
+	if got := s.committed(); got != 10 {
+		t.Fatalf("ended: committed = %d, want 10", got)
+	}
+
+	s.advance(&counter, 5) // lower than issued
+	if b := s.allocate(&counter); b != 11 {
+		t.Fatalf("next = %d, want 11", b)
+	}
+	if got := s.committed(); got != 10 {
+		t.Fatalf("pending again: committed = %d, want 10", got)
+	}
+}
+
 // TestInflightAllocateIsAtomic checks that allocation and registration cannot be
 // observed apart. If they could, a concurrent reader could see an empty set
 // while a sequence number had already been handed out, and the watermark would
