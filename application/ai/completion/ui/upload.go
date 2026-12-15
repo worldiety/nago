@@ -21,6 +21,7 @@ import (
 	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/ai/session"
 	"go.wdy.de/nago/auth"
+	"go.wdy.de/nago/pkg/data"
 	"go.wdy.de/nago/pkg/std"
 	"go.wdy.de/nago/presentation/core"
 	icons "go.wdy.de/nago/presentation/icons/flowbite/outline"
@@ -59,13 +60,16 @@ type stagedFile struct {
 	Name string
 	Mime file.Type
 	Data []byte
+	// pick identifies the file among the staged ones, because the same file may be picked twice
+	pick string
 }
 
 // uploadButton renders the "attach file" button. Picked files are read into memory and appended to the staged
 // state so they can be shown as chips and attached to the next message. It is only wired when
 // [ChatOptions.FileUpload] is set and the provider exposes a Files capability. A check, if any, refuses a file
-// right when it is picked, e.g. a type the model cannot read; it runs on a goroutine of its own, because it may
-// ask the provider.
+// right after it has been picked, e.g. a type the model cannot read; it runs on a goroutine of its own, because it
+// may ask the provider. The files are staged before the check, otherwise a message sent meanwhile would go without
+// them. The send must check them again, see [buildUploadContent].
 func uploadButton(wnd core.Window, staged *core.State[[]stagedFile], disabled bool, check func(sf stagedFile) error) core.View {
 	pick := func() {
 		wnd.ImportFiles(core.ImportFilesOptions{
@@ -79,7 +83,7 @@ func uploadButton(wnd core.Window, staged *core.State[[]stagedFile], disabled bo
 						wnd.Post(func() { alert.ShowBannerError(wnd, err) })
 						return
 					}
-					data, err := io.ReadAll(r)
+					buf, err := io.ReadAll(r)
 					_ = r.Close()
 					if err != nil {
 						wnd.Post(func() { alert.ShowBannerError(wnd, err) })
@@ -87,20 +91,15 @@ func uploadButton(wnd core.Window, staged *core.State[[]stagedFile], disabled bo
 					}
 
 					mimeStr, _ := f.MimeType()
-					picked = append(picked, stagedFile{Name: f.Name(), Mime: detectUploadMime(f.Name(), mimeStr), Data: data})
+					picked = append(picked, stagedFile{Name: f.Name(), Mime: detectUploadMime(f.Name(), mimeStr), Data: buf, pick: data.RandIdent[string]()})
 				}
 
-				stage := func(sf stagedFile) {
-					wnd.Post(func() {
-						staged.Set(append(staged.Get(), sf))
-					})
-				}
+				// staged right away, so a send right after the pick takes the files along
+				wnd.Post(func() {
+					staged.Set(append(slices.Clone(staged.Get()), picked...))
+				})
 
 				if check == nil {
-					// staged right away, so a send right after the pick takes the files along
-					for _, sf := range picked {
-						stage(sf)
-					}
 					return
 				}
 
@@ -108,11 +107,8 @@ func uploadButton(wnd core.Window, staged *core.State[[]stagedFile], disabled bo
 				go func() {
 					for _, sf := range picked {
 						if err := check(sf); err != nil {
-							wnd.Post(func() { alert.ShowBannerError(wnd, err) })
-							continue
+							wnd.Post(func() { refuseStaged(wnd, staged, sf, err) })
 						}
-
-						stage(sf)
 					}
 				}()
 			},
@@ -124,6 +120,19 @@ func uploadButton(wnd core.Window, staged *core.State[[]stagedFile], disabled bo
 		AccessibilityLabel("Datei anhängen").
 		Title("Datei").
 		Enabled(!disabled)
+}
+
+// refuseStaged takes back a staged file, which the check has refused, and tells the user why. If the file is not staged
+// anymore, the user has removed it or sent it meanwhile, then the send refuses it with the same reason.
+func refuseStaged(wnd core.Window, staged *core.State[[]stagedFile], sf stagedFile, reason error) {
+	files := staged.Get()
+	idx := slices.IndexFunc(files, func(other stagedFile) bool { return other.pick == sf.pick })
+	if idx < 0 {
+		return
+	}
+
+	staged.Set(slices.Delete(slices.Clone(files), idx, idx+1))
+	alert.ShowBannerError(wnd, reason)
 }
 
 // stagedChips renders the currently staged (not yet sent) files as removable chips.

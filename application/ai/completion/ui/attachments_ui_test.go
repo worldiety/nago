@@ -74,6 +74,12 @@ func (k *keepingFiles) Get(auth.Subject, file.ID) (option.Opt[io.ReadCloser], er
 	return option.None[io.ReadCloser](), file.ErrNotDownloadable
 }
 
+func (k *keepingFiles) count() int {
+	k.mutex.Lock()
+	defer k.mutex.Unlock()
+	return len(k.files)
+}
+
 // keepingProvider has the files of keepingFiles.
 type keepingProvider struct {
 	*echo.Provider
@@ -137,8 +143,8 @@ func TestChat_ShowsAttachments(t *testing.T) {
 	mutex.Lock()
 	transcript := fmt.Sprintf("%v", sent)
 	mutex.Unlock()
-	if len(remote.files) != 1 {
-		t.Fatalf("the provider must get the image only, got %d files", len(remote.files))
+	if n := remote.count(); n != 1 {
+		t.Fatalf("the provider must get the image only, got %d files", n)
 	}
 	if !strings.Contains(transcript, "a;b") || !strings.Contains(transcript, "<svg") {
 		t.Fatalf("the model must read the text files, got %s", transcript)
