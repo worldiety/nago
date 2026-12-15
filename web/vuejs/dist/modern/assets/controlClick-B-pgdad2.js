@@ -1,0 +1,1 @@
+function e(e,t,n){!e.disabled&&e.inputValue&&(t.stopPropagation(),n())}function t(e,t){e.inputValue||t.preventDefault()}export{t as n,e as t};
