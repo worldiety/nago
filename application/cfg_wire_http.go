@@ -41,9 +41,10 @@ const (
 // httpWire is the fallback of the websocket of /wire over plain http, for proxies and firewalls which block
 // websockets. A client polls POST /wire/poll?_sid=<scope>&_c=<token>&ack=<n> for the messages of the scope, which
 // acknowledges the messages up to n, and posts its own messages to POST /wire/send?_sid=<scope>&_c=<token>. Both
-// bodies are frames, see [poll.WriteFrames]. A poll with an unknown token connects the scope to a new channel and
-// answers with its token in the X-Nago-Channel header. A request for a closed or replaced channel fails with 409
-// Conflict, then the client polls without a token.
+// bodies are frames, see [poll.WriteFrames]. A poll without a token connects the scope to a new channel and answers
+// with its token in the X-Nago-Channel header, and so does a poll with a token, if the scope has no live channel,
+// e.g. after a restart. A request for a closed or replaced channel fails with 409 Conflict, then the client polls
+// without a token.
 type httpWire struct {
 	cfg *Configurator
 	app *core.Application
@@ -110,8 +111,13 @@ func (h *httpWire) poll(w http.ResponseWriter, r *http.Request, sid proto.ScopeI
 		}
 	}
 
-	entry, cookies, ok := h.attach(r, sid, query.Get("_c"))
-	if !ok {
+	entry, cookies, err := h.attach(r, sid, query.Get("_c"))
+	if errors.Is(err, errReplacedChannel) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+
+	if err != nil {
 		h.refuse(w, r, sid, cookies)
 		return
 	}
@@ -186,12 +192,24 @@ func (h *httpWire) send(w http.ResponseWriter, r *http.Request, sid proto.ScopeI
 	w.WriteHeader(http.StatusNoContent)
 }
 
+var (
+	// errReplacedChannel answers a poll with the token of a channel, which a newer channel of the scope has replaced.
+	errReplacedChannel = errors.New("replaced channel")
+	// errOtherSession refuses a poll for the scope of another session.
+	errOtherSession = errors.New("scope of another session")
+)
+
 // attach returns the channel of the scope with the token. Otherwise, it connects the scope to a new channel and
 // returns the cookies of the session to set, which are not nil then. A scope of another session is refused with
-// false and the cookies of the requesting session, and its channel stays as it is, see
+// errOtherSession and the cookies of the requesting session, and its channel stays as it is, see
 // core.Application.ConnectSession: the scope id and the token are part of the address of a request, thus neither
 // grants the window without the cookie of its session.
-func (h *httpWire) attach(r *http.Request, sid proto.ScopeID, token string) (*wireEntry, []*http.Cookie, bool) {
+//
+// A poll with the token of a former channel fails with errReplacedChannel, as long as the scope has a live channel:
+// it is typically a poll, which the client has aborted for a reconnect, but which arrives after the poll of the new
+// channel. It must not replace the new channel, which the client uses already, otherwise the client loses that one
+// right away. A client, which really has lost its channel, polls without a token after the conflict.
+func (h *httpWire) attach(r *http.Request, sid proto.ScopeID, token string) (*wireEntry, []*http.Cookie, error) {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 
@@ -199,19 +217,24 @@ func (h *httpWire) attach(r *http.Request, sid proto.ScopeID, token string) (*wi
 	// the session comes from the http-only cookie, which the client cannot override over the wire
 	requester, cookies := h.cfg.wireSession(r)
 	entry := h.entries[sid]
-	if entry != nil && entry.channel.Token() == token && !entry.channel.Closed() && entry.channel.Idle() < wireChannelStale {
+	live := entry != nil && !entry.channel.Closed() && entry.channel.Idle() < wireChannelStale
+	if live && entry.channel.Token() == token {
 		if entry.session != session.ID(requester) {
 			slog.Warn("refused a poll of another session to a channel", "id", logging.Secret(string(sid)))
-			return nil, cookies, false
+			return nil, cookies, errOtherSession
 		}
 
-		return entry, nil, true
+		return entry, nil, nil
+	}
+
+	if live && token != "" {
+		return nil, nil, errReplacedChannel
 	}
 
 	channel := poll.New()
 	scope, ok := h.app.ConnectSession(channel, sid, session.ID(requester))
 	if !ok {
-		return nil, cookies, false
+		return nil, cookies, errOtherSession
 	}
 
 	// the new channel replaced the former one at the scope already
@@ -226,7 +249,7 @@ func (h *httpWire) attach(r *http.Request, sid proto.ScopeID, token string) (*wi
 		cookies = []*http.Cookie{}
 	}
 
-	return entry, cookies, true
+	return entry, cookies, nil
 }
 
 // refuse answers a poll, which must not connect to the scope, with a channel of its own, which only asks the page

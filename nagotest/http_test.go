@@ -185,7 +185,23 @@ func TestHTTPWireRequests(t *testing.T) {
 
 	resp = do(http.MethodPost, "/wire/poll", url.Values{"_sid": {sid}, "_c": {token}}, nil, nil)
 	expect(resp, http.StatusOK)
-	if next := resp.Header.Get("X-Nago-Channel"); next == "" || next == token {
+	next := resp.Header.Get("X-Nago-Channel")
+	if next == "" || next == token {
 		t.Fatalf("expected a new channel, got %q", next)
 	}
+
+	// a poll without a token replaces the live channel, like a browser, which reconnects
+	resp = do(http.MethodPost, "/wire/poll", url.Values{"_sid": {sid}}, nil, nil)
+	expect(resp, http.StatusOK)
+	third := resp.Header.Get("X-Nago-Channel")
+	if third == "" || third == next {
+		t.Fatalf("expected another channel, got %q", third)
+	}
+
+	// the browser has aborted its poll of the replaced channel for the reconnect, but the poll arrives after all: it
+	// must not replace the new channel in turn, which the browser already uses
+	expect(do(http.MethodPost, "/wire/poll", url.Values{"_sid": {sid}, "_c": {next}}, nil, nil), http.StatusConflict)
+	var empty bytes.Buffer
+	_ = poll.WriteFrames(&empty, 1, nil)
+	expect(do(http.MethodPost, "/wire/send", url.Values{"_sid": {sid}, "_c": {third}}, nil, empty.Bytes()), http.StatusNoContent)
 }
