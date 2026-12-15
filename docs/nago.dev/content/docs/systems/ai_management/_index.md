@@ -237,9 +237,13 @@ if err != nil {
 return uicompletion.Chat(wnd, opts)
 ```
 
-It fails with `cfgai.ErrAssistantNotSignedIn`, `cfgai.ErrAssistantHidden` or an error which names the missing
-permissions or why no provider and model could be determined. `uicompletion.ChatOptions` offers the same
+It fails with `cfgai.ErrAssistantNotSignedIn`, `cfgai.ErrAssistantHidden`, `cfgai.ErrAssistantPending` or an error which
+names the missing permissions or why no provider and model could be determined. `uicompletion.ChatOptions` offers the same
 capabilities for a chat you wire yourself, e.g. `ServerTools`, `ConfirmMarked`, `Draft` and `Session`.
+
+Neither the button nor `Assistant.ChatOptions` waits for a provider: until the default model is known, the agents have
+none, the chat asks for it with the first message, and the window renders again by itself. `Assistant.Resolve` and
+`Assistant.Models` may wait for the provider, so call them in the background only.
 
 ### Tell the assistant where the user is
 

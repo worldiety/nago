@@ -8,6 +8,7 @@
 package cfgai
 
 import (
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,8 @@ import (
 	"go.wdy.de/nago/application/ai/model"
 	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/settings"
+	"go.wdy.de/nago/pkg/xsync"
+	"go.wdy.de/nago/presentation/core"
 	"golang.org/x/text/language"
 )
 
@@ -239,39 +242,136 @@ const (
 // Measured in a production application before it existed: 190 to 400 ms per page render for the assistant
 // against 60 µs for the whole rest of the page frame, and two and a half to three seconds for the settings
 // page. Neither is an answer that changes between two clicks.
+//
+// A listing runs in the background and has no context of its own, thus it may take until the timeout of the
+// provider. All who need it share it: list waits for its end, while peek never waits and is for rendering.
 type modelCache struct {
-	mutex  sync.Mutex
+	mutex sync.Mutex
+	// known tells whether models and err are the result of a listing, which may have expired
+	known  bool
 	models []model.Model
 	err    error
 	until  time.Time
+	// running is the listing whose result is awaited, nil if there is none
+	running *modelListing
 }
 
-// list returns the provider's models, fetching at most once per interval.
+// modelListing is a single request for the models of a provider.
+type modelListing struct {
+	// done is closed after models and err have been set
+	done   chan struct{}
+	models []model.Model
+	err    error
+	// windows have rendered without the result. Their states are invalidated, so that they render again with it.
+	// Guarded by the mutex of the cache.
+	windows map[core.Window]*core.State[struct{}]
+}
+
+// list returns the provider's models, fetching at most once per interval. It waits for the provider, if there is no
+// list or if it has expired.
 func (c *modelCache) list(fetch func() ([]model.Model, error)) ([]model.Model, error) {
+	c.mutex.Lock()
+	if time.Now().Before(c.until) {
+		defer c.mutex.Unlock()
+		return c.models, c.err
+	}
+
+	l := c.listing(fetch)
+	c.mutex.Unlock()
+
+	<-l.done
+	return l.models, l.err
+}
+
+// peek returns what the last listing has told, also if it has expired, and false if there was none yet. It never
+// waits: a new listing runs in the background, if it is due, and the window renders again when it is done. It must be
+// called on the event loop of the window.
+func (c *modelCache) peek(wnd core.Window, fetch func() ([]model.Model, error)) ([]model.Model, error, bool) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
 	if time.Now().Before(c.until) {
-		return c.models, c.err
+		return c.models, c.err, true
 	}
 
-	c.models, c.err = fetch()
-	if c.err != nil {
-		c.until = time.Now().Add(modelCacheMiss)
-	} else {
-		c.until = time.Now().Add(modelCacheHit)
+	l := c.listing(fetch)
+	// each render has to use the state, otherwise it is not a part of the window anymore
+	state := core.StateOf[struct{}](wnd, "nago.ai.assistant.models")
+	if _, ok := l.windows[wnd]; !ok {
+		l.windows[wnd] = state
+		// a provider, which hangs, must not keep the windows of all the pages the users have left meanwhile
+		wnd.AddDestroyObserver(func() {
+			c.mutex.Lock()
+			defer c.mutex.Unlock()
+			delete(l.windows, wnd)
+		}, core.DestroyOnClose)
 	}
 
-	return c.models, c.err
+	return c.models, c.err, c.known
 }
 
-// forget drops the cache so the next caller asks again.
+// listing returns the running listing or starts one. The mutex must be held.
+func (c *modelCache) listing(fetch func() ([]model.Model, error)) *modelListing {
+	if c.running != nil {
+		return c.running
+	}
+
+	l := &modelListing{done: make(chan struct{}), windows: map[core.Window]*core.State[struct{}]{}}
+	c.running = l
+	xsync.Go(func() error {
+		models, err := fetch()
+		if err != nil {
+			return err
+		}
+
+		l.models = models
+		return nil
+	}, func(err error) {
+		l.err = err
+		c.finish(l)
+	})
+
+	return l
+}
+
+// finish publishes the result of the listing.
+func (c *modelCache) finish(l *modelListing) {
+	c.mutex.Lock()
+	switch {
+	case c.running == l:
+		c.running = nil
+		c.known = true
+		c.models, c.err = l.models, l.err
+		if c.err != nil {
+			c.until = time.Now().Add(modelCacheMiss)
+		} else {
+			c.until = time.Now().Add(modelCacheHit)
+		}
+	case !c.known:
+		// forgotten meanwhile, so the answer may be outdated, but until the next one it is better than none
+		c.known = true
+		c.models, c.err = l.models, l.err
+	}
+
+	windows := maps.Clone(l.windows)
+	clear(l.windows)
+	c.mutex.Unlock()
+
+	close(l.done)
+	for wnd, state := range windows {
+		wnd.Post(state.Invalidate)
+	}
+}
+
+// forget lets the cache expire so the next caller asks again. Until the provider has answered, peek still returns the
+// former list.
 //
 // It is what makes the ten minute lifetime acceptable: an administrator who has just fixed the token does not
-// have to wait it out, because saving the settings or the secret clears it.
+// have to wait it out, because saving the settings or the secret expires it.
 func (c *modelCache) forget() {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
-	c.models, c.err, c.until = nil, nil, time.Time{}
+	c.until = time.Time{}
+	c.running = nil
 }

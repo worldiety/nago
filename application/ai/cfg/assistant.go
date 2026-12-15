@@ -193,6 +193,10 @@ var (
 	// ErrAssistantHidden is returned by [Assistant.ChatOptions], if an operator hid the assistant, see
 	// [AssistantSettings.Hidden].
 	ErrAssistantHidden = errors.New("ai: an operator hid the assistant")
+	// ErrAssistantPending is returned by [Assistant.ChatOptions], as long as the providers have not yet told, which
+	// of them offers the model. The window renders again, when they have answered. It only happens for a model,
+	// which an operator chose before providers could be chosen, and only if there are several providers.
+	ErrAssistantPending = errors.New("ai: the providers have not yet told which of them offers the model")
 )
 
 // assistantProblem is a misconfiguration, which [Assistant.Button] logs once per kind.
@@ -214,8 +218,12 @@ func (p assistantProblem) Unwrap() error {
 // the operator's [AssistantSettings.ReadOnly]. [AssistantOptions.Corner] and [AssistantOptions.Label] only apply
 // to the button.
 //
-// It fails with [ErrAssistantNotSignedIn] or [ErrAssistantHidden], or with an error naming the missing
-// permissions or the reason why no provider and model could be determined.
+// It fails with [ErrAssistantNotSignedIn], [ErrAssistantHidden] or [ErrAssistantPending], or with an error naming the
+// missing permissions or the reason why no provider and model could be determined.
+//
+// It is meant for rendering, thus it never waits for a provider. As long as the default model is unknown, the agents
+// have none, and the chat asks the provider for it with the first message. The window renders again, when the model is
+// known or turns out to be missing.
 func (a *Assistant) ChatOptions(wnd core.Window, opts AssistantOptions) (uicompletion.ChatOptions, error) {
 	if wnd.Subject() == nil || !wnd.Subject().Valid() {
 		return uicompletion.ChatOptions{}, ErrAssistantNotSignedIn
@@ -235,7 +243,18 @@ func (a *Assistant) ChatOptions(wnd core.Window, opts AssistantOptions) (uicompl
 			missing, RoleAssistantUser)}
 	}
 
-	chosen, modelID, err := a.Resolve(wnd.Subject(), cfg)
+	chosen, modelID, err := a.resolve(wnd.Subject(), cfg, func(c Candidate) ([]model.Model, error) {
+		models, err, known := a.cacheOf(c).peek(wnd, listModels(wnd.Subject(), c))
+		if !known {
+			return nil, errModelsUnknown
+		}
+
+		return models, err
+	})
+	if errors.Is(err, errModelsUnknown) {
+		return uicompletion.ChatOptions{}, ErrAssistantPending
+	}
+
 	if err != nil {
 		return uicompletion.ChatOptions{}, assistantProblem{kind: "model", err: fmt.Errorf(
 			"the AI assistant stays hidden because no provider and model could be determined: %w; check the vault and the global settings", err)}
@@ -335,7 +354,8 @@ func (a *Assistant) Open(wnd core.Window, draft string) bool {
 }
 
 // Button returns the floating assistant button, or nil when the assistant cannot or should not run right now:
-// nobody is signed in, an operator hid it, no provider is configured, or no model could be determined.
+// nobody is signed in, an operator hid it, no provider is configured, or no model could be determined. It never waits
+// for a provider, see [Assistant.ChatOptions].
 //
 // The assistant follows the user from page to page within the browser tab: it stays open and keeps its draft
 // and, with [AssistantOptions.History], its conversation including a running turn, see keptState.
@@ -440,10 +460,22 @@ func (a *Assistant) Providers(subject auth.Subject) ([]Candidate, error) {
 //     the first provider, just like before providers could be chosen.
 //   - Without a choice, or if the chosen provider is gone, the first provider with its first model is used.
 //
-// Looking at the offered models is a network call, hence the cache behind [Assistant.Models]. A failure is
-// returned rather than swallowed: silently falling back turns an unreachable provider into "no model set",
-// which again sends whoever has to fix it looking in the wrong place.
+// Looking at the offered models is a network call, hence the cache behind [Assistant.Models]. It may still wait for
+// the provider, so do not call it on the event loop of a window, e.g. to render: the window would freeze meanwhile. Use
+// [Assistant.ChatOptions] there. A failure is returned rather than swallowed: silently falling back turns an
+// unreachable provider into "no model set", which again sends whoever has to fix it looking in the wrong place.
 func (a *Assistant) Resolve(subject auth.Subject, cfg AssistantSettings) (Candidate, model.ID, error) {
+	return a.resolve(subject, cfg, func(c Candidate) ([]model.Model, error) {
+		return a.Models(subject, c)
+	})
+}
+
+// errModelsUnknown tells [Assistant.resolve] that a provider has not answered yet.
+var errModelsUnknown = errors.New("the models are not known yet")
+
+// resolve implements [Assistant.Resolve] with the given source of the models. If the source does not know them yet, see
+// errModelsUnknown, the model is empty for the default one, and the error is returned if even the provider depends on it.
+func (a *Assistant) resolve(subject auth.Subject, cfg AssistantSettings, modelsOf func(c Candidate) ([]model.Model, error)) (Candidate, model.ID, error) {
 	candidates, err := a.Providers(subject)
 	if err != nil {
 		return Candidate{}, "", err
@@ -468,8 +500,17 @@ func (a *Assistant) Resolve(subject auth.Subject, cfg AssistantSettings) (Candid
 		// A bare model id, stored before a provider could be chosen. It is never replaced, because the API may
 		// accept ids its model list does not show, e.g. aliases. Only the provider offering it is looked up.
 		wanted := model.ID(cfg.Model)
+		if len(candidates) == 1 {
+			return candidates[0], wanted, nil
+		}
+
 		for _, c := range candidates {
-			models, err := a.Models(subject, c)
+			models, err := modelsOf(c)
+			if errors.Is(err, errModelsUnknown) {
+				// a message must not go to the wrong provider
+				return Candidate{}, "", err
+			}
+
 			if err != nil {
 				continue
 			}
@@ -487,7 +528,11 @@ func (a *Assistant) Resolve(subject auth.Subject, cfg AssistantSettings) (Candid
 		a.complain("choice", fmt.Sprintf("the provider of the configured assistant model %q is gone, the default is used instead; pick one in the global settings", cfg.Model))
 	}
 
-	models, err := a.Models(subject, candidates[0])
+	models, err := modelsOf(candidates[0])
+	if errors.Is(err, errModelsUnknown) {
+		return candidates[0], "", nil
+	}
+
 	if err != nil {
 		return Candidate{}, "", err
 	}
@@ -502,11 +547,20 @@ func (a *Assistant) Resolve(subject auth.Subject, cfg AssistantSettings) (Candid
 // Models lists what the provider offers, at most once per cache interval and provider.
 //
 // It is the one place that asks. The button needs it to pick a default and the settings picker needs it to
-// offer a choice, and both are rendered often enough that asking twice would be twice too many.
+// offer a choice, and both are rendered often enough that asking twice would be twice too many. It waits for the
+// provider, if the list is not known or has expired.
 func (a *Assistant) Models(subject auth.Subject, c Candidate) ([]model.Model, error) {
-	cache, _ := a.models.LoadOrStore(c.Provider.Identity(), &modelCache{})
+	return a.cacheOf(c).list(listModels(subject, c))
+}
 
-	return cache.(*modelCache).list(func() ([]model.Model, error) {
+func (a *Assistant) cacheOf(c Candidate) *modelCache {
+	cache, _ := a.models.LoadOrStore(c.Provider.Identity(), &modelCache{})
+	return cache.(*modelCache)
+}
+
+// listModels returns the function, which asks the provider for its models.
+func listModels(subject auth.Subject, c Candidate) func() ([]model.Model, error) {
+	return func() ([]model.Model, error) {
 		var out []model.Model
 
 		for m, err := range c.Completions.Models(subject) {
@@ -518,13 +572,16 @@ func (a *Assistant) Models(subject auth.Subject, c Candidate) ([]model.Model, er
 		}
 
 		return out, nil
-	})
+	}
 }
 
-// Forget drops the cached model lists so the next caller asks the providers again. Called automatically when
+// Forget lets the cached model lists expire so the next caller asks the providers again. Called automatically when
 // the settings or a secret change.
 func (a *Assistant) Forget() {
-	a.models.Clear()
+	a.models.Range(func(_, cache any) bool {
+		cache.(*modelCache).forget()
+		return true
+	})
 }
 
 // complain logs a problem once per kind.
