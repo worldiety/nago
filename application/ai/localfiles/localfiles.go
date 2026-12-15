@@ -31,6 +31,7 @@ import (
 	"go.wdy.de/nago/application/ai/completion"
 	"go.wdy.de/nago/application/ai/file"
 	"go.wdy.de/nago/application/ai/provider"
+	"go.wdy.de/nago/application/ai/transcription"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/blob"
 	"go.wdy.de/nago/pkg/data"
@@ -108,6 +109,11 @@ type inlineProvider struct {
 
 func (p inlineProvider) Files() option.Opt[provider.Files] {
 	return option.Some[provider.Files](files{store: p.store, provider: p.Identity()})
+}
+
+// Transcriptions are those of the provider. They keep no files.
+func (p inlineProvider) Transcriptions() option.Opt[transcription.Transcriptions] {
+	return provider.TranscriptionsOf(p.Provider)
 }
 
 func (p inlineProvider) Completions() option.Opt[completion.Completions] {

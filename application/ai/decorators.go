@@ -21,7 +21,9 @@ import (
 //   - must keep the [provider.Provider.Identity] of the provider it wraps, which sessions and files refer to,
 //   - must keep any state, like counters, outside of the wrapper, e.g. in a store, because each reload wraps anew,
 //   - should account a stream also when its consumer stops early, as the usage only comes with the last delta,
-//   - must not be bypassed by caching providers: callers resolve them by id whenever they need one.
+//   - must not be bypassed by caching providers: callers resolve them by id whenever they need one,
+//   - has to forward the optional capabilities it supports, like [provider.Transcriber], because a wrapper, which only
+//     embeds the provider, hides them.
 type Decorator func(p provider.Provider) (provider.Provider, error)
 
 // Decorators are the decorators of the application, applied in the order they were first set. Setting a name again

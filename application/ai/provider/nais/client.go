@@ -9,8 +9,9 @@
 // the tokens every instance uses.
 //
 // The service speaks the Messages API of Anthropic, whatever provider a model lies with, so the provider is the
-// Anthropic provider pointed at the service. Only the credentials differ: a Nago instance enrolls by itself, like with
-// the Nago Mail Service, and needs no secret in the vault:
+// Anthropic provider pointed at the service. The only thing this API does not know is speech, for which the service has
+// the transcription endpoint of OpenAI. The credentials differ: a Nago instance enrolls by itself, like with the Nago
+// Mail Service, and needs no secret in the vault:
 //   - a refresh token configured by the operator, see [Options.Token], or
 //   - a token exchange: either the instance proves that it is reachable under its public https origin, because the
 //     service calls the origin back and expects the nonce of the exchange, see [Nonces], or it calls from an address

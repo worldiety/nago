@@ -14,6 +14,7 @@ import (
 	"github.com/worldiety/option"
 	"go.wdy.de/nago/application/ai/completion"
 	"go.wdy.de/nago/application/ai/file"
+	"go.wdy.de/nago/application/ai/transcription"
 	"go.wdy.de/nago/auth"
 )
 
@@ -60,4 +61,24 @@ type InlineFiles interface {
 	Provider
 	// InlineFiles marks the capability.
 	InlineFiles()
+}
+
+// Transcriber is an optional capability of a [Provider], which turns speech into text, see [TranscriptionsOf].
+//
+// It is deliberately not part of the [Provider]: a wrapper, which embeds a provider, hides the capability until it
+// implements it itself. So a decorator, which meters or limits the use of AI, is never bypassed by a capability it
+// does not know.
+type Transcriber interface {
+	Provider
+	// Transcriptions returns the capability, or none, if the provider has it but not for this configuration.
+	Transcriptions() option.Opt[transcription.Transcriptions]
+}
+
+// TranscriptionsOf returns the transcriptions of the provider, if it offers them, see [Transcriber].
+func TranscriptionsOf(p Provider) option.Opt[transcription.Transcriptions] {
+	if t, ok := p.(Transcriber); ok {
+		return t.Transcriptions()
+	}
+
+	return option.None[transcription.Transcriptions]()
 }

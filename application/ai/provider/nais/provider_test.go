@@ -41,6 +41,11 @@ type fakeService struct {
 	revokeNext bool
 	keys       []string
 	uploads    int
+	// old is a service from before the transcription
+	old bool
+	// refuse is the status and the code the next transcription is refused with
+	refuse     func() (int, string)
+	recordings []string
 }
 
 func (f *fakeService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -100,9 +105,30 @@ func (f *fakeService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		switch r.URL.Path {
 		case "/v1/models":
+			if r.URL.Query().Get("kind") == "transcription" && !f.old {
+				_, _ = w.Write([]byte(`{"data":[{"id":"voxtral","type":"model","display_name":"Voxtral Mini","created_at":"1970-01-01T00:00:00Z","kind":"transcription","default":true},{"id":"whisper","type":"model","display_name":"Whisper","kind":"transcription"}],"has_more":false}`))
+				return
+			}
+
 			_, _ = w.Write([]byte(`{"data":[{"id":"sonnet","type":"model","display_name":"Claude Sonnet","created_at":"1970-01-01T00:00:00Z","default":true}],"has_more":false}`))
 		case "/v1/messages":
 			_, _ = w.Write([]byte(`{"id":"msg_1","type":"message","role":"assistant","model":"sonnet","content":[{"type":"text","text":"Moin"}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":1}}`))
+		case "/v1/audio/transcriptions":
+			if f.refuse != nil {
+				status, code := f.refuse()
+				fail(status, code)
+				return
+			}
+
+			audio, header, err := r.FormFile("file")
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+
+			buf, _ := io.ReadAll(audio)
+			f.recordings = append(f.recordings, fmt.Sprintf("%s|%s|%s|%v|%v", header.Filename, header.Header.Get("Content-Type"), buf, r.MultipartForm.Value["keywords[]"], r.PostForm.Encode()))
+			_, _ = w.Write([]byte(`{"text":" Moin zusammen ","model":"voxtral","languages":[{"code":"de"}],"usage":{"type":"duration","seconds":34,"input_tokens":432,"output_tokens":5,"total_tokens":437}}`))
 		case "/v1/files":
 			if err := r.ParseMultipartForm(1 << 20); err != nil {
 				w.WriteHeader(http.StatusBadRequest)

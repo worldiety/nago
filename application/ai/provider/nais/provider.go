@@ -56,7 +56,7 @@ func endpointOf(env provider.ServiceEnv) string {
 }
 
 // newProvider is the [provider.ServiceFactory] of the service. The provider is the Anthropic provider, pointed at the
-// service and authenticated by the [Service].
+// service and authenticated by the [Service], see [NewProvider].
 func newProvider(env provider.ServiceEnv) (provider.Provider, bool, error) {
 	endpoint := endpointOf(env)
 	if endpoint == "" {
@@ -83,19 +83,23 @@ func newProvider(env provider.ServiceEnv) (provider.Provider, bool, error) {
 	return NewProvider(svc, nil), true, nil
 }
 
-// NewProvider returns the Anthropic provider speaking to the service, authenticated by svc. base is the transport
-// underneath, nil means the default one.
+// NewProvider returns the Anthropic provider speaking to the service, authenticated by svc, which also transcribes
+// speech, see [provider.Transcriber]. base is the transport underneath, nil means the default one.
 func NewProvider(svc *Service, base http.RoundTripper) provider.Provider {
 	if base == nil {
 		base = http.DefaultTransport
 	}
 
-	return anthropic.NewProviderAt(ID, anthropic.Settings{
+	// large model responses can take a while, like with Anthropic itself
+	client := &http.Client{Timeout: 10 * time.Minute, Transport: transport{service: svc, base: base}}
+
+	messages := anthropic.NewProviderAt(ID, anthropic.Settings{
 		Name:        "Nago AI Service",
 		Description: "Models of the Nago AI Service at " + svc.Endpoint() + ". The instance enrolls by itself and needs no credentials.",
 	}, anthropic.Endpoint{
 		BaseURL: svc.Endpoint() + "/v1/",
-		// large model responses can take a while, like with Anthropic itself
-		HTTP: &http.Client{Timeout: 10 * time.Minute, Transport: transport{service: svc, base: base}},
+		HTTP:    client,
 	})
+
+	return serviceProvider{Provider: messages, transcriptions: transcriptions{endpoint: svc.Endpoint(), http: client}}
 }

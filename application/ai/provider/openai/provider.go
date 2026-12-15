@@ -84,7 +84,8 @@ func (p *openaiProvider) remember(m model.ID, q quirk) {
 // OpenAI keeps neither the requests nor the answers; the encrypted reasoning travels with the history instead.
 // Attachments are uploaded to the Files API of OpenAI, images are read as images, PDFs as text and page images,
 // Office and text files as text. The model may search the web and open the pages it found, see
-// [completion.WebSearch]. The provider has no other stateful capabilities.
+// [completion.WebSearch]. Speech becomes text through the Transcriptions API, see [provider.Transcriber]. The provider
+// has no other stateful capabilities.
 func NewProvider(id provider.ID, cfg Settings) provider.Provider {
 	return newProvider(id, cfg, NewClient(cfg.BaseURL, cfg.Token, cfg.RPS, cfg.Debug))
 }

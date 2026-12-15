@@ -21,6 +21,7 @@ import (
 	"go.wdy.de/nago/application/ai/completion"
 	"go.wdy.de/nago/application/ai/file"
 	"go.wdy.de/nago/application/ai/provider"
+	"go.wdy.de/nago/application/ai/transcription"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/auth"
 	datamem "go.wdy.de/nago/pkg/data/mem"
@@ -173,6 +174,26 @@ func TestReleaseDeletesTheFilesOfTheOwner(t *testing.T) {
 
 	if f.entries(t) != 1 {
 		t.Fatalf("expected the deleted file to be forgotten, got %d entries", f.entries(t))
+	}
+}
+
+type speech struct{ transcription.Transcriptions }
+
+type speakingProvider struct{ fakeProvider }
+
+func (speakingProvider) Transcriptions() std.Option[transcription.Transcriptions] {
+	return std.Some[transcription.Transcriptions](speech{})
+}
+
+// The ledger only cares about files, so the provider keeps its transcriptions.
+func TestTranscriptionsAreKept(t *testing.T) {
+	f := newFixture(t)
+	if provider.TranscriptionsOf(f.prov).IsSome() {
+		t.Fatal("a provider without transcriptions must not get any")
+	}
+
+	if p, err := f.ledger.Decorate(speakingProvider{fakeProvider{files: f.files}}); err != nil || provider.TranscriptionsOf(p).IsNone() {
+		t.Fatalf("the transcriptions are lost: %v", err)
 	}
 }
 

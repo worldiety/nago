@@ -22,6 +22,7 @@ import (
 
 	"go.wdy.de/nago/application/ai/file"
 	"go.wdy.de/nago/application/ai/provider"
+	"go.wdy.de/nago/application/ai/transcription"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/data"
 	"go.wdy.de/nago/pkg/std"
@@ -275,6 +276,11 @@ type ownedProvider struct {
 
 func (p ownedProvider) Files() std.Option[provider.Files] {
 	return std.Some[provider.Files](p.files)
+}
+
+// Transcriptions are those of the provider. They keep no files.
+func (p ownedProvider) Transcriptions() std.Option[transcription.Transcriptions] {
+	return provider.TranscriptionsOf(p.Provider)
 }
 
 type ownedFiles struct {

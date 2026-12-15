@@ -27,6 +27,7 @@ var nonResponseModelMarkers = []string{
 	"whisper",
 	"tts",
 	"transcribe",
+	"-asr",
 	"translate",
 	"audio",
 	"realtime",

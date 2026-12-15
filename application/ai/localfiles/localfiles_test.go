@@ -22,6 +22,7 @@ import (
 	"go.wdy.de/nago/application/ai/file"
 	"go.wdy.de/nago/application/ai/model"
 	"go.wdy.de/nago/application/ai/provider"
+	"go.wdy.de/nago/application/ai/transcription"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/blob/mem"
 	"go.wdy.de/nago/pkg/data/json"
@@ -85,6 +86,44 @@ func TestDecorateOnlyInlineProviders(t *testing.T) {
 	inline := inlineFake{fakeProvider{id: "ollama", last: &completion.Options{}}}
 	if p, _ := store.Decorate(inline); p.Files().IsNone() || p.Identity() != "ollama" {
 		t.Fatal("an inline provider must get files and keep its identity")
+	}
+}
+
+type speech struct{ transcription.Transcriptions }
+
+// speakingFake transcribes and keeps files, speakingInlineFake transcribes and takes them inline.
+type speakingFake struct{ remoteProvider }
+
+func (speakingFake) Transcriptions() option.Opt[transcription.Transcriptions] {
+	return option.Some[transcription.Transcriptions](speech{})
+}
+
+type speakingInlineFake struct{ inlineFake }
+
+func (speakingInlineFake) Transcriptions() option.Opt[transcription.Transcriptions] {
+	return option.Some[transcription.Transcriptions](speech{})
+}
+
+// metered is a decorator from before the transcription.
+type metered struct{ provider.Provider }
+
+// The files of a provider have nothing to do with its speech, which thus stays. A wrapper, which does not know it, hides
+// it, so that nobody gets around a meter.
+func TestTranscriptionsAreKept(t *testing.T) {
+	store := newStore()
+	for _, p := range []provider.Provider{speakingFake{newRemote("openai")}, speakingInlineFake{inlineFake{fakeProvider{id: "ollama"}}}} {
+		decorated, err := store.Decorate(p)
+		if err != nil || provider.TranscriptionsOf(decorated).IsNone() {
+			t.Fatalf("%T lost its transcriptions: %v", p, err)
+		}
+
+		if decorated, err = store.Decorate(metered{p}); err != nil || provider.TranscriptionsOf(decorated).IsSome() {
+			t.Fatalf("%T must not get around its meter: %v", p, err)
+		}
+	}
+
+	if decorated, _ := store.Decorate(newRemote("anthropic")); provider.TranscriptionsOf(decorated).IsSome() {
+		t.Fatal("a provider without transcriptions must not get any")
 	}
 }
 

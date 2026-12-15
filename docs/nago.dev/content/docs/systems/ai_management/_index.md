@@ -89,7 +89,7 @@ optional and defaults to `https://api.openai.com/v1`.
 Attachments are uploaded to the Files API of OpenAI. Of the Office files, OpenAI reads only the text. Models without
 vision, like GPT-3.5, take no attachment. The web search of OpenAI also opens the pages it found, see
 [Web research](#web-research). Stop sequences and metadata are ignored, and OpenAI does not hand out the
-files uploaded to it again.
+files uploaded to it again. The provider also [transcribes speech](#transcribe-speech).
 
 ### Azure OpenAI
 
@@ -142,7 +142,42 @@ the instance may call and which is its default.
 | `NAGO_AI_SERVICE_TOKEN` | Optional refresh token issued by the operator of the service, for instances that cannot enroll themselves. |
 
 The service speaks the Messages API of Anthropic, so the provider is the Anthropic provider pointed at the service,
-including streaming, files and the web research.
+including streaming, files and the web research. If the service offers a transcription model to the instance, it also
+[transcribes speech](#transcribe-speech).
+
+## Transcribe speech
+
+Some providers turn a recording into text. This is an optional capability next to the completions, with models of its
+own, which do not appear among the chat models:
+
+```go
+speech := provider.TranscriptionsOf(prov) // option.Opt[transcription.Transcriptions]
+if speech.IsNone() {
+	return errors.New("the provider does not transcribe")
+}
+
+res, err := speech.Unwrap().Transcribe(ctx, subject, transcription.Options{
+	Audio: transcription.Audio{
+		MimeType: "audio/webm;codecs=opus", // as a browser reports it
+		Open:     transcription.Bytes(recording),
+	},
+	Language: "de",
+	Keywords: []string{"Nago", "Wokoda"},
+})
+// res.Text, res.Language, res.Usage
+```
+
+| Provider          | Models                                                                                     |
+|-------------------|--------------------------------------------------------------------------------------------|
+| *OpenAI*          | the transcription models of the account, by default `gpt-transcribe`                       |
+| *Nago AI Service* | the transcription models the service offers to the instance, e.g. Voxtral; there may be none |
+
+`Transcriptions.Models` lists them, the default first; an empty `Options.Model` selects it. A recording may have up to
+25 MB. `Language` is optional and improves the result of a short recording. `Keywords` are names and terms the model
+shall spell like this, and `Context` is text around the recording, e.g. the question it answers. A model which takes no
+keywords gets them with the context. The result tells the duration or the tokens, depending on what the provider bills.
+
+The common formats are FLAC, MP3, MP4, M4A, OGG, WAV and WebM, but not every model reads each of them.
 
 ## Decorate every provider
 
@@ -165,6 +200,10 @@ leave out a provider its decorator fails on. A decorator must keep the identity 
 like counters, outside of the wrapper, and should also account a stream its consumer stops early. Resolve providers
 by their id whenever needed instead of keeping them, and check after configuring with `FindAllProvider` that every
 provider is wrapped, if an unmetered call must never happen.
+
+A wrapper which embeds `provider.Provider` hides the optional capabilities, like the
+[transcription](#transcribe-speech), so nothing is called past the meter. To offer them, implement
+`provider.Transcriber` and wrap the transcriptions of the inner provider as well.
 
 ## Add the assistant
 

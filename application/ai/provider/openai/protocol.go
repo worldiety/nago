@@ -33,8 +33,8 @@ import (
 // DefaultBaseURL is the endpoint of OpenAI, used whenever [Settings.BaseURL] is empty.
 const DefaultBaseURL = "https://api.openai.com/v1"
 
-// Client is a minimal, dependency-free client for the Responses, Files and Models API of OpenAI, implemented
-// directly on top of [xhttp]. It intentionally does not use the official openai-go SDK, to avoid pulling in
+// Client is a minimal, dependency-free client for the Responses, Files, Models and Transcriptions API of OpenAI,
+// implemented directly on top of [xhttp]. It intentionally does not use the official openai-go SDK, to avoid pulling in
 // unaudited transitive dependencies.
 type Client struct {
 	c       *http.Client
@@ -218,6 +218,52 @@ func (c *Client) UploadFile(name, mimeType, purpose string, r io.Reader) (apiFil
 		Assert2xx(true).
 		ToJSON(&resp).
 		ToLimit(1024 * 1024).
+		Post()
+
+	return resp, mapErr(err)
+}
+
+// CreateTranscription sends a recording with POST /audio/transcriptions and returns its text. Cancelling ctx aborts
+// the request.
+func (c *Client) CreateTranscription(ctx context.Context, fields []formField, name, mimeType string, audio []byte) (apiTranscription, error) {
+	if err := c.ready(); err != nil {
+		return apiTranscription{}, err
+	}
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for _, f := range fields {
+		if err := mw.WriteField(f.name, f.value); err != nil {
+			return apiTranscription{}, err
+		}
+	}
+
+	hdr := make(textproto.MIMEHeader)
+	hdr.Set("Content-Disposition", multipart.FileContentDisposition("file", name))
+	if mimeType != "" {
+		hdr.Set("Content-Type", mimeType)
+	}
+	part, err := mw.CreatePart(hdr)
+	if err != nil {
+		return apiTranscription{}, err
+	}
+	if _, err := part.Write(audio); err != nil {
+		return apiTranscription{}, err
+	}
+	if err := mw.Close(); err != nil {
+		return apiTranscription{}, err
+	}
+	body := buf.Bytes()
+
+	var resp apiTranscription
+	err = c.newReq().
+		Context(ctx).
+		URL("audio/transcriptions").
+		Header("Content-Type", mw.FormDataContentType()).
+		Body(func() (io.Reader, error) { return bytes.NewReader(body), nil }).
+		Assert2xx(true).
+		ToJSON(&resp).
+		ToLimit(32 * 1024 * 1024).
 		Post()
 
 	return resp, mapErr(err)

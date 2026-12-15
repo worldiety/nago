@@ -19,6 +19,7 @@ import (
 	"github.com/worldiety/option"
 	"go.wdy.de/nago/application/ai/file"
 	"go.wdy.de/nago/application/ai/provider"
+	"go.wdy.de/nago/application/ai/transcription"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/pkg/blob"
 	"go.wdy.de/nago/pkg/data"
@@ -34,6 +35,11 @@ type copyProvider struct {
 
 func (p copyProvider) Files() option.Opt[provider.Files] {
 	return option.Some[provider.Files](p.files)
+}
+
+// Transcriptions are those of the provider. They keep no files.
+func (p copyProvider) Transcriptions() option.Opt[transcription.Transcriptions] {
+	return provider.TranscriptionsOf(p.Provider)
 }
 
 // copyFiles are the files of a provider, of which the store keeps a copy. The copy is written before the upload and
