@@ -5,6 +5,11 @@ title: Form
 `Form` groups input fields into an HTML form. It enables the browser's autocomplete and submits with
 the Enter key, which calls the action. Use `form.Fieldset` to group related fields under a title.
 
+A button within the form does not submit it, but only calls its own action, like the save button below.
+The fields send their values right before the submit. Even if the user presses Enter right after typing
+and the connection is slow, the form finds its action again by its ID, so the submit is not lost. With
+several forms on a page, give each one an ID.
+
 ![Form](form.webp)
 
 ```go

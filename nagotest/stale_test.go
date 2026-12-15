@@ -949,3 +949,96 @@ func TestEnterWithoutStateIsCalled(t *testing.T) {
 
 	w.Find(nagotest.Text("plain: 1"))
 }
+
+// formAction returns the action of the form, which contains the field with the given label.
+func formAction(t *testing.T, w *nagotest.Window, label string) proto.Ptr {
+	t.Helper()
+	n := w.Find(nagotest.Label(label)).Node()
+	for i := len(n.Parents) - 1; i >= 0; i-- {
+		if f, ok := n.Parents[i].(*proto.Form); ok {
+			return f.Action
+		}
+	}
+
+	t.Fatalf("the field %q is not within a form", label)
+	return 0
+}
+
+// The frontend sends the value of a field right before it submits the form, e.g. by the enter key. The submit refers
+// to the tree before the value, but its key redirects it to the current action of the form, which reads the new
+// value. This holds for a form with an id and for the only form without one.
+func TestFormSubmitAfterInputIsNotLost(t *testing.T) {
+	app := nagotest.New(t, func(cfg *application.Configurator) {
+		cfg.SetApplicationID("de.worldiety.nagotest")
+		cfg.RootView("forms", func(wnd core.Window) core.View {
+			name := core.AutoState[string](wnd)
+			city := core.AutoState[string](wnd)
+			submitted := core.AutoState[string](wnd)
+			return ui.VStack(
+				ui.Form(ui.TextField("Name", name.Get()).InputValue(name)).ID("person").Action(func() {
+					submitted.Set("name:" + name.Get())
+				}),
+				ui.Form(ui.TextField("City", city.Get()).InputValue(city)).Action(func() {
+					submitted.Set("city:" + city.Get())
+				}),
+				ui.Text("submitted: "+submitted.Get()),
+			)
+		})
+	})
+
+	w := app.Open(t, nil, "forms")
+	before := w.Scope().StaleCalls()
+
+	submit := formAction(t, w, "Name")
+	w.Type(w.Find(nagotest.Label("Name")), "Alice")
+	call(t, w, submit)
+	w.Find(nagotest.Text("submitted: name:Alice"))
+
+	submit = formAction(t, w, "City")
+	w.Type(w.Find(nagotest.Label("City")), "Bonn")
+	call(t, w, submit)
+	w.Find(nagotest.Text("submitted: city:Bonn"))
+
+	if n := w.Scope().StaleCalls() - before; n != 0 {
+		t.Fatalf("expected no stale calls, got %d", n)
+	}
+
+	// the former tree has been used, a second submit of it is the second press of a double press
+	call(t, w, submit)
+	if n := w.Scope().StaleCalls() - before; n != 1 {
+		t.Fatalf("expected a stale second submit, got %d", n)
+	}
+}
+
+// Forms without an id share their key, so with two of them, a submit of a former tree is ambiguous and discarded.
+func TestFormSubmitWithoutIDIsNotRedirectedToAnotherForm(t *testing.T) {
+	app := nagotest.New(t, func(cfg *application.Configurator) {
+		cfg.SetApplicationID("de.worldiety.nagotest")
+		cfg.RootView("forms", func(wnd core.Window) core.View {
+			name := core.AutoState[string](wnd)
+			city := core.AutoState[string](wnd)
+			submitted := core.AutoState[string](wnd)
+			return ui.VStack(
+				ui.Form(ui.TextField("Name", name.Get()).InputValue(name)).Action(func() {
+					submitted.Set("name:" + name.Get())
+				}),
+				ui.Form(ui.TextField("City", city.Get()).InputValue(city)).Action(func() {
+					submitted.Set("city:" + city.Get())
+				}),
+				ui.Text("submitted: "+submitted.Get()),
+			)
+		})
+	})
+
+	w := app.Open(t, nil, "forms")
+	before := w.Scope().StaleCalls()
+
+	submit := formAction(t, w, "Name")
+	w.Type(w.Find(nagotest.Label("Name")), "Alice")
+	call(t, w, submit)
+
+	w.Find(nagotest.Text("submitted: "))
+	if n := w.Scope().StaleCalls() - before; n != 1 {
+		t.Fatalf("expected a stale submit, got %d", n)
+	}
+}

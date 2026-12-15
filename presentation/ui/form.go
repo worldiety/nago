@@ -38,6 +38,12 @@ func (c TForm) ID(id string) TForm {
 }
 
 // Action sets the callback function to be executed when the form is submitted.
+//
+// The frontend sends the values of the fields right before the submit, e.g. if the user presses enter right after
+// typing. The values render a new tree, but the submit still refers to the tree before them. It is therefore
+// redirected to the current action of the form with the same [TForm.ID], see [core.MountKeyedCallback], so that
+// it is not lost on a slow connection. Forms without an ID share their key: give each form of a page an ID,
+// otherwise such a submit is discarded, because it is ambiguous.
 func (c TForm) Action(action func()) TForm {
 	c.action = action
 	return c
@@ -61,9 +67,14 @@ func (c TForm) Autocomplete(b bool) TForm {
 func (c TForm) Render(ctx core.RenderContext) core.RenderNode {
 	return &proto.Form{
 		Children:     renderComponents(ctx, c.children),
-		Action:       ctx.MountCallback(c.action),
+		Action:       core.MountKeyedCallback(ctx, formSubmitKey(c.id), c.action),
 		Id:           proto.Str(c.id),
 		Autocomplete: proto.Bool(c.autocomplete),
 		Frame:        c.frame.ora(),
 	}
+}
+
+// formSubmitKey identifies the submit of a form across renders by the id of the form, see [TForm.Action].
+func formSubmitKey(id string) core.CallbackKey {
+	return core.CallbackKey{Name: "formSubmit", ID: id}
 }
