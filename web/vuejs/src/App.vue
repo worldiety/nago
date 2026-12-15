@@ -27,6 +27,7 @@ import {
 	installPushNavigationOnStart,
 	lastRID,
 	loadFonts,
+	navigateBack,
 	navigateForward,
 	nextInvalidationScrollsTop,
 	nextRID,
@@ -183,7 +184,7 @@ async function applyConfiguration(): Promise<void> {
 		}
 
 		if (evt instanceof NavigationBackRequested) {
-			history.back();
+			navigateBack();
 			return;
 		}
 

@@ -93,6 +93,12 @@ func (s *Scope) handleCallResolved(evt *proto.CallResolved) {
 	}
 
 	if !ok {
+		if fn, ok := s.tabCalls[evt.CallPtr]; ok {
+			delete(s.tabCalls, evt.CallPtr)
+			fn(evt)
+			return
+		}
+
 		// e.g. a late answer for a call of a former window or a call which has been resolved already. The
 		// pointers are unique within the scope, thus it can never hit a call of the current window.
 		slog.Debug("async callback not found", slog.Any("evt", evt))
@@ -262,6 +268,7 @@ const (
 func (s *Scope) discardStale(kind string, ptr proto.Ptr, rid proto.RID) {
 	s.dirty = true
 	s.staleCalls.Add(1)
+	s.staleRID = rid
 
 	now := time.Now()
 	if now.Sub(s.staleSince) > staleWarnInterval {

@@ -20,7 +20,7 @@ import { paddingCSS } from '@/components/shared/padding';
 import { positionCSS } from '@/components/shared/position';
 import { transformationCSS } from '@/components/shared/transformation';
 import { handlesKeysItself, isForwardedLabelClick, keepsKey } from '@/components/shared/stackActivation';
-import { randomStr } from '@/components/shared/util';
+import { randomID } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID, routeLinkClick } from '@/eventhandling';
 import { CssClasses } from '@/shared/cssClasses';
@@ -39,7 +39,7 @@ const props = defineProps<{
 	ui: Stack;
 }>();
 
-const fallbackId = randomStr(16);
+const fallbackId = randomID();
 const id = computed(() => props.ui.id || fallbackId);
 
 const serviceAdapter = useServiceAdapter();

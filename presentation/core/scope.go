@@ -108,6 +108,10 @@ type Scope struct {
 	staleCalls atomic.Int64
 	staleSince time.Time
 	staleCount int
+	// staleRID is the id of the request, which has been discarded last.
+	staleRID proto.RID
+	// tabCalls are the pending calls of a [Tab], which outlive the window. Only for the event loop.
+	tabCalls map[proto.Ptr]func(evt *proto.CallResolved)
 }
 
 func NewScope(ctx context.Context, app *Application, tempRootDir string, id proto.ScopeID, lifetime time.Duration, factories map[proto.RootViewID]ComponentFactory, sessionByID session.FindUserSessionByID) *Scope {

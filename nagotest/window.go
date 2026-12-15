@@ -63,6 +63,8 @@ type openOptions struct {
 	staleRetries int
 	// screenshots answers capture requests, see AnswerScreenshots. It is guarded by the mutex of the window.
 	screenshots ScreenshotFunc
+	// operations carries out the operations of an agent, see AnswerOperations. It is guarded by the mutex as well.
+	operations OperationFunc
 }
 
 // Values sets the query values of the initial route.
@@ -210,6 +212,8 @@ type Window struct {
 	listeners   map[proto.Uint]listener
 	canvasSeen  map[string]int
 	navigation  []Route // pending navigations requested by the application
+	// agentCalls are requests of an agent, which wait for the pending navigations like in the frontend
+	agentCalls []*proto.CallRequested
 }
 
 func newWindow(t TB, tr transport, path core.NavigationPath, opts []OpenOption) *Window {
@@ -331,7 +335,7 @@ func (w *Window) Settle() {
 			w.t.Fatalf("nagotest: %v", err)
 		}
 
-		if !w.followNavigation() {
+		if !w.followNavigation() && !w.answerAgentCalls() {
 			break
 		}
 	}
@@ -390,17 +394,24 @@ func (w *Window) followNavigation() bool {
 }
 
 // WaitFor waits until at least one node matches m, e.g. for results of background tasks, and fails the test
-// after the timeout.
+// after the timeout. Meanwhile, it follows the navigations, which a background task requests.
 func (w *Window) WaitFor(m Matcher, timeout time.Duration) Selection {
 	w.t.Helper()
 
 	start := time.Now()
-	ok := w.waitUntil(timeout, func() bool {
-		return len(find(w.tree, nil, m)) > 0
-	})
+	for found := false; !found; {
+		ok := w.waitUntil(timeout-time.Since(start), func() bool {
+			found = len(find(w.tree, nil, m)) > 0
+			return found || len(w.navigation) > 0
+		})
 
-	if !ok {
-		w.t.Fatalf("nagotest: %s: not found within %v", m, timeout)
+		if !ok {
+			w.t.Fatalf("nagotest: %s: not found within %v", m, timeout)
+		}
+
+		if !found {
+			w.Settle()
+		}
 	}
 
 	if _, remote := w.tr.(*wsTransport); remote {
@@ -672,8 +683,8 @@ func (w *Window) receive(evt proto.NagoEvent) {
 			w.listeners[call.Handle] = listener{ptr: evt.CallPtr, call: call}
 		case *proto.UnregisterInputEventListener:
 			delete(w.listeners, call.Handle)
-		case *proto.CallScreenshot:
-			answer = w.screenshotAnswer(evt.CallPtr, call)
+		case *proto.CallScreenshot, *proto.CallOperate:
+			answer = w.agentAnswer(evt)
 		}
 	case *proto.ClipboardWriteTextRequested:
 		w.sideEffects++

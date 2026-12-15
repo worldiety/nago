@@ -15,7 +15,7 @@ import InputWrapper from '@/components/shared/InputWrapper.vue';
 import { frameCSS } from '@/components/shared/frame';
 import { inputWrapperStyleFrom } from '@/components/shared/inputWrapperStyle';
 import { TextFieldSync } from '@/components/shared/textFieldSync';
-import { randomStr } from '@/components/shared/util';
+import { randomID } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID, renderedRID } from '@/eventhandling';
 import type { TextField } from '@/shared/proto/nprotoc_gen';
@@ -32,7 +32,7 @@ const props = defineProps<{
 }>();
 
 // All properties may change, because a stack reuses this instance for whichever field moves to its place.
-const fallbackId = randomStr(16);
+const fallbackId = randomID();
 const id = computed<string>(() => props.ui.id || fallbackId);
 
 const serviceAdapter = useServiceAdapter();

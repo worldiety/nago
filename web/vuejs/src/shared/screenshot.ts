@@ -20,6 +20,8 @@ export interface CaptureOptions {
 	image: boolean;
 	snapshot: boolean;
 	maxEdge?: number;
+	/** snapshotOf replaces ariaSnapshot, e.g. to number the elements (see operate.ts). */
+	snapshotOf?: (root: Element) => string;
 }
 
 export interface CaptureResult {
@@ -51,7 +53,7 @@ export async function capture(opts: CaptureOptions): Promise<CaptureResult> {
 	const res: CaptureResult = { pngBase64: '', width: 0, height: 0, snapshot: '' };
 
 	if (opts.snapshot) {
-		res.snapshot = ariaSnapshot(target);
+		res.snapshot = (opts.snapshotOf ?? ariaSnapshot)(target);
 	}
 
 	if (opts.image) {
@@ -118,7 +120,13 @@ function cropWidth(src: HTMLCanvasElement, width: number): HTMLCanvasElement {
  */
 async function settle(): Promise<void> {
 	await nextTick();
-	await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+	// a hidden tab renders no frames at all, so it must not wait for them, and it may become hidden meanwhile
+	if (document.visibilityState !== 'hidden') {
+		await Promise.race([
+			new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+			new Promise((r) => setTimeout(r, 250)),
+		]);
+	}
 	try {
 		await document.fonts?.ready;
 	} catch {
@@ -150,15 +158,70 @@ function backgroundOf(el: Element): string | undefined {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
+ * OperableVisitor is called for each element, which a person could operate, and returns the number of the element or
+ * undefined to leave it without a number. An element which is blocked, e.g. by an open dialog, or disabled is visited
+ * as well, see blockedBy.
+ */
+export type OperableVisitor = (el: Element, role: string, name: string) => number | undefined;
+
+/**
  * ariaSnapshot renders an indented YAML-like tree of the accessible structure below root, similar to the aria
  * snapshot of Playwright. Elements without a semantic role are flattened into their parent, so the result
  * contains what a user perceives and not how the DOM is nested. Excluded elements (CAPTURE_EXCLUDED_SELECTOR of
  * dock.ts) are left out together with their descendants.
+ *
+ * With a visitor, the tree also tells what can be operated: the numbers of the elements like [ref=7], clickable
+ * elements without a role, e.g. a card, the controls within the cells of a table, and what an open dialog blocks.
  */
-export function ariaSnapshot(root: Element): string {
+export function ariaSnapshot(root: Element, visit?: OperableVisitor): string {
 	const lines: string[] = [];
-	walkChildren(root, 0, lines);
+	walkChildren(root, 0, lines, visit);
 	return lines.join('\n');
+}
+
+/** blockedBy tells, why a person cannot operate the element right now, or returns an empty string. */
+export function blockedBy(el: Element): '' | 'disabled' | 'blocked' {
+	if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') return 'disabled';
+
+	// everything behind an open dialog is inert, see modalManager.ts
+	return el.closest('[inert]') ? 'blocked' : '';
+}
+
+// roles of elements, which a person operates
+const operable = new Set([
+	'button',
+	'link',
+	'checkbox',
+	'radio',
+	'switch',
+	'textbox',
+	'searchbox',
+	'spinbutton',
+	'combobox',
+	'option',
+	'tab',
+	'menuitem',
+	'menuitemcheckbox',
+	'menuitemradio',
+	'treeitem',
+]);
+
+// clickable is the role of an element, which has an action but no semantic role, e.g. a card. It is only used with a
+// visitor.
+const CLICKABLE = 'clickable';
+
+// matches the elements, which are walked within a cell instead of taking the text of the cell as its name
+const OPERABLE_SELECTOR =
+	'a[href],button,input,select,textarea,[role],.cursor-pointer,[style*="cursor: pointer"],[style*="cursor:pointer"]';
+
+/**
+ * isClickable tells, whether the element itself has an action. The components mark it by the cursor. A label is left
+ * out, because it only forwards the click to its control.
+ */
+function isClickable(el: Element): boolean {
+	if (el.tagName === 'LABEL') return false;
+
+	return el.classList.contains('cursor-pointer') || (el as HTMLElement).style?.cursor === 'pointer';
 }
 
 // roles whose accessible name is computed from their content; the content is therefore not repeated as children
@@ -210,14 +273,14 @@ const structural = new Set([
 	'radiogroup',
 ]);
 
-function walkChildren(parent: Node, depth: number, out: string[]) {
+function walkChildren(parent: Node, depth: number, out: string[], visit?: OperableVisitor) {
 	const root = parent instanceof Element ? (parent.shadowRoot ?? parent) : parent;
 	for (const child of Array.from(root.childNodes)) {
-		walk(child, depth, out);
+		walk(child, depth, out, visit);
 	}
 }
 
-function walk(node: Node, depth: number, out: string[]) {
+function walk(node: Node, depth: number, out: string[], visit?: OperableVisitor) {
 	if (node.nodeType === Node.TEXT_NODE) {
 		const text = collapse(node.textContent ?? '');
 		if (text) {
@@ -243,31 +306,41 @@ function walk(node: Node, depth: number, out: string[]) {
 		return;
 	}
 
-	const role = roleOf(node);
+	let role = roleOf(node);
+	const clickable = visit !== undefined && isClickable(node);
 	if (!role || role === 'generic' || role === 'presentation' || role === 'none') {
-		walkChildren(node, depth, out);
-		return;
+		if (!clickable) {
+			walkChildren(node, depth, out, visit);
+			return;
+		}
+		role = CLICKABLE;
 	}
 
-	const name = accessibleName(node, role);
+	// with a visitor, a cell shows the controls within it
+	const walked = visit !== undefined && !operable.has(role) && node.querySelector(OPERABLE_SELECTOR) !== null;
+
+	const name = walked && nameFromContent.has(role) ? '' : accessibleName(node, role);
 	let line = `${indent(depth)}- ${role}`;
 	if (name) {
 		line += ` ${quote(name)}`;
 	}
 	line += states(node, role);
+	if (visit && (clickable || operable.has(role))) {
+		line += operability(node, role, name, visit);
+	}
 
 	const value = valueOf(node, role);
 
-	if (nameFromContent.has(role) || isLeafRole(role)) {
+	if ((nameFromContent.has(role) && !walked) || isLeafRole(role)) {
 		out.push(value !== undefined ? `${line}: ${value}` : line);
 		return;
 	}
 
 	const children: string[] = [];
-	walkChildren(node, depth + 1, children);
+	walkChildren(node, depth + 1, children, visit);
 
 	if (children.length === 0) {
-		if (structural.has(role) && !name) {
+		if (structural.has(role) && !name && !clickable) {
 			return;
 		}
 		out.push(value !== undefined ? `${line}: ${value}` : line);
@@ -283,6 +356,20 @@ function walk(node: Node, depth: number, out: string[]) {
 
 	out.push(`${line}:`);
 	out.push(...children);
+}
+
+/** operability returns the number of the element, or why it cannot be operated. */
+function operability(el: Element, role: string, name: string, visit: OperableVisitor): string {
+	// an element, whose role does not tell that it has an action, e.g. a card or a row, is named by its text
+	const ref = visit(el, role, operable.has(role) ? name : truncate(collapse(visibleText(el)), 200));
+	const block = blockedBy(el);
+
+	let s = role === 'row' || role === 'cell' || role === 'columnheader' ? ' [clickable]' : '';
+	if (block === 'blocked') s += ' [blocked]';
+	// states already shows [disabled]
+	if (ref !== undefined && !block) s += ` [ref=${ref}]`;
+
+	return s;
 }
 
 function pushText(out: string[], depth: number, text: string) {
@@ -530,7 +617,8 @@ function valueOf(el: Element, role: string): string | undefined {
 		if (el.type === 'password') {
 			return el.value ? '"••••"' : undefined;
 		}
-		if (['textbox', 'searchbox', 'spinbutton', 'slider'].includes(role)) {
+		// a combobox with an input is the styled select, see SelectORA.vue
+		if (['textbox', 'searchbox', 'spinbutton', 'slider', 'combobox'].includes(role)) {
 			return el.value ? quote(truncate(el.value, 500)) : undefined;
 		}
 		return undefined;

@@ -26,6 +26,8 @@ type ScreenshotRequest struct {
 	Image, Snapshot bool
 	// MaxEdge is the requested limit of the longest edge of the PNG, zero for the frontend default.
 	MaxEdge int
+	// Refs tells, whether the snapshot shall number the elements, which can be operated, see [AnswerOperations].
+	Refs bool
 }
 
 // A ScreenshotFunc answers a capture request in place of the frontend, see [AnswerScreenshots]. The window sends the
@@ -100,6 +102,7 @@ func (w *Window) screenshotAnswer(ptr proto.Ptr, call *proto.CallScreenshot) fun
 		Image:    bool(call.Image),
 		Snapshot: bool(call.Snapshot),
 		MaxEdge:  int(call.MaxEdge),
+		Refs:     bool(call.Refs),
 	}
 
 	return func() {

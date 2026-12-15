@@ -11,6 +11,7 @@ import { UploadRepository } from '@/api/upload/uploadRepository';
 import { Channel } from '@/shared/network/serviceAdapter';
 import {
 	CallMediaDevicesEnumerate,
+	CallOperate,
 	CallPushState,
 	CallPushSubscribe,
 	CallPushUnsubscribe,
@@ -63,7 +64,7 @@ import {
 import { deliver, openChannel } from '@/components/gostrict/channels';
 import { call as callProgram } from '@/components/gostrict/engine';
 import { type InputSample, listenInput } from '@/shared/inputEvents';
-import { capture } from '@/shared/screenshot';
+import { capture, type CaptureOptions } from '@/shared/screenshot';
 import ThemeManager, { ThemeKey } from '@/shared/themeManager';
 import { confirmPushPermission } from '@/shared/pushPermissionSheet';
 import { hasUserGesture, withUserGesture } from '@/shared/userGestureBridge';
@@ -111,6 +112,45 @@ export function rendered(rid: RID | undefined): void {
 	if (rid && rid > renderedRequestTracingID) {
 		renderedRequestTracingID = rid;
 	}
+}
+
+// the request tracing id of the last request for another page
+let allocationRID: RID = 0;
+
+// until when the popstate event of a requested history.back() is expected
+let backUntil = 0;
+
+/**
+ * navigating tells, whether a page has been requested, which has not arrived yet. An agent must not look at the former
+ * page meanwhile, see operate.ts.
+ */
+export function navigating(): boolean {
+	return allocationRID > renderedRID() || performance.now() < backUntil;
+}
+
+/**
+ * requestNavigatedRendering lets the backend answer the request for the page again. If only the parameters of the page
+ * have changed, the backend keeps its window and renders without any request tracing id, so nothing would tell that the
+ * page has arrived. The id stays the same, thus the answer to the request itself is still valid.
+ */
+export function requestNavigatedRendering(chan: Channel): void {
+	if (allocationRID > renderedRID()) {
+		chan.sendEvent(new RootViewRenderingRequested(allocationRID));
+	}
+}
+
+/** navigateBack goes back within the history of the browser, which requests the former page a bit later. */
+export function navigateBack(): void {
+	// nothing happens at all, if there is no former page
+	backUntil = performance.now() + 500;
+	history.back();
+}
+
+// allocating returns the request tracing id for the request of a page.
+function allocating(): RID {
+	backUntil = 0;
+	allocationRID = nextRID();
+	return allocationRID;
 }
 
 /**
@@ -181,7 +221,7 @@ export function requestRootViewAllocation(chan: Channel, locale: Locale) {
 
 	history.replaceState(new NavigationForwardToRequested(rootViewID, rootViewParams), '', null);
 
-	chan.sendEvent(new RootViewAllocationRequested(locale, rootViewID, nextRID(), rootViewParams));
+	chan.sendEvent(new RootViewAllocationRequested(locale, rootViewID, allocating(), rootViewParams));
 }
 
 /**
@@ -463,7 +503,7 @@ export function navigateForward(chan: Channel, evt: NavigationForwardToRequested
 	}
 
 	// otherwise handle locally
-	chan.sendEvent(new RootViewAllocationRequested(getLocale(), evt.rootView, nextRID(), evt.values));
+	chan.sendEvent(new RootViewAllocationRequested(getLocale(), evt.rootView, allocating(), evt.values));
 	if (lastScrolledRootView !== evt.rootView) {
 		lastScrolledRootView = evt.rootView;
 		nextInvalidationScrollsTopFlag = true;
@@ -551,7 +591,7 @@ export function isPlainClick(event: MouseEvent): boolean {
  * isHttpEndpoint tells if the path belongs to a plain http handler of the backend instead of a root view.
  * By convention, custom handlers are registered below /api/, see also the dev server proxy in vite.config.ts.
  */
-function isHttpEndpoint(path: string): boolean {
+export function isHttpEndpoint(path: string): boolean {
 	return (
 		path.startsWith('/api/') ||
 		path.startsWith('/modern/') ||
@@ -629,7 +669,7 @@ export function applyRootViewState(chan: Channel, state: any) {
 	}
 
 	req.locale = getLocale();
-	req.rID = nextRID();
+	req.rID = allocating();
 
 	lastScrolledRootView = evt.rootView;
 	nextInvalidationScrollsTopFlag = true;
@@ -726,6 +766,11 @@ export async function callRequested(chan: Channel, evt: CallRequested) {
 		return;
 	}
 
+	if (evt.call instanceof CallOperate) {
+		await callOperate(chan, evt, evt.call);
+		return;
+	}
+
 	if (evt.call instanceof CallPushState) {
 		await callPushState(chan, evt);
 		return;
@@ -763,22 +808,41 @@ export async function callRequested(chan: Channel, evt: CallRequested) {
 
 async function callScreenshot(chan: Channel, evt: CallRequested, args: CallScreenshot) {
 	try {
-		const res = await capture({
+		const opts: CaptureOptions = {
 			selector: args.selector,
 			image: args.image ?? false,
 			snapshot: args.snapshot ?? false,
 			maxEdge: args.maxEdge,
-		});
+		};
+		const res = args.refs
+			? await (await import('@/shared/operate')).captureWithRefs(chan, opts)
+			: await capture(opts);
 		chan.sendEvent(
 			new CallResolved(
 				evt.callPtr,
 				new RetScreenshot(res.pngBase64, res.width, res.height, res.snapshot, true),
-				nextRID()
+				lastRID()
 			)
 		);
 	} catch (e: any) {
 		console.warn('screenshot failed', e);
-		chan.sendEvent(new CallResolved(evt.callPtr, new RetError(String(e?.message ?? e), 500), nextRID()));
+		chan.sendEvent(new CallResolved(evt.callPtr, new RetError(String(e?.message ?? e), 500), lastRID()));
+	}
+}
+
+/**
+ * callOperate operates an element on behalf of an agent. Its code is only loaded, if an application uses such an agent.
+ *
+ * The answer carries the id of the last event, e.g. of the click, so that the backend can tell whether it has discarded
+ * that click. Besides, a new id would discard the rendering, which the click causes, see App.vue.
+ */
+async function callOperate(chan: Channel, evt: CallRequested, args: CallOperate) {
+	try {
+		const { operate } = await import('@/shared/operate');
+		await operate(chan, args);
+		chan.sendEvent(new CallResolved(evt.callPtr, new RetVoid(), lastRID()));
+	} catch (e: any) {
+		chan.sendEvent(new CallResolved(evt.callPtr, new RetError(String(e?.message ?? e), 500), lastRID()));
 	}
 }
 

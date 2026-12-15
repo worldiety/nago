@@ -308,6 +308,7 @@ func (GostrictCall) isCallArgs()                 {}
 func (CallPushState) isCallArgs()                {}
 func (CallPushSubscribe) isCallArgs()            {}
 func (CallPushUnsubscribe) isCallArgs()          {}
+func (CallOperate) isCallArgs()                  {}
 
 // CallRet is the sum type of all declared type safe async method invocations results. See also [CallArgs] for the async invocation calls.
 type CallRet interface {
@@ -22072,15 +22073,18 @@ type CallScreenshot struct {
 	Snapshot Bool
 	// MaxEdge limits the longest edge of the PNG in pixels. Zero means the frontend default.
 	MaxEdge Uint
+	// Refs numbers the elements of the snapshot, which an agent can operate, e.g. [ref=7]. The numbers are the targets of [CallOperate].
+	Refs Bool
 }
 
 func (v *CallScreenshot) write(w *BinaryWriter) error {
-	var fields [6]bool
+	var fields [7]bool
 	fields[1] = !v.Keep.IsZero()
 	fields[2] = !v.Selector.IsZero()
 	fields[3] = !v.Image.IsZero()
 	fields[4] = !v.Snapshot.IsZero()
 	fields[5] = !v.MaxEdge.IsZero()
+	fields[6] = !v.Refs.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -22131,6 +22135,14 @@ func (v *CallScreenshot) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[6] {
+		if err := w.writeFieldHeader(uvarint, 6); err != nil {
+			return err
+		}
+		if err := v.Refs.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -22168,6 +22180,11 @@ func (v *CallScreenshot) read(r *BinaryReader) error {
 			}
 		case 5:
 			err := v.MaxEdge.read(r)
+			if err != nil {
+				return err
+			}
+		case 6:
+			err := v.Refs.read(r)
 			if err != nil {
 				return err
 			}
@@ -26433,6 +26450,124 @@ func (v *CallPushUnsubscribe) read(r *BinaryReader) error {
 	return nil
 }
 
+// CallOperate asks the frontend to operate an element on behalf of the user, e.g. to click a button. It is meant for automated agents (e.g. an LLM which tries out a user interface it has built) and only sent by an application which has wired such an agent explicitly. The element behaves as if the user had operated it: the frontend sends the usual events first and answers with [RetVoid] afterwards. If it cannot operate the element, e.g. because it is gone, has changed since the snapshot or is blocked by a dialog, nothing happens and it answers with a [RetError] with the reason.
+type CallOperate struct {
+	// Action tells what to do with the element.
+	Action OperateAction
+	// Ref is the number of the element within a snapshot, see [CallScreenshot]. Zero means none, which only the Escape key of OperatePress allows.
+	Ref Uint
+	// Text is the new text of OperateSetText, the label of the option of OperateSelect or the key of OperatePress, which is either Enter or Escape. OperateClick ignores it.
+	Text Str
+}
+
+func (v *CallOperate) write(w *BinaryWriter) error {
+	var fields [4]bool
+	fields[1] = !v.Action.IsZero()
+	fields[2] = !v.Ref.IsZero()
+	fields[3] = !v.Text.IsZero()
+
+	fieldCount := byte(0)
+	for _, present := range fields {
+		if present {
+			fieldCount++
+		}
+	}
+	if err := w.writeByte(fieldCount); err != nil {
+		return err
+	}
+	if fields[1] {
+		if err := w.writeFieldHeader(uvarint, 1); err != nil {
+			return err
+		}
+		if err := v.Action.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[2] {
+		if err := w.writeFieldHeader(uvarint, 2); err != nil {
+			return err
+		}
+		if err := v.Ref.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[3] {
+		if err := w.writeFieldHeader(byteSlice, 3); err != nil {
+			return err
+		}
+		if err := v.Text.write(w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *CallOperate) read(r *BinaryReader) error {
+	v.reset()
+	fieldCount, err := r.readByte()
+	if err != nil {
+		return err
+	}
+	for range fieldCount {
+		fh, err := r.readFieldHeader()
+		if err != nil {
+			return err
+		}
+		switch fh.fieldId {
+		case 1:
+			err := v.Action.read(r)
+			if err != nil {
+				return err
+			}
+		case 2:
+			err := v.Ref.read(r)
+			if err != nil {
+				return err
+			}
+		case 3:
+			err := v.Text.read(r)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// OperateAction is what [CallOperate] does with an element.
+type OperateAction uint64
+
+const (
+	// OperateClick clicks the element.
+	OperateClick OperateAction = 1
+	// OperateSetText replaces the text of a field and submits it, as if the user had left the field.
+	OperateSetText OperateAction = 2
+	// OperateSelect chooses the option of a select by its label.
+	OperateSelect OperateAction = 3
+	// OperatePress presses a key, either Enter within a field or Escape, e.g. to dismiss a dialog.
+	OperatePress OperateAction = 4
+)
+
+func (v *OperateAction) write(r *BinaryWriter) error {
+	return r.writeUvarint(uint64(*v))
+}
+
+func (v *OperateAction) read(r *BinaryReader) error {
+	tmp, err := r.readUvarint()
+	if err != nil {
+		return err
+	}
+	*v = OperateAction(tmp)
+	return nil
+}
+
+func (v *OperateAction) reset() {
+	*v = OperateAction(0)
+}
+func (v *OperateAction) IsZero() bool {
+	return *v == 0
+}
+
 type Writeable interface {
 	write(*BinaryWriter) error
 	writeTypeHeader(*BinaryWriter) error
@@ -28368,6 +28503,18 @@ func Unmarshal(src *BinaryReader) (Readable, error) {
 		return &v, nil
 	case 344:
 		var v CallPushUnsubscribe
+		if err := v.read(src); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case 345:
+		var v CallOperate
+		if err := v.read(src); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case 346:
+		var v OperateAction
 		if err := v.read(src); err != nil {
 			return nil, err
 		}
@@ -33029,13 +33176,14 @@ func (v *CallScreenshot) reset() {
 	v.Image.reset()
 	v.Snapshot.reset()
 	v.MaxEdge.reset()
+	v.Refs.reset()
 }
 
 func (v *CallScreenshot) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.Keep.IsZero() && v.Selector.IsZero() && v.Image.IsZero() && v.Snapshot.IsZero() && v.MaxEdge.IsZero()
+	return v.Keep.IsZero() && v.Selector.IsZero() && v.Image.IsZero() && v.Snapshot.IsZero() && v.MaxEdge.IsZero() && v.Refs.IsZero()
 }
 
 func (v *RetScreenshot) reset() {
@@ -33928,6 +34076,19 @@ func (v *CallPushUnsubscribe) IsZero() bool {
 		return true
 	}
 	return v.Keep.IsZero()
+}
+
+func (v *CallOperate) reset() {
+	v.Action.reset()
+	v.Ref.reset()
+	v.Text.reset()
+}
+
+func (v *CallOperate) IsZero() bool {
+	if v == nil {
+		return true
+	}
+	return v.Action.IsZero() && v.Ref.IsZero() && v.Text.IsZero()
 }
 
 func (v *Box) writeTypeHeader(w *BinaryWriter) error {
@@ -36158,6 +36319,20 @@ func (v *RetPushSubscription) writeTypeHeader(w *BinaryWriter) error {
 
 func (v *CallPushUnsubscribe) writeTypeHeader(w *BinaryWriter) error {
 	if err := w.writeTypeHeader(record, 344); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *CallOperate) writeTypeHeader(w *BinaryWriter) error {
+	if err := w.writeTypeHeader(record, 345); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *OperateAction) writeTypeHeader(w *BinaryWriter) error {
+	if err := w.writeTypeHeader(uvarint, 346); err != nil {
 		return err
 	}
 	return nil

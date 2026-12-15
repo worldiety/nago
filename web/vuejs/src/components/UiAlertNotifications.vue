@@ -51,7 +51,7 @@
 	</div>
 </template>
 <script lang="ts" setup>
-import { randomStr } from '@/components/shared/util';
+import { randomID } from '@/components/shared/util';
 import { AlertNotifications, Component, FunctionCallRequested, Stack } from '@/shared/proto/nprotoc_gen';
 import UiGeneric from '@/components/UiGeneric.vue';
 import { nextRID } from '@/eventhandling';
@@ -68,7 +68,7 @@ const GAP = 16;
 const SCALE_DIFF = 0.1;
 const OPACITY_DIFF = 0.2;
 
-const id = randomStr(16);
+const id = randomID();
 const serviceAdapter = useServiceAdapter();
 
 const resizeUpdateKey = ref(0);

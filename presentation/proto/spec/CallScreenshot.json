@@ -27,6 +27,11 @@
       "doc": "MaxEdge limits the longest edge of the PNG in pixels. Zero means the frontend default.",
       "name": "MaxEdge",
       "type": "Uint"
+    },
+    "6": {
+      "doc": "Refs numbers the elements of the snapshot, which an agent can operate, e.g. [ref=7]. The numbers are the targets of [CallOperate].",
+      "name": "Refs",
+      "type": "Bool"
     }
   }
 }

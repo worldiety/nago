@@ -9,7 +9,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { bool2Str, randomStr } from '@/components/shared/util';
+import { bool2Str, randomID } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
 import { Radiobutton, UpdateStateValueRequested } from '@/shared/proto/nprotoc_gen';
@@ -18,7 +18,7 @@ const props = defineProps<{
 	ui: Radiobutton;
 }>();
 
-const id = props.ui.id || randomStr(16);
+const id = props.ui.id || randomID();
 
 const serviceAdapter = useServiceAdapter();
 

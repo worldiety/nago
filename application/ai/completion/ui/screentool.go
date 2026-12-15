@@ -8,6 +8,7 @@
 package uicompletion
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -40,6 +41,11 @@ type ScreenToolOptions struct {
 	// DisableImage removes the image option, e.g. for models without vision support. The tool then only
 	// returns the textual snapshot.
 	DisableImage bool
+
+	// Refs numbers the elements of the snapshot which can be operated, e.g. [ref=7]. It is required by the
+	// [OperateTool]. The tool then also follows the browser tab, if the user or the model opens another page during
+	// the run, see [core.Tab].
+	Refs bool
 }
 
 type screenToolIn struct {
@@ -85,11 +91,21 @@ func ScreenTool(wnd core.Window, opts ScreenToolOptions) completion.Tool {
 		"and whenever the user refers to something on the screen. " +
 		"The snapshot also contains the assistant chat itself; ignore that part."
 
+	if opts.Refs {
+		desc += " Elements which can be operated carry a number like [ref=7]. " +
+			"[blocked] means that an open dialog covers the element."
+	}
+
+	shoot := windowShooter(wnd, timeout)
+	if opts.Refs {
+		shoot = tabShooter(core.NewTab(wnd), timeout)
+	}
+
 	// The tool is bound to the window of the user, so it is never handed to a sub-agent (see
 	// [completion.Tool.NoDelegate]): that one works detached, possibly after the user moved on.
 	if opts.DisableImage {
 		tool := completion.NewSubjectContentTool(name, desc, func(_ auth.Subject, in screenToolInNoImage) ([]completion.Content, error) {
-			return inspectScreen(wnd, screenToolIn{Selector: in.Selector}, opts.MaxEdge, timeout)
+			return inspectScreen(shoot, screenToolIn{Selector: in.Selector}, opts.MaxEdge)
 		})
 		tool.NoDelegate = true
 		return tool
@@ -98,27 +114,72 @@ func ScreenTool(wnd core.Window, opts ScreenToolOptions) completion.Tool {
 	desc += " Set image to true to additionally receive a PNG, but only when the visual appearance matters."
 
 	tool := completion.NewSubjectContentTool(name, desc, func(_ auth.Subject, in screenToolIn) ([]completion.Content, error) {
-		return inspectScreen(wnd, in, opts.MaxEdge, timeout)
+		return inspectScreen(shoot, in, opts.MaxEdge)
 	})
 	tool.NoDelegate = true
 	return tool
 }
 
-func inspectScreen(wnd core.Window, in screenToolIn, maxEdge int, timeout time.Duration) ([]completion.Content, error) {
-	shot, err := AwaitScreenshot(wnd, core.ScreenshotOptions{
+// shooter captures a screen and returns the route, which it shows.
+type shooter func(opts core.ScreenshotOptions) (core.Screenshot, core.NavigationPath, error)
+
+// windowShooter captures the window, as long as it shows the same page.
+func windowShooter(wnd core.Window, timeout time.Duration) shooter {
+	return func(opts core.ScreenshotOptions) (core.Screenshot, core.NavigationPath, error) {
+		shot, err := AwaitScreenshot(wnd, opts, timeout)
+		if err != nil {
+			return core.Screenshot{}, "", err
+		}
+
+		return shot, wnd.Path(), nil
+	}
+}
+
+// tabShooter captures whatever page the tab shows and numbers its elements.
+func tabShooter(tab *core.Tab, timeout time.Duration) shooter {
+	return func(opts core.ScreenshotOptions) (core.Screenshot, core.NavigationPath, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+
+		opts.Refs = true
+		shot, err := tab.Screenshot(ctx, opts)
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = ErrScreenshotTimeout
+		}
+
+		return shot.Screenshot, shot.Path, err
+	}
+}
+
+func inspectScreen(shoot shooter, in screenToolIn, maxEdge int) ([]completion.Content, error) {
+	shot, path, err := shoot(core.ScreenshotOptions{
 		Selector: strings.TrimSpace(in.Selector),
 		Image:    in.Image,
 		Snapshot: true,
 		MaxEdge:  maxEdge,
-	}, timeout)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("cannot inspect the screen: %w", err)
 	}
 
+	content := []completion.Content{completion.Text{Text: describeScreen(path, in.Selector, shot)}}
+	if len(shot.PNG) > 0 {
+		content = append(content, completion.Media{MimeType: file.PNG, Source: completion.Source{Data: shot.PNG}})
+	}
+
+	return content, nil
+}
+
+// describeScreen returns the route and the snapshot as text for the model.
+func describeScreen(path core.NavigationPath, selector string, shot core.Screenshot) string {
+	if path == "" {
+		path = "."
+	}
+
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Route: %s\n", routeOf(wnd))
-	if in.Selector != "" {
-		fmt.Fprintf(&sb, "Selector: %s\n", in.Selector)
+	fmt.Fprintf(&sb, "Route: %s\n", path)
+	if selector != "" {
+		fmt.Fprintf(&sb, "Selector: %s\n", selector)
 	}
 
 	snapshot := shot.Snapshot
@@ -140,19 +201,11 @@ func inspectScreen(wnd core.Window, in screenToolIn, maxEdge int, timeout time.D
 		fmt.Fprintf(&sb, "[truncated after %d characters; use a selector to inspect a part of the screen]\n", maxScreenSnapshotRunes)
 	}
 
-	content := []completion.Content{}
-
 	if len(shot.PNG) > 0 {
 		fmt.Fprintf(&sb, "A PNG of %dx%d pixels follows. It is re-rendered from the DOM, so external images, iframes and videos may be missing.\n", shot.Width, shot.Height)
 	}
 
-	content = append(content, completion.Text{Text: sb.String()})
-
-	if len(shot.PNG) > 0 {
-		content = append(content, completion.Media{MimeType: file.PNG, Source: completion.Source{Data: shot.PNG}})
-	}
-
-	return content, nil
+	return sb.String()
 }
 
 // ErrScreenshotTimeout is returned by [AwaitScreenshot] if the frontend did not answer in time.
@@ -182,12 +235,4 @@ func AwaitScreenshot(wnd core.Window, opts core.ScreenshotOptions, timeout time.
 	case <-time.After(timeout):
 		return core.Screenshot{}, ErrScreenshotTimeout
 	}
-}
-
-func routeOf(wnd core.Window) core.NavigationPath {
-	if p := wnd.Path(); p != "" {
-		return p
-	}
-
-	return "."
 }

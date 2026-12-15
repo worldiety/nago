@@ -1,0 +1,22 @@
+{
+  "doc": "CallOperate asks the frontend to operate an element on behalf of the user, e.g. to click a button. It is meant for automated agents (e.g. an LLM which tries out a user interface it has built) and only sent by an application which has wired such an agent explicitly. The element behaves as if the user had operated it: the frontend sends the usual events first and answers with [RetVoid] afterwards. If it cannot operate the element, e.g. because it is gone, has changed since the snapshot or is blocked by a dialog, nothing happens and it answers with a [RetError] with the reason.",
+  "kind": "Record",
+  "id": 345,
+  "fields": {
+    "1": {
+      "doc": "Action tells what to do with the element.",
+      "name": "Action",
+      "type": "OperateAction"
+    },
+    "2": {
+      "doc": "Ref is the number of the element within a snapshot, see [CallScreenshot]. Zero means none, which only the Escape key of OperatePress allows.",
+      "name": "Ref",
+      "type": "Uint"
+    },
+    "3": {
+      "doc": "Text is the new text of OperateSetText, the label of the option of OperateSelect or the key of OperatePress, which is either Enter or Escape. OperateClick ignores it.",
+      "name": "Text",
+      "type": "Str"
+    }
+  }
+}

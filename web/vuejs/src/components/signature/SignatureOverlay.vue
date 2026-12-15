@@ -79,7 +79,7 @@ import { Signature, SignatureField } from '@/shared/proto/nprotoc_gen';
 import EraserIcon from '@/assets/svg/eraser.svg';
 import UploadIcon from '@/assets/svg/upload.svg';
 import { useI18n } from 'vue-i18n';
-import { randomStr } from '@/components/shared/util';
+import { randomID } from '@/components/shared/util';
 
 defineProps<{
 	ui: SignatureField;
@@ -100,7 +100,7 @@ const clearButtonVisible = ref(false);
 const { t } = useI18n();
 const fileInput = ref<HTMLInputElement>();
 const uploadError = ref('');
-const uploadErrorId = randomStr(16);
+const uploadErrorId = randomID();
 
 // the error is cleared before it is set again, so that screen readers also announce a repeated, identical error.
 async function setUploadError(key: string, params: Record<string, unknown> = {}): Promise<void> {

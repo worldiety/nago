@@ -55,6 +55,7 @@
     "GostrictCall",
     "CallPushState",
     "CallPushSubscribe",
-    "CallPushUnsubscribe"
+    "CallPushUnsubscribe",
+    "CallOperate"
   ]
 }

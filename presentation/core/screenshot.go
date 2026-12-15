@@ -33,6 +33,26 @@ type ScreenshotOptions struct {
 	// MaxEdge limits the longest edge of the PNG in pixels. Zero means the frontend default of 1568, which
 	// is the largest size typical vision models process without downscaling.
 	MaxEdge int
+
+	// Refs numbers the elements of the snapshot, which can be operated, e.g. [ref=7], see [Tab.Operate]. The
+	// snapshot then also shows clickable elements without a role, e.g. cards, and what an open dialog blocks.
+	Refs bool
+}
+
+// call returns the according request for the frontend.
+func (o ScreenshotOptions) call() *proto.CallScreenshot {
+	if !o.Image && !o.Snapshot {
+		o.Image = true
+	}
+
+	return &proto.CallScreenshot{
+		Keep:     true,
+		Selector: proto.Str(o.Selector),
+		Image:    proto.Bool(o.Image),
+		Snapshot: proto.Bool(o.Snapshot),
+		MaxEdge:  proto.Uint(max(o.MaxEdge, 0)),
+		Refs:     proto.Bool(o.Refs),
+	}
 }
 
 // Screenshot is the result of [Window.Screenshot].
@@ -45,6 +65,33 @@ type Screenshot struct {
 
 	// Snapshot contains the textual accessibility snapshot, if requested.
 	Snapshot string
+}
+
+// newScreenshot takes the answer of the frontend.
+func newScreenshot(ret proto.CallRet) (Screenshot, error) {
+	switch ret := ret.(type) {
+	case *proto.RetScreenshot:
+		shot := Screenshot{
+			Width:    int(ret.Width),
+			Height:   int(ret.Height),
+			Snapshot: string(ret.Snapshot),
+		}
+
+		if ret.PngBase64 != "" {
+			buf, err := base64.StdEncoding.DecodeString(string(ret.PngBase64))
+			if err != nil {
+				return Screenshot{}, fmt.Errorf("cannot decode screenshot: %w", err)
+			}
+
+			shot.PNG = buf
+		}
+
+		return shot, nil
+	case *proto.RetError:
+		return Screenshot{}, newAsyncError(ret)
+	default:
+		return Screenshot{}, fmt.Errorf("unexpected screenshot result: %T", ret)
+	}
 }
 
 // ErrScreenshotUnavailable is returned if the window cannot be captured, e.g. because it is not backed by a
@@ -62,23 +109,6 @@ var ErrScreenshotUnavailable = errors.New("screenshot unavailable")
 // after a mutation shows its result.
 func (s *scopeWindow) Screenshot(opts ScreenshotOptions) *async.Future[Screenshot] {
 	var fut async.Future[Screenshot]
-
-	if !opts.Image && !opts.Snapshot {
-		opts.Image = true
-	}
-
-	maxEdge := opts.MaxEdge
-	if maxEdge < 0 {
-		maxEdge = 0
-	}
-
-	call := &proto.CallScreenshot{
-		Keep:     true,
-		Selector: proto.Str(opts.Selector),
-		Image:    proto.Bool(opts.Image),
-		Snapshot: proto.Bool(opts.Snapshot),
-		MaxEdge:  proto.Uint(maxEdge),
-	}
 
 	posted := s.Post(func() {
 		// The window may have gone away in the meantime, e.g. by a navigation. A capture would then be taken of
@@ -103,37 +133,14 @@ func (s *scopeWindow) Screenshot(opts ScreenshotOptions) *async.Future[Screensho
 		}, DestroyOnClose)
 
 		var cancel func()
-		cancel = AsyncCall(s, call, func(ret proto.CallRet) {
+		cancel = AsyncCall(s, opts.call(), func(ret proto.CallRet) {
 			if cancel != nil {
 				cancel()
 			}
 
 			removeObserver()
 
-			switch ret := ret.(type) {
-			case *proto.RetScreenshot:
-				shot := Screenshot{
-					Width:    int(ret.Width),
-					Height:   int(ret.Height),
-					Snapshot: string(ret.Snapshot),
-				}
-
-				if ret.PngBase64 != "" {
-					buf, err := base64.StdEncoding.DecodeString(string(ret.PngBase64))
-					if err != nil {
-						fut.Set(Screenshot{}, fmt.Errorf("cannot decode screenshot: %w", err))
-						return
-					}
-
-					shot.PNG = buf
-				}
-
-				fut.Set(shot, nil)
-			case *proto.RetError:
-				fut.Set(Screenshot{}, newAsyncError(ret))
-			default:
-				fut.Set(Screenshot{}, fmt.Errorf("unexpected screenshot result: %T", ret))
-			}
+			fut.Set(newScreenshot(ret))
 		})
 	})
 

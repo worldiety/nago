@@ -63,7 +63,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import UiGeneric from '@/components/UiGeneric.vue';
 import { frameCSS } from '@/components/shared/frame';
-import { randomStr } from '@/components/shared/util';
+import { randomID } from '@/components/shared/util';
 import SwitcherPage from '@/components/switcher/SwitcherPage.vue';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
@@ -77,7 +77,7 @@ const props = defineProps<{
 
 const TRANSITION_DURATION = 400;
 
-const id = props.ui.id || randomStr(16);
+const id = props.ui.id || randomID();
 const serviceAdapter = useServiceAdapter();
 
 const togglesContainer = ref<HTMLDivElement>();

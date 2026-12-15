@@ -22638,18 +22638,23 @@ export class CallScreenshot implements Writeable, Readable, CallArgs {
 	// MaxEdge limits the longest edge of the PNG in pixels. Zero means the frontend default.
 	public maxEdge?: Uint;
 
+	// Refs numbers the elements of the snapshot, which an agent can operate, e.g. [ref=7]. The numbers are the targets of [CallOperate].
+	public refs?: Bool;
+
 	constructor(
 		keep: Bool | undefined = undefined,
 		selector: Str | undefined = undefined,
 		image: Bool | undefined = undefined,
 		snapshot: Bool | undefined = undefined,
-		maxEdge: Uint | undefined = undefined
+		maxEdge: Uint | undefined = undefined,
+		refs: Bool | undefined = undefined
 	) {
 		this.keep = keep;
 		this.selector = selector;
 		this.image = image;
 		this.snapshot = snapshot;
 		this.maxEdge = maxEdge;
+		this.refs = refs;
 	}
 
 	read(reader: BinaryReader): void {
@@ -22678,6 +22683,10 @@ export class CallScreenshot implements Writeable, Readable, CallArgs {
 					this.maxEdge = readInt(reader);
 					break;
 				}
+				case 6: {
+					this.refs = readBool(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -22692,6 +22701,7 @@ export class CallScreenshot implements Writeable, Readable, CallArgs {
 			this.image !== undefined,
 			this.snapshot !== undefined,
 			this.maxEdge !== undefined,
+			this.refs !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -22715,6 +22725,10 @@ export class CallScreenshot implements Writeable, Readable, CallArgs {
 			writer.writeFieldHeader(Shapes.UVARINT, 5);
 			writeInt(writer, this.maxEdge!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[6]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 6);
+			writeBool(writer, this.refs!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -22723,7 +22737,8 @@ export class CallScreenshot implements Writeable, Readable, CallArgs {
 			this.selector === undefined &&
 			this.image === undefined &&
 			this.snapshot === undefined &&
-			this.maxEdge === undefined
+			this.maxEdge === undefined &&
+			this.refs === undefined
 		);
 	}
 
@@ -22733,6 +22748,7 @@ export class CallScreenshot implements Writeable, Readable, CallArgs {
 		this.image = undefined;
 		this.snapshot = undefined;
 		this.maxEdge = undefined;
+		this.refs = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {
@@ -27310,6 +27326,104 @@ export class CallPushUnsubscribe implements Writeable, Readable, CallArgs {
 	isCallArgs(): void {}
 }
 
+// CallOperate asks the frontend to operate an element on behalf of the user, e.g. to click a button. It is meant for automated agents (e.g. an LLM which tries out a user interface it has built) and only sent by an application which has wired such an agent explicitly. The element behaves as if the user had operated it: the frontend sends the usual events first and answers with [RetVoid] afterwards. If it cannot operate the element, e.g. because it is gone, has changed since the snapshot or is blocked by a dialog, nothing happens and it answers with a [RetError] with the reason.
+export class CallOperate implements Writeable, Readable, CallArgs {
+	// Action tells what to do with the element.
+	public action?: OperateAction;
+
+	// Ref is the number of the element within a snapshot, see [CallScreenshot]. Zero means none, which only the Escape key of OperatePress allows.
+	public ref?: Uint;
+
+	// Text is the new text of OperateSetText, the label of the option of OperateSelect or the key of OperatePress, which is either Enter or Escape. OperateClick ignores it.
+	public text?: Str;
+
+	constructor(
+		action: OperateAction | undefined = undefined,
+		ref: Uint | undefined = undefined,
+		text: Str | undefined = undefined
+	) {
+		this.action = action;
+		this.ref = ref;
+		this.text = text;
+	}
+
+	read(reader: BinaryReader): void {
+		this.reset();
+		const fieldCount = reader.readByte();
+		for (let i = 0; i < fieldCount; i++) {
+			const fieldHeader = reader.readFieldHeader();
+			switch (fieldHeader.fieldId) {
+				case 1: {
+					this.action = readInt(reader);
+					break;
+				}
+				case 2: {
+					this.ref = readInt(reader);
+					break;
+				}
+				case 3: {
+					this.text = readString(reader);
+					break;
+				}
+				default:
+					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
+			}
+		}
+	}
+
+	write(writer: BinaryWriter): void {
+		const fields = [false, this.action !== undefined, this.ref !== undefined, this.text !== undefined];
+		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
+		writer.writeByte(fieldCount);
+		if (fields[1]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 1);
+			writeInt(writer, this.action!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[2]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 2);
+			writeInt(writer, this.ref!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[3]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 3);
+			writeString(writer, this.text!); // typescript linters cannot see, that we already checked this properly above
+		}
+	}
+
+	isZero(): boolean {
+		return this.action === undefined && this.ref === undefined && this.text === undefined;
+	}
+
+	reset(): void {
+		this.action = undefined;
+		this.ref = undefined;
+		this.text = undefined;
+	}
+
+	writeTypeHeader(dst: BinaryWriter): void {
+		dst.writeTypeHeader(Shapes.RECORD, 345);
+		return;
+	}
+	isCallArgs(): void {}
+}
+
+// OperateAction is what [CallOperate] does with an element.
+export type OperateAction = number;
+function writeTypeHeaderOperateAction(dst: BinaryWriter): void {
+	dst.writeTypeHeader(Shapes.UVARINT, 346);
+	return;
+}
+// companion enum containing all defined constants for OperateAction
+export enum OperateActionValues {
+	// OperateClick clicks the element.
+	OperateClick = 1,
+	// OperateSetText replaces the text of a field and submits it, as if the user had left the field.
+	OperateSetText = 2,
+	// OperateSelect chooses the option of a select by its label.
+	OperateSelect = 3,
+	// OperatePress presses a key, either Enter within a field or Escape, e.g. to dismiss a dialog.
+	OperatePress = 4,
+}
+
 // Function to marshal a Writeable object into a BinaryWriter
 export function marshal(dst: BinaryWriter, src: Writeable): void {
 	src.writeTypeHeader(dst);
@@ -28845,6 +28959,15 @@ export function unmarshal(src: BinaryReader): any {
 		case 344: {
 			const v = new CallPushUnsubscribe();
 			v.read(src);
+			return v;
+		}
+		case 345: {
+			const v = new CallOperate();
+			v.read(src);
+			return v;
+		}
+		case 346: {
+			const v = readInt(src) as OperateAction;
 			return v;
 		}
 	}

@@ -22,3 +22,11 @@ export function randomStr(len: number): string {
 	}
 	return result;
 }
+
+/**
+ * randomID returns a random id for a DOM element, for which the application has set none. Its prefix tells it apart
+ * from an id of the application (see explicitID of operateRefs.ts).
+ */
+export function randomID(): string {
+	return `ora_${randomStr(12)}`;
+}

@@ -12,7 +12,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import ArrowDownIcon from '@/assets/svg/chevron-down.svg';
 import UiGeneric from '@/components/UiGeneric.vue';
 import { frameCSS } from '@/components/shared/frame';
-import { bool2Str, randomStr } from '@/components/shared/util';
+import { bool2Str, randomID } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
 import { CssClasses } from '@/shared/cssClasses';
@@ -23,7 +23,7 @@ const props = defineProps<{
 	ui: Accordion;
 }>();
 
-const id = randomStr(16);
+const id = randomID();
 const serviceAdapter = useServiceAdapter();
 
 const bodyHeight = ref(0);

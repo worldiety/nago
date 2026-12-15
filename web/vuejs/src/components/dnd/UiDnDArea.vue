@@ -12,7 +12,7 @@ import { computed, nextTick, ref } from 'vue';
 import UiGeneric from '@/components/UiGeneric.vue';
 import { useDndStore } from '@/components/dnd/useDndStore';
 import { frameCSS } from '@/components/shared/frame';
-import { randomStr } from '@/components/shared/util';
+import { randomID } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
 import type { DnDArea } from '@/shared/proto/nprotoc_gen';
@@ -26,7 +26,7 @@ const emit = defineEmits<{
 	(e: 'drop-success', id: string): void;
 }>();
 
-const fallbackId = randomStr(16);
+const fallbackId = randomID();
 const id = computed(() => props.ui.id || fallbackId);
 
 const serviceAdapter = useServiceAdapter();

@@ -457,6 +457,60 @@ The PNG is re-rendered from the DOM by the frontend, not captured from the scree
 without CORS, iframes and videos may be missing. That is good enough for "does this look right"; if you need the
 capture yourself, call `wnd.Screenshot(core.ScreenshotOptions{…})` directly.
 
+### Operating the screen
+
+`uicompletion.OperateTool` is the counterpart which clicks and types. It is meant for an assistant which builds user
+interfaces and shall try out its own dialogs and forms. Nago never adds it on its own, and the library of this
+tutorial does not need it: its domain tools do the same with less effort and are safer. Wire it together with the
+`ScreenTool`, whose `Refs` option numbers the elements:
+
+```go
+Tools: slices.Concat(tools, []completion.Tool{
+	uicompletion.ScreenTool(wnd, uicompletion.ScreenToolOptions{Refs: true}),
+	uicompletion.OperateTool(wnd, uicompletion.OperateToolOptions{}),
+}),
+```
+
+The snapshot then looks like this:
+
+```
+- textbox "Suche" [ref=3]: "Kafka"
+- button "Ausleihen" [ref=4]
+- button "Löschen" [disabled]
+```
+
+The tool is called `operate_screen` and takes up to ten steps, which it executes in their order until one fails:
+
+```json
+{"steps": [{"action": "set_text", "ref": 3, "text": "Verwandlung"}, {"action": "click", "ref": 4}]}
+```
+
+| Action     | Effect                                                                                       |
+|------------|----------------------------------------------------------------------------------------------|
+| `click`    | clicks a button, link, card, row, menu item, checkbox or day of a calendar                   |
+| `set_text` | replaces the text of a field and submits it, as if the user had left the field               |
+| `select`   | chooses the option of a select by its label                                                  |
+| `press`    | presses `Enter` within a field, or `Escape`                                                  |
+| `open`     | opens a page of the application with its parameters, e.g. `customers/details?id=42`          |
+| `back`     | returns to the former page, but never beyond the page on which the tool has been created     |
+| `reload`   | creates the current page again, so that its states start from the beginning                  |
+
+The result lists what has been executed and contains the new snapshot, so the model sees the effect at once. Both
+tools follow the browser tab to other pages.
+
+- **Everything is real.** The steps run with the permissions of the signed in user and change real data. As for any
+  other mutating tool, the assistant settings decide whether the user is asked: with *Änderungen ohne Rückfrage
+  ausführen*, nobody is. The tool is not marked by `RequireApproval()`, add it if your application needs that.
+- **It can do what the user could do.** Disabled elements and those behind an open dialog are refused with the reason.
+  Passwords, choosing files, dragging, sliders, canvases, charts and the cells of a sheet are not supported.
+- **It operates the same element or none.** If an element has gone or means something else since the snapshot, the
+  step fails and the model looks again. Two rows with the same text cannot be told apart, so give them or their
+  buttons an `ID`, which is stable and contains the key of the entry.
+
+In a test, `nagotest.AnswerOperations` plays the part of the browser. For your own automation, use the `core.Tab`
+below both tools. The browser loads the code for it with the first use, and the numbering costs nothing unless it is
+requested.
+
 ## Try it
 
 Sign in with the bootstrap admin; its password is in `cmd/ai-example/main.go`. Store a provider token in the

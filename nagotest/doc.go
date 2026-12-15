@@ -34,8 +34,8 @@
 //
 // Beyond clicking and typing, a window can complete file imports ([Window.Upload]), deliver input events
 // to listeners ([Window.Input]), inspect or remount canvas elements ([Window.Canvas]), act on flow charts
-// ([Window.ClickFlowChartNode], [Window.FlowChartAction]) and answer capture requests of [core.Window.Screenshot]
-// ([AnswerScreenshots]).
+// ([Window.ClickFlowChartNode], [Window.FlowChartAction]), answer capture requests of [core.Window.Screenshot]
+// ([AnswerScreenshots]) and carry out the operations of an automated agent ([AnswerOperations]).
 //
 // An action refers to the callbacks of the latest tree. If the application renders again in between, the
 // backend discards the action as stale, unless the callback has a key (see [core.MountKeyedCallback]), so the

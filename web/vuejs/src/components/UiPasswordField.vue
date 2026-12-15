@@ -18,13 +18,13 @@ import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
 import { PasswordField, UpdateStateValueRequested } from '@/shared/proto/nprotoc_gen';
 import { PRE_SUBMIT_GROUP, PreSubmitGroup } from '@/components/form/preSubmitGroup';
-import { randomStr } from '@/components/shared/util';
+import { randomID } from '@/components/shared/util';
 
 const props = defineProps<{
 	ui: PasswordField;
 }>();
 
-const fallbackId = randomStr(16);
+const fallbackId = randomID();
 const id = computed<string>(() => props.ui.id || fallbackId);
 
 const serviceAdapter = useServiceAdapter();

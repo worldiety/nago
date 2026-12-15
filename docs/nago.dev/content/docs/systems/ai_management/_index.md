@@ -336,6 +336,12 @@ restart.
 chat renders it below the call and again when the conversation is restored, so the view must depend only on the
 arguments and the result of the call. Give its actions a key derived from the arguments.
 
+Two ready-made tools work with the screen of the user: `uicompletion.ScreenTool` describes what is rendered, and
+`uicompletion.OperateTool` clicks, fills in forms and opens pages, so that an assistant can try out a user interface
+it has built. Both must be wired explicitly. The latter is a mutating tool, for which the same confirmation applies
+as for any other. See [The screen as feedback
+channel](/docs/examples/tutorial-113-ai-assistant/#the-screen-as-feedback-channel).
+
 ## Attachments
 
 With `FileUpload`, the user attaches files of up to 32 MiB to a message. Text files are inlined and cut after

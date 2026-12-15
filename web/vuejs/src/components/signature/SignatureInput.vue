@@ -29,7 +29,7 @@
 import { inputWrapperStyleFrom } from '@/components/shared/inputWrapperStyle';
 import InputWrapper from '@/components/shared/InputWrapper.vue';
 import { SignatureField } from '@/shared/proto/nprotoc_gen';
-import { randomStr } from '@/components/shared/util';
+import { randomID } from '@/components/shared/util';
 import VHtml from '@/components/VHtml.vue';
 
 const props = defineProps<{
@@ -45,7 +45,7 @@ function onFocus(): void {
 	emit('expand');
 }
 
-const id = randomStr(16);
+const id = randomID();
 </script>
 <style scoped>
 @reference '@/assets/css/tailwind.css';

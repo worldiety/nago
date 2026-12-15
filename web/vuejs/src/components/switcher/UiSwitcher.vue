@@ -11,7 +11,7 @@
 </template>
 <script lang="ts" setup>
 import { computed, ref } from 'vue';
-import { randomStr } from '@/components/shared/util';
+import { randomID } from '@/components/shared/util';
 import SwitcherComponent from '@/components/switcher/Switcher.vue';
 import type { Switcher } from '@/shared/proto/nprotoc_gen';
 
@@ -19,7 +19,7 @@ defineProps<{
 	ui: Switcher;
 }>();
 
-const id = randomStr(16);
+const id = randomID();
 const refreshKey = ref(0);
 const key = computed<string>(() => `${id}_r${refreshKey.value}`);
 

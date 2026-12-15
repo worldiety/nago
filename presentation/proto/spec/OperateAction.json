@@ -1,0 +1,23 @@
+{
+  "doc": "OperateAction is what [CallOperate] does with an element.",
+  "kind": "Uint",
+  "id": 346,
+  "const": {
+    "1": {
+      "doc": "OperateClick clicks the element.",
+      "name": "OperateClick"
+    },
+    "2": {
+      "doc": "OperateSetText replaces the text of a field and submits it, as if the user had left the field.",
+      "name": "OperateSetText"
+    },
+    "3": {
+      "doc": "OperateSelect chooses the option of a select by its label.",
+      "name": "OperateSelect"
+    },
+    "4": {
+      "doc": "OperatePress presses a key, either Enter within a field or Escape, e.g. to dismiss a dialog.",
+      "name": "OperatePress"
+    }
+  }
+}
