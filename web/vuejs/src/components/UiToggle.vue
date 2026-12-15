@@ -8,6 +8,7 @@
 -->
 
 <script lang="ts" setup>
+import { keepUnboundValue } from '@/components/shared/controlClick';
 import { bool2Str } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
@@ -40,6 +41,7 @@ function toggle() {
 		:checked="!!props.ui.value"
 		:disabled="props.ui.disabled"
 		role="switch"
+		@click="keepUnboundValue(ui, $event)"
 		@change="toggle"
 	/>
 </template>

@@ -9,6 +9,7 @@
 
 <script setup lang="ts">
 import { ref, useAttrs, watch } from 'vue';
+import { handleControlClick, keepUnboundValue } from '@/components/shared/controlClick';
 import { bool2Str } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
@@ -44,20 +45,19 @@ watch(
 	}
 );
 
+function sendToggled(): void {
+	serviceAdapter.sendEvent(
+		new UpdateStateValueRequested(props.ui.inputValue, 0, nextRID(), bool2Str(!checked.value))
+	);
+}
+
 function checkboxSelectedClick(event: Event): void {
-	if (!props.ui.disabled) {
-		event.stopPropagation();
-		serviceAdapter.sendEvent(
-			new UpdateStateValueRequested(props.ui.inputValue, 0, nextRID(), bool2Str(!checked.value))
-		);
-	}
+	handleControlClick(props.ui, event, sendToggled);
 }
 
 function checkboxSelected(): void {
-	if (!props.ui.disabled) {
-		serviceAdapter.sendEvent(
-			new UpdateStateValueRequested(props.ui.inputValue, 0, nextRID(), bool2Str(!checked.value))
-		);
+	if (!props.ui.disabled && props.ui.inputValue) {
+		sendToggled();
 	}
 }
 </script>
@@ -78,6 +78,7 @@ function checkboxSelected(): void {
 			:checked="checked"
 			type="checkbox"
 			:disabled="ui.disabled"
+			@click="keepUnboundValue(ui, $event)"
 		/>
 	</div>
 </template>
