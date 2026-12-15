@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go.wdy.de/nago/application/ai/completion"
+	"go.wdy.de/nago/application/ai/file"
 	"go.wdy.de/nago/application/ai/model"
 	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/ai/session"
@@ -445,20 +446,20 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		return agentsList[0]
 	}
 
-	// uploadTargetFor tells where the files of a user turn go and which types the model reads. It asks the
-	// provider for its models, thus it runs on a background goroutine only.
-	uploadTargetFor := func(subject auth.Subject, mdl model.ID) uploadTarget {
-		return uploadTarget{files: providerFiles, provider: prov.Identity(), accepted: completion.MediaOf(subject, comps, mdl)}
+	// uploadTargetFor tells where the files of a user turn go, whose model reads the accepted types.
+	uploadTargetFor := func(accepted []file.Type) uploadTarget {
+		return uploadTarget{files: providerFiles, provider: prov.Identity(), accepted: accepted}
 	}
 
 	// pickCheck refuses a picked file right away, which the model cannot read. With an OnAttach, the application
-	// may take any file itself, thus only the submit decides.
+	// may take any file itself, thus only the submit decides. It asks the provider for its models, thus it runs on a
+	// background goroutine only.
 	var pickCheck func(sf stagedFile) error
 	if opts.OnAttach == nil {
 		subject := wnd.Subject()
 		agentModel := currentAgent().Model
 		pickCheck = func(sf stagedFile) error {
-			return uploadTargetFor(subject, agentModel).checkUpload(sf)
+			return uploadTargetFor(completion.MediaOf(subject, comps, agentModel)).checkUpload(sf)
 		}
 	}
 
@@ -566,7 +567,10 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 
 	// turnConfig resolves everything a run of the current agent needs.
 	type turnConfig struct {
-		model          model.ID
+		// model is empty until withModel, if the agent has none of its own
+		model model.ID
+		// media are the types the model reads, nil as long as nobody asked for them
+		media          []file.Type
 		system         string
 		maxTokens      int
 		thinking       completion.ThinkingMode
@@ -579,9 +583,6 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 	resolveTurn := func() turnConfig {
 		agent := currentAgent()
 		cfg := turnConfig{model: agent.Model, system: agent.resolvePrompt(), maxTokens: agent.MaxTokens, thinking: agent.Thinking, thinkingBudget: agent.ThinkingBudget}
-		if cfg.model == "" {
-			cfg.model = firstModelID(wnd, comps)
-		}
 		if cfg.maxTokens <= 0 {
 			cfg.maxTokens = defaultMaxTokens
 		}
@@ -619,6 +620,24 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		onProgress completion.ProgressFunc
 		onEvent    func(completion.SubEvent)
 		onUsage    func(completion.Usage)
+	}
+
+	// withModel completes cfg with the default model of the provider, if the agent has none of its own. It asks the
+	// provider, which may take a while, thus every run calls it first and never the event loop. It fails only, if the
+	// run is stopped meanwhile.
+	withModel := func(cfg turnConfig, run runEnv) (turnConfig, error) {
+		if cfg.model != "" {
+			return cfg, nil
+		}
+
+		mdl, err := defaultModel(run.ctx, run.subject, comps)
+		if err != nil {
+			return cfg, err
+		}
+
+		cfg.model = mdl.ID
+		cfg.media = mdl.Media
+		return cfg, nil
 	}
 
 	// runTools completes the tools of a run with the delegation tools, which are bound to the run: its session,
@@ -995,6 +1014,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		createdNow := false
 		if opts.History && sid == "" {
 			// no title yet, the first meaningful turn is summarized into one, see autoTitle
+			// without a model of the agent, the session gets the one of its first turn, see withModel
 			created, err := opts.Sessions.Create(wnd.Subject(), session.CreateOptions{
 				Model:        cfg.model,
 				System:       cfg.system,
@@ -1043,6 +1063,11 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		key := taskKey(sid)
 		execute(key, optimistic, rollback, func(run runEnv) (turnOutcome, error) {
 			subject := run.subject
+			cfg, err := withModel(cfg, run)
+			if err != nil {
+				return turnOutcome{}, err
+			}
+
 			tools, beforeFinish, release := runTools(cfg, sid, key, run, true)
 			defer release()
 
@@ -1050,7 +1075,10 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 			// goroutine) followed by the typed text.
 			var target uploadTarget
 			if len(stagedFiles) > 0 {
-				target = uploadTargetFor(subject, cfg.model)
+				if cfg.media == nil {
+					cfg.media = completion.MediaOf(subject, comps, cfg.model)
+				}
+				target = uploadTargetFor(cfg.media)
 			}
 
 			input, err := buildUploadContent(subject, target, uploadOwner(sid), stagedFiles, opts.OnAttach)
@@ -1108,6 +1136,11 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		key := taskKey(sid)
 		execute(key, optimistic, rollback, func(run runEnv) (turnOutcome, error) {
 			subject := run.subject
+			cfg, err := withModel(cfg, run)
+			if err != nil {
+				return turnOutcome{}, err
+			}
+
 			tools, beforeFinish, release := runTools(cfg, sid, key, run, false)
 			defer release()
 
@@ -1159,6 +1192,11 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		key := taskKey(sid)
 		execute(key, slices.Clone(prevHistory), nil, func(run runEnv) (turnOutcome, error) {
 			subject := run.subject
+			cfg, err := withModel(cfg, run)
+			if err != nil {
+				return turnOutcome{}, err
+			}
+
 			tools, beforeFinish, release := runTools(cfg, sid, key, run, true)
 			defer release()
 
@@ -1568,15 +1606,48 @@ func findResumable(subject auth.Subject, sessions session.UseCases, tags []strin
 	return best
 }
 
-// firstModelID returns the id of the first model the completion provider reports.
-func firstModelID(wnd core.Window, comps completion.Completions) model.ID {
-	for m, err := range comps.Models(wnd.Subject()) {
+// defaultModel returns the first model the provider lists, which is its default, with the media types it reads, see
+// [completion.MediaOf]. The id is empty, if the provider lists none or fails. Listing the models has no context of its
+// own and may take until the timeout of the provider, thus the end of ctx ends the wait for it, which is the only error.
+func defaultModel(ctx context.Context, subject auth.Subject, comps completion.Completions) (model.Model, error) {
+	found := make(chan model.Model, 1)
+	xsync.Go(func() error {
+		found <- firstModel(subject, comps)
+		return nil
+	}, func(err error) {
 		if err != nil {
-			return ""
+			found <- model.Model{}
 		}
-		return m.ID
+	})
+
+	select {
+	case <-ctx.Done():
+		return model.Model{}, ctx.Err()
+	case mdl := <-found:
+		if mdl.Media == nil {
+			mdl.Media = completion.DefaultMedia()
+		}
+
+		return mdl, nil
 	}
-	return ""
+}
+
+// firstModel returns the first model the provider lists, or the zero model.
+func firstModel(subject auth.Subject, comps completion.Completions) model.Model {
+	models := comps.Models(subject)
+	if models == nil {
+		return model.Model{}
+	}
+
+	for m, err := range models {
+		if err != nil {
+			return model.Model{}
+		}
+
+		return m
+	}
+
+	return model.Model{}
 }
 
 // reloadSession loads a session, e.g. after a failed run persisted a partial trace.
