@@ -5,28 +5,29 @@
 //
 // SPDX-License-Identifier: Custom-License
 
-// Package asset declares the events, which the host sends, when it has loaded an image or a texture, e.g. with
-// canvas.LoadImage or three.LoadTexture. A program runs synchronously, so loading returns a handle right away,
-// and the program learns about the result with a handler:
+// Package asset declares the events, which the host sends, when it has loaded an image, a texture, a model or a sound,
+// e.g. with canvas.LoadImage, three.LoadTexture or three.LoadAudio. A program runs synchronously, so loading returns a
+// handle right away, and the program learns about the result with a handler:
 //
 //	func OnLoaded(g *Game, e asset.Loaded) {
 //		g.Ready = true
 //	}
 //
-// Until then, drawing the image does nothing. The host loads only URLs of the application, e.g. its resources and
-// uploads.
+// Until then, drawing the image does nothing and a sound is silent. The host loads only URLs of the application, e.g.
+// its resources and uploads.
 package asset
 
 import "go.wdy.de/nago/pkg/gostrict/std/list"
 
-// Loaded tells, that the image at the URL is ready. Width and Height are its size in pixels.
+// Loaded tells, that the asset at the URL is ready. Width and Height are the size of an image in pixels and 0 for a model
+// or a sound.
 type Loaded struct {
 	URL    string
 	Width  float64
 	Height float64
 }
 
-// Failed tells, that the image at the URL can not be loaded.
+// Failed tells, that the asset at the URL can not be loaded.
 type Failed struct {
 	URL    string
 	Reason string

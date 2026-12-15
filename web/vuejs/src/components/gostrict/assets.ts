@@ -102,7 +102,23 @@ export class AssetLoader {
 	}
 
 	/**
-	 * loaded reports a loaded asset, which another loader has loaded, e.g. a model.
+	 * bytes fetches the asset at the URL for another decoder, e.g. the one of a sound, and rejects more than max bytes.
+	 */
+	async bytes(url: string, max: number): Promise<ArrayBuffer> {
+		const res = await fetch(sameOrigin(url), { credentials: 'same-origin' });
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		const large = () => new Error(`the asset has more than ${max} bytes`);
+		if (Number(res.headers.get('Content-Length') ?? 0) > max) {
+			res.body?.cancel().catch(() => {});
+			throw large();
+		}
+		const data = await res.arrayBuffer();
+		if (data.byteLength > max) throw large();
+		return data;
+	}
+
+	/**
+	 * loaded reports a loaded asset, which another loader has loaded, e.g. a model or a sound.
 	 */
 	loaded(url: string, width = 0, height = 0) {
 		if (!this.closed) this.emit(assetLoaded, { URL: url, Width: width, Height: height });

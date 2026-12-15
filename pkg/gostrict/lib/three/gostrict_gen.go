@@ -7,6 +7,7 @@ package three
 import (
 	"go.wdy.de/nago/pkg/gostrict"
 	"go.wdy.de/nago/pkg/gostrict/std/js"
+	"go.wdy.de/nago/pkg/gostrict/std/list"
 )
 
 // Host implements the functions of this header package natively, e.g. for an engine like goja.
@@ -32,6 +33,14 @@ func Host() gostrict.Funcs {
 			Add[Scene, Line](Scene{ref: args[0].(js.Ref)}, Line{ref: args[1].(js.Ref)})
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Scene,go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			Add[Scene, AudioListener](Scene{ref: args[0].(js.Ref)}, AudioListener{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Scene,go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Add[Scene, PositionalAudio](Scene{ref: args[0].(js.Ref)}, PositionalAudio{ref: args[1].(js.Ref)})
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Group,go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
 			Add[Group, Mesh](Group{ref: args[0].(js.Ref)}, Mesh{ref: args[1].(js.Ref)})
 			return nil
@@ -52,9 +61,77 @@ func Host() gostrict.Funcs {
 			Add[Group, Line](Group{ref: args[0].(js.Ref)}, Line{ref: args[1].(js.Ref)})
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Group,go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			Add[Group, AudioListener](Group{ref: args[0].(js.Ref)}, AudioListener{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Group,go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Add[Group, PositionalAudio](Group{ref: args[0].(js.Ref)}, PositionalAudio{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
+			Add[Mesh, Mesh](Mesh{ref: args[0].(js.Ref)}, Mesh{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.Group]": func(args []any) []any {
+			Add[Mesh, Group](Mesh{ref: args[0].(js.Ref)}, Group{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.Light]": func(args []any) []any {
+			Add[Mesh, Light](Mesh{ref: args[0].(js.Ref)}, Light{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.Camera]": func(args []any) []any {
+			Add[Mesh, Camera](Mesh{ref: args[0].(js.Ref)}, Camera{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.Line]": func(args []any) []any {
+			Add[Mesh, Line](Mesh{ref: args[0].(js.Ref)}, Line{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			Add[Mesh, AudioListener](Mesh{ref: args[0].(js.Ref)}, AudioListener{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Add[Mesh, PositionalAudio](Mesh{ref: args[0].(js.Ref)}, PositionalAudio{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
+			Add[Camera, Mesh](Camera{ref: args[0].(js.Ref)}, Mesh{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.Group]": func(args []any) []any {
+			Add[Camera, Group](Camera{ref: args[0].(js.Ref)}, Group{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.Light]": func(args []any) []any {
+			Add[Camera, Light](Camera{ref: args[0].(js.Ref)}, Light{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.Camera]": func(args []any) []any {
+			Add[Camera, Camera](Camera{ref: args[0].(js.Ref)}, Camera{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.Line]": func(args []any) []any {
+			Add[Camera, Line](Camera{ref: args[0].(js.Ref)}, Line{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			Add[Camera, AudioListener](Camera{ref: args[0].(js.Ref)}, AudioListener{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Add[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Add[Camera, PositionalAudio](Camera{ref: args[0].(js.Ref)}, PositionalAudio{ref: args[1].(js.Ref)})
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.AddVertex": func(args []any) []any {
 			AddVertex(Geometry{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
 			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.AverageFrequency": func(args []any) []any {
+			r0 := AverageFrequency(AudioAnalyser{ref: args[0].(js.Ref)})
+			return []any{r0}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.ClearVertices": func(args []any) []any {
 			ClearVertices(Geometry{ref: args[0].(js.Ref)})
@@ -71,6 +148,22 @@ func Host() gostrict.Funcs {
 		"go.wdy.de/nago/pkg/gostrict/lib/three.DisposeTexture": func(args []any) []any {
 			DisposeTexture(Texture{ref: args[0].(js.Ref)})
 			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.FrequencyData": func(args []any) []any {
+			r0 := FrequencyData(AudioAnalyser{ref: args[0].(js.Ref)})
+			return []any{gostrictTo1(r0)}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.IsPlaying[go.wdy.de/nago/pkg/gostrict/lib/three.Audio]": func(args []any) []any {
+			r0 := IsPlaying[Audio](Audio{ref: args[0].(js.Ref)})
+			return []any{r0}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.IsPlaying[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			r0 := IsPlaying[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)})
+			return []any{r0}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.LoadAudio": func(args []any) []any {
+			r0 := LoadAudio(args[0].(string))
+			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.LoadModel": func(args []any) []any {
 			r0 := LoadModel(args[0].(string))
@@ -100,8 +193,32 @@ func Host() gostrict.Funcs {
 			LookAt[Line](Line{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.LookAt[go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			LookAt[AudioListener](AudioListener{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.LookAt[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			LookAt[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.NewAmbientLight": func(args []any) []any {
 			r0 := NewAmbientLight(args[0].(uint32), args[1].(float64))
+			return []any{r0.ref}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.NewAudio": func(args []any) []any {
+			r0 := NewAudio(AudioListener{ref: args[0].(js.Ref)})
+			return []any{r0.ref}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.NewAudioAnalyser[go.wdy.de/nago/pkg/gostrict/lib/three.Audio]": func(args []any) []any {
+			r0 := NewAudioAnalyser[Audio](Audio{ref: args[0].(js.Ref)}, args[1].(int32))
+			return []any{r0.ref}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.NewAudioAnalyser[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			r0 := NewAudioAnalyser[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, args[1].(int32))
+			return []any{r0.ref}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.NewAudioListener": func(args []any) []any {
+			r0 := NewAudioListener()
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.NewBasicMaterial": func(args []any) []any {
@@ -172,6 +289,10 @@ func Host() gostrict.Funcs {
 			r0 := NewPointLight(args[0].(uint32), args[1].(float64), args[2].(float64))
 			return []any{r0.ref}
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.NewPositionalAudio": func(args []any) []any {
+			r0 := NewPositionalAudio(AudioListener{ref: args[0].(js.Ref)})
+			return []any{r0.ref}
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.NewScene": func(args []any) []any {
 			r0 := NewScene()
 			return []any{r0.ref}
@@ -192,9 +313,33 @@ func Host() gostrict.Funcs {
 			r0 := NewTorusKnot(args[0].(float64), args[1].(float64))
 			return []any{r0.ref}
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Pause[go.wdy.de/nago/pkg/gostrict/lib/three.Audio]": func(args []any) []any {
+			Pause[Audio](Audio{ref: args[0].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Pause[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Pause[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)})
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.Pick": func(args []any) []any {
 			r0, r1, r2 := Pick(Scene{ref: args[0].(js.Ref)}, Camera{ref: args[1].(js.Ref)}, args[2].(float64), args[3].(float64))
 			return []any{r0, r1, r2}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Play[go.wdy.de/nago/pkg/gostrict/lib/three.Audio]": func(args []any) []any {
+			Play[Audio](Audio{ref: args[0].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Play[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Play[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.PlayOnce[go.wdy.de/nago/pkg/gostrict/lib/three.Audio]": func(args []any) []any {
+			PlayOnce[Audio](Audio{ref: args[0].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.PlayOnce[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			PlayOnce[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)})
+			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Scene,go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
 			Remove[Scene, Mesh](Scene{ref: args[0].(js.Ref)}, Mesh{ref: args[1].(js.Ref)})
@@ -214,6 +359,14 @@ func Host() gostrict.Funcs {
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Scene,go.wdy.de/nago/pkg/gostrict/lib/three.Line]": func(args []any) []any {
 			Remove[Scene, Line](Scene{ref: args[0].(js.Ref)}, Line{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Scene,go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			Remove[Scene, AudioListener](Scene{ref: args[0].(js.Ref)}, AudioListener{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Scene,go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Remove[Scene, PositionalAudio](Scene{ref: args[0].(js.Ref)}, PositionalAudio{ref: args[1].(js.Ref)})
 			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Group,go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
@@ -236,12 +389,84 @@ func Host() gostrict.Funcs {
 			Remove[Group, Line](Group{ref: args[0].(js.Ref)}, Line{ref: args[1].(js.Ref)})
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Group,go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			Remove[Group, AudioListener](Group{ref: args[0].(js.Ref)}, AudioListener{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Group,go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Remove[Group, PositionalAudio](Group{ref: args[0].(js.Ref)}, PositionalAudio{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
+			Remove[Mesh, Mesh](Mesh{ref: args[0].(js.Ref)}, Mesh{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.Group]": func(args []any) []any {
+			Remove[Mesh, Group](Mesh{ref: args[0].(js.Ref)}, Group{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.Light]": func(args []any) []any {
+			Remove[Mesh, Light](Mesh{ref: args[0].(js.Ref)}, Light{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.Camera]": func(args []any) []any {
+			Remove[Mesh, Camera](Mesh{ref: args[0].(js.Ref)}, Camera{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.Line]": func(args []any) []any {
+			Remove[Mesh, Line](Mesh{ref: args[0].(js.Ref)}, Line{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			Remove[Mesh, AudioListener](Mesh{ref: args[0].(js.Ref)}, AudioListener{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh,go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Remove[Mesh, PositionalAudio](Mesh{ref: args[0].(js.Ref)}, PositionalAudio{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
+			Remove[Camera, Mesh](Camera{ref: args[0].(js.Ref)}, Mesh{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.Group]": func(args []any) []any {
+			Remove[Camera, Group](Camera{ref: args[0].(js.Ref)}, Group{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.Light]": func(args []any) []any {
+			Remove[Camera, Light](Camera{ref: args[0].(js.Ref)}, Light{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.Camera]": func(args []any) []any {
+			Remove[Camera, Camera](Camera{ref: args[0].(js.Ref)}, Camera{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.Line]": func(args []any) []any {
+			Remove[Camera, Line](Camera{ref: args[0].(js.Ref)}, Line{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			Remove[Camera, AudioListener](Camera{ref: args[0].(js.Ref)}, AudioListener{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Remove[go.wdy.de/nago/pkg/gostrict/lib/three.Camera,go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Remove[Camera, PositionalAudio](Camera{ref: args[0].(js.Ref)}, PositionalAudio{ref: args[1].(js.Ref)})
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetAspect": func(args []any) []any {
 			SetAspect(Camera{ref: args[0].(js.Ref)}, args[1].(float64))
 			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetBackground": func(args []any) []any {
 			SetBackground(Scene{ref: args[0].(js.Ref)}, args[1].(uint32))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetBuffer[go.wdy.de/nago/pkg/gostrict/lib/three.Audio]": func(args []any) []any {
+			SetBuffer[Audio](Audio{ref: args[0].(js.Ref)}, AudioBuffer{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetBuffer[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			SetBuffer[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, AudioBuffer{ref: args[1].(js.Ref)})
 			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetCastShadow[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
@@ -256,12 +481,36 @@ func Host() gostrict.Funcs {
 			SetColor(Material{ref: args[0].(js.Ref)}, args[1].(uint32))
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetDirectionalCone": func(args []any) []any {
+			SetDirectionalCone(PositionalAudio{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetDistanceModel": func(args []any) []any {
+			SetDistanceModel(PositionalAudio{ref: args[0].(js.Ref)}, args[1].(string))
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetEmissive": func(args []any) []any {
 			SetEmissive(Material{ref: args[0].(js.Ref)}, args[1].(uint32), args[2].(float64))
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetLoop[go.wdy.de/nago/pkg/gostrict/lib/three.Audio]": func(args []any) []any {
+			SetLoop[Audio](Audio{ref: args[0].(js.Ref)}, args[1].(bool))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetLoop[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			SetLoop[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, args[1].(bool))
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetMap": func(args []any) []any {
 			SetMap(Material{ref: args[0].(js.Ref)}, Texture{ref: args[1].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetMasterVolume": func(args []any) []any {
+			SetMasterVolume(AudioListener{ref: args[0].(js.Ref)}, args[1].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetMaxDistance": func(args []any) []any {
+			SetMaxDistance(PositionalAudio{ref: args[0].(js.Ref)}, args[1].(float64))
 			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetName[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
@@ -284,8 +533,24 @@ func Host() gostrict.Funcs {
 			SetName[Line](Line{ref: args[0].(js.Ref)}, args[1].(string))
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetName[go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			SetName[AudioListener](AudioListener{ref: args[0].(js.Ref)}, args[1].(string))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetName[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			SetName[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, args[1].(string))
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetOpacity": func(args []any) []any {
 			SetOpacity(Material{ref: args[0].(js.Ref)}, args[1].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetPlaybackRate[go.wdy.de/nago/pkg/gostrict/lib/three.Audio]": func(args []any) []any {
+			SetPlaybackRate[Audio](Audio{ref: args[0].(js.Ref)}, args[1].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetPlaybackRate[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			SetPlaybackRate[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, args[1].(float64))
 			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetPosition[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
@@ -308,12 +573,28 @@ func Host() gostrict.Funcs {
 			SetPosition[Line](Line{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetPosition[go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			SetPosition[AudioListener](AudioListener{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetPosition[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			SetPosition[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetReceiveShadow": func(args []any) []any {
 			SetReceiveShadow(Mesh{ref: args[0].(js.Ref)}, args[1].(bool))
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetRefDistance": func(args []any) []any {
+			SetRefDistance(PositionalAudio{ref: args[0].(js.Ref)}, args[1].(float64))
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetRepeat": func(args []any) []any {
 			SetRepeat(Texture{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetRolloffFactor": func(args []any) []any {
+			SetRolloffFactor(PositionalAudio{ref: args[0].(js.Ref)}, args[1].(float64))
 			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetRotation[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
@@ -336,6 +617,14 @@ func Host() gostrict.Funcs {
 			SetRotation[Line](Line{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetRotation[go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			SetRotation[AudioListener](AudioListener{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetRotation[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			SetRotation[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, args[1].(float64), args[2].(float64), args[3].(float64))
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetScale[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
 			SetScale[Mesh](Mesh{ref: args[0].(js.Ref)}, args[1].(float64))
 			return nil
@@ -354,6 +643,14 @@ func Host() gostrict.Funcs {
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetScale[go.wdy.de/nago/pkg/gostrict/lib/three.Line]": func(args []any) []any {
 			SetScale[Line](Line{ref: args[0].(js.Ref)}, args[1].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetScale[go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			SetScale[AudioListener](AudioListener{ref: args[0].(js.Ref)}, args[1].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetScale[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			SetScale[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, args[1].(float64))
 			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetVisible[go.wdy.de/nago/pkg/gostrict/lib/three.Mesh]": func(args []any) []any {
@@ -376,6 +673,22 @@ func Host() gostrict.Funcs {
 			SetVisible[Line](Line{ref: args[0].(js.Ref)}, args[1].(bool))
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetVisible[go.wdy.de/nago/pkg/gostrict/lib/three.AudioListener]": func(args []any) []any {
+			SetVisible[AudioListener](AudioListener{ref: args[0].(js.Ref)}, args[1].(bool))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetVisible[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			SetVisible[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, args[1].(bool))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetVolume[go.wdy.de/nago/pkg/gostrict/lib/three.Audio]": func(args []any) []any {
+			SetVolume[Audio](Audio{ref: args[0].(js.Ref)}, args[1].(float64))
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.SetVolume[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			SetVolume[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)}, args[1].(float64))
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.SetWireframe": func(args []any) []any {
 			SetWireframe(Material{ref: args[0].(js.Ref)}, args[1].(bool))
 			return nil
@@ -388,11 +701,59 @@ func Host() gostrict.Funcs {
 			Show(Scene{ref: args[0].(js.Ref)}, Camera{ref: args[1].(js.Ref)})
 			return nil
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Stop[go.wdy.de/nago/pkg/gostrict/lib/three.Audio]": func(args []any) []any {
+			Stop[Audio](Audio{ref: args[0].(js.Ref)})
+			return nil
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/three.Stop[go.wdy.de/nago/pkg/gostrict/lib/three.PositionalAudio]": func(args []any) []any {
+			Stop[PositionalAudio](PositionalAudio{ref: args[0].(js.Ref)})
+			return nil
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/three.UpdateGeometry": func(args []any) []any {
 			UpdateGeometry(Geometry{ref: args[0].(js.Ref)})
 			return nil
 		},
 	}
+}
+
+// HostRef returns the reference of the handle.
+func (h Audio) HostRef() js.Ref {
+	return h.ref
+}
+
+// HostFromRef returns the handle of a reference.
+func (Audio) HostFromRef(ref js.Ref) any {
+	return Audio{ref: ref}
+}
+
+// HostRef returns the reference of the handle.
+func (h AudioAnalyser) HostRef() js.Ref {
+	return h.ref
+}
+
+// HostFromRef returns the handle of a reference.
+func (AudioAnalyser) HostFromRef(ref js.Ref) any {
+	return AudioAnalyser{ref: ref}
+}
+
+// HostRef returns the reference of the handle.
+func (h AudioBuffer) HostRef() js.Ref {
+	return h.ref
+}
+
+// HostFromRef returns the handle of a reference.
+func (AudioBuffer) HostFromRef(ref js.Ref) any {
+	return AudioBuffer{ref: ref}
+}
+
+// HostRef returns the reference of the handle.
+func (h AudioListener) HostRef() js.Ref {
+	return h.ref
+}
+
+// HostFromRef returns the handle of a reference.
+func (AudioListener) HostFromRef(ref js.Ref) any {
+	return AudioListener{ref: ref}
 }
 
 // HostRef returns the reference of the handle.
@@ -466,6 +827,16 @@ func (Mesh) HostFromRef(ref js.Ref) any {
 }
 
 // HostRef returns the reference of the handle.
+func (h PositionalAudio) HostRef() js.Ref {
+	return h.ref
+}
+
+// HostFromRef returns the handle of a reference.
+func (PositionalAudio) HostFromRef(ref js.Ref) any {
+	return PositionalAudio{ref: ref}
+}
+
+// HostRef returns the reference of the handle.
 func (h Scene) HostRef() js.Ref {
 	return h.ref
 }
@@ -483,4 +854,23 @@ func (h Texture) HostRef() js.Ref {
 // HostFromRef returns the handle of a reference.
 func (Texture) HostFromRef(ref js.Ref) any {
 	return Texture{ref: ref}
+}
+
+func gostrictFrom1(v any) list.List[float64] {
+	if x, ok := v.([]float64); ok {
+		return list.Of(x...)
+	}
+	l := list.New[float64]()
+	for _, e := range v.([]any) {
+		l.Append(e.(float64))
+	}
+	return l
+}
+
+func gostrictTo1(l list.List[float64]) []float64 {
+	res := make([]float64, 0, l.Len())
+	for e := range l.Values() {
+		res = append(res, e)
+	}
+	return res
 }

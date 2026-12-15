@@ -283,8 +283,8 @@
 //
 // Events of the host are records, which go to handlers like the messages of the backend: input.Event of package
 // lib/input for the pointer, the wheel and the keys, and asset.Loaded and asset.Failed of package lib/asset for
-// images, textures and models, which canvas.LoadImage, three.LoadTexture and three.LoadModel load. A handler runs
-// between two frames, so it changes the state, which the next frame draws:
+// images, textures, models and sounds, which canvas.LoadImage, three.LoadTexture, three.LoadModel and three.LoadAudio
+// load. A handler runs between two frames, so it changes the state, which the next frame draws:
 //
 //	func OnInput(g *Game, e input.Event) {
 //		if e.Type == input.KeyDown && e.Code == "Space" {

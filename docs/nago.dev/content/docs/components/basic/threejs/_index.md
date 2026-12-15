@@ -90,6 +90,45 @@ message package, receives the messages, which the backend sends with `program.Ch
 of the program returns messages to the backend as `msg.Out`, which `OnMessage` receives, usually with a
 `gostrict.Router`. The [three.js tutorial](/docs/examples/tutorial-117-threejs/) shows both directions.
 
+## Sound
+
+A program plays sounds with the audio objects of three.js: an `AudioListener` hears the scene, an `Audio` is equally
+loud everywhere, e.g. music, and a `PositionalAudio` gets quieter with its distance from the listener.
+
+```go
+var listener = three.NewAudioListener()
+var music = three.NewAudio(listener)
+var shot = three.NewPositionalAudio(listener)
+
+func Init(musicURL, shotURL string) *State {
+	three.Add(camera, listener)
+	three.Add(ship, shot)
+	three.SetBuffer(shot, three.LoadAudio(shotURL))
+	three.SetBuffer(music, three.LoadAudio(musicURL))
+	three.SetLoop(music, true)
+	three.SetVolume(music, 0.4)
+	three.Play(music)
+	// ...
+}
+
+func OnInput(s *State, e input.Event) {
+	if e.Type == input.PointerDown {
+		three.PlayOnce(shot)
+	}
+}
+```
+
+- `Play` is for music and everything which goes on. `PlayOnce` is for effects, which may overlap, e.g. shots in quick
+  succession.
+- A browser allows no sound before the user has clicked or pressed a key on the page. `Play` waits for that and until
+  the sound is loaded, while `PlayOnce` does nothing until then. The click which releases the sound is heard already.
+- `LoadAudio` loads only URLs of your application, with up to 16 MiB per file, and reports the result as `asset.Loaded`
+  or `asset.Failed` like `LoadTexture`. Use MP3 or WAV, which every browser plays.
+- The sounds pause while the page is hidden and end with the component.
+- `NewAudioAnalyser` measures the frequencies of a sound, e.g. to move the scene with the music.
+
+## Size
+
 Always give the component a size, e.g. a fixed height, because the program draws into the area which the component
 gets.
 

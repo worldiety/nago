@@ -10,6 +10,8 @@ package gostrict_test
 import (
 	"context"
 	"fmt"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -163,6 +165,186 @@ func TestThreeBindings(t *testing.T) {
 	dumpFake(&sb, d.Export().([]any), 0)
 	if got := sb.String(); got != want {
 		t.Fatalf("the scenes differ\nnative:\n%s\nbindings:\n%s", want, got)
+	}
+}
+
+// playSounds runs the program sounds and returns the results of its functions.
+func playSounds(t *testing.T, in gostrict.Instance) string {
+	t.Helper()
+	var sb strings.Builder
+	call := func(fn string, args []any, results ...any) {
+		t.Helper()
+		if err := gostrict.Call(context.Background(), in, fn, args, results...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call("Setup", []any{"/music.mp3", "/shot.wav"})
+	call("Shoot", []any{4.0})
+	for range 3 {
+		var on bool
+		call("Toggle", nil, &on)
+		fmt.Fprintf(&sb, "playing %v\n", on)
+	}
+	call("Mute", nil)
+	var n int32
+	var sum float64
+	call("Beat", nil, &n, &sum)
+	fmt.Fprintf(&sb, "ranges %d sum %g\n", n, sum)
+	return sb.String()
+}
+
+// TestThreeAudio runs a program with sound natively, in goja and in the vm: it is silent there, but its scene and the
+// state of its sounds are the same.
+func TestThreeAudio(t *testing.T) {
+	b := compile(t, "internal/examples/sounds")
+	run := func(e gostrict.Engine, host gostrict.Funcs) string {
+		in, err := e.Load(context.Background(), b, host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return playSounds(t, in) + three.Dump()
+	}
+	want := run(nativeEngine("sounds"), nil)
+	for name, e := range map[string]gostrict.Engine{"goja": goEngine, "vm": vmEngine} {
+		if got := run(e, three.Host()); got != want {
+			t.Fatalf("the sounds differ\nnative:\n%s\n%s:\n%s", want, name, got)
+		}
+	}
+	for _, s := range []string{"playing false\nplaying true\nplaying false\nranges 0 sum 0\n", "    AudioListener pos=[0.00 0.00 0.00] rot=[0.00 0.00 0.00] scale=1.00 volume=0.00\n", "    PositionalAudio pos="} {
+		if !strings.Contains(want, s) {
+			t.Fatalf("%q is missing:\n%s", s, want)
+		}
+	}
+}
+
+// fakeSound adds the sound of the component in the browser, see web/vuejs/src/components/threejs/audio.ts, to fakeThree.
+// It records the calls with the kind of the sound and is as strict as the real one about the names of the functions.
+const fakeSound = `(function (fake) {
+	const calls = [];
+	const name = (v) => (v && v.kind ? v.kind : JSON.stringify(v));
+	const obj = (kind) => { const o = new fake.THREE.Group(); o.kind = kind; return o; };
+	const record = (fn, result) => (...args) => { calls.push(fn + '(' + args.map(name).join(' ') + ')'); return result ? result(...args) : undefined; };
+	const on = new Set();
+	const audio = {
+		listener: record('listener', () => obj('AudioListener')),
+		sound: record('sound', (l, positional) => obj(positional ? 'PositionalAudio' : 'Audio')),
+		load: record('load', (url) => ({ kind: 'AudioBuffer ' + url })),
+		analyser: record('analyser', () => ({ getAverageFrequency: () => 51, getFrequencyData: () => Uint8Array.from([1, 2, 3]) })),
+		play: record('play', (s) => { on.add(s); }),
+		pause: record('pause', (s) => { on.delete(s); }),
+		stop: record('stop', (s) => { on.delete(s); }),
+		isPlaying: (s) => on.has(s),
+	};
+	for (const fn of ['setBuffer', 'playOnce', 'setLoop', 'setVolume', 'setPlaybackRate', 'setMasterVolume', 'setRefDistance',
+		'setRolloffFactor', 'setDistanceModel', 'setMaxDistance', 'setDirectionalCone']) audio[fn] = record(fn);
+	fake.host.audio = audio;
+	return () => calls.join('\n');
+})`
+
+// TestThreeAudioBindings runs the program with the bindings of lib/three in goja against a fake of the component and
+// checks, which functions of the component the program calls.
+func TestThreeAudioBindings(t *testing.T) {
+	b := compile(t, "internal/examples/sounds")
+	vm := goja.New()
+	fake, err := vm.RunString(fakeThree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fo := fake.ToObject(vm)
+	if err := vm.Set("THREE", fo.Get("THREE")); err != nil {
+		t.Fatal(err)
+	}
+	sound, err := vm.RunString(fakeSound)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mkSound, _ := goja.AssertFunction(sound)
+	calls, err := mkSound(goja.Undefined(), fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := vm.RunString(b.JS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk, _ := goja.AssertFunction(bundle)
+	exports, err := mk(goja.Undefined(), fo.Get("host"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(fn string, args ...any) goja.Value {
+		t.Helper()
+		f, _ := goja.AssertFunction(exports.ToObject(vm).Get(fn))
+		var vals []goja.Value
+		for _, a := range args {
+			vals = append(vals, vm.ToValue(a))
+		}
+		v, err := f(goja.Undefined(), vals...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	call("Setup", "/music.mp3", "/shot.wav")
+	call("Shoot", 4.0)
+	if call("Toggle").ToBoolean() || !call("Toggle").ToBoolean() {
+		t.Fatal("the music does not toggle")
+	}
+	call("Mute")
+	if got := fmt.Sprint(call("Beat").Export()); got != "[3 6]" {
+		t.Fatalf("got the frequencies %s", got)
+	}
+
+	const want = `listener()
+sound(AudioListener false)
+sound(AudioListener true)
+analyser(Audio 64)
+load("/shot.wav")
+setBuffer(PositionalAudio AudioBuffer /shot.wav)
+setRefDistance(PositionalAudio 2)
+setRolloffFactor(PositionalAudio 1.5)
+setDistanceModel(PositionalAudio "linear")
+setMaxDistance(PositionalAudio 50)
+setDirectionalCone(PositionalAudio 90 180 0.25)
+load("/music.mp3")
+setBuffer(Audio AudioBuffer /music.mp3)
+setLoop(Audio true)
+setVolume(Audio 0.5)
+play(Audio)
+setPlaybackRate(PositionalAudio 1.25)
+playOnce(PositionalAudio)
+pause(Audio)
+play(Audio)
+stop(PositionalAudio)
+setMasterVolume(AudioListener 0)`
+	callsFn, _ := goja.AssertFunction(calls)
+	got, err := callsFn(goja.Undefined())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.String() != want {
+		t.Fatalf("got the calls\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestThreeAudioHost checks, that the component in the browser has each function, which a binding calls.
+func TestThreeAudioHost(t *testing.T) {
+	header, err := os.ReadFile("lib/three/three.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := os.ReadFile("../../web/vuejs/src/components/threejs/audio.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fns := regexp.MustCompile(`\$host\.audio\.(\w+)\(`).FindAllStringSubmatch(string(header), -1)
+	if len(fns) < 15 {
+		t.Fatalf("premise: the header calls only %d functions", len(fns))
+	}
+	for _, m := range fns {
+		if !regexp.MustCompile(`(?m)^\t` + m[1] + `\(`).Match(host) {
+			t.Errorf("AudioHost has no function %s", m[1])
+		}
 	}
 }
 

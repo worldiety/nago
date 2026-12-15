@@ -12,20 +12,51 @@
 //
 // The program hands its scene to the host with [Show]. In a browser, the host is the object, which the bundle is
 // called with, and implements show(scene, camera), e.g. by rendering the scene in each animation frame. The host
-// also provides the size of the canvas for [Pick], turns the shadows of the renderer on, see [Shadows], and loads
-// textures and models, see [LoadTexture] and [LoadModel], whose results it reports with the events of package
-// lib/asset.
+// also provides the size of the canvas for [Pick], turns the shadows of the renderer on, see [Shadows], plays the
+// sounds and loads textures, models and sounds, see [LoadTexture], [LoadModel] and [LoadAudio], whose results it reports
+// with the events of package lib/asset.
 //
 // A program calls [Show] once, e.g. in its Init, and changes the scene afterwards, which the host renders after
 // each frame. It finds the objects of the scene by their names, e.g. the one, which the user has clicked, see
 // [Pick] and [SetName], so that no handle is ever missing. Pick uses the camera, so the program keeps its aspect
 // ratio up to date with [SetAspect] in its Resize function. The URL of the events of lib/asset is the string,
-// which the program passed to [LoadTexture] or [LoadModel].
+// which the program passed to [LoadTexture], [LoadModel] or [LoadAudio].
+//
+// The sound is the one of three.js, too. An [AudioListener] hears the scene, usually as a child of the camera. An
+// [Audio] plays equally loud everywhere, e.g. music, and a [PositionalAudio] gets quieter with its distance from the
+// listener, e.g. as a child of a mesh:
+//
+//	var listener = three.NewAudioListener()
+//	var music = three.NewAudio(listener)
+//	var shot = three.NewPositionalAudio(listener)
+//
+//	func Init(musicURL, shotURL string) *Game {
+//		three.Add(camera, listener)
+//		three.Add(ship, shot)
+//		three.SetBuffer(shot, three.LoadAudio(shotURL))
+//		three.SetBuffer(music, three.LoadAudio(musicURL))
+//		three.SetLoop(music, true)
+//		three.Play(music)
+//		...
+//	}
+//
+//	func OnInput(g *Game, e input.Event) {
+//		if e.Type == input.PointerDown {
+//			three.PlayOnce(shot)
+//		}
+//	}
+//
+// A browser allows no sound, before the user has clicked or pressed a key on the page. [Play] waits for that and until
+// the sound is loaded, so the music above starts by itself, while [PlayOnce] does nothing until then. The sounds pause,
+// while the page is hidden, because the program gets no frames, and end with the component.
 //
 //gostrict:header
 package three
 
-import "go.wdy.de/nago/pkg/gostrict/std/js"
+import (
+	"go.wdy.de/nago/pkg/gostrict/std/js"
+	"go.wdy.de/nago/pkg/gostrict/std/list"
+)
 
 type Scene struct{ ref js.Ref }
 type Camera struct{ ref js.Ref }
@@ -41,12 +72,13 @@ type Line struct{ ref js.Ref }
 
 // Object is any handle, which has a position in a scene.
 type Object interface {
-	Mesh | Group | Light | Camera | Line
+	Mesh | Group | Light | Camera | Line | AudioListener | PositionalAudio
 }
 
-// Container is any handle, which holds objects.
+// Container is any handle, which holds objects. They move with a group, a mesh or a camera. The children of a camera,
+// which is not in the scene itself, are not drawn and do not light, but a listener hears.
 type Container interface {
-	Scene | Group
+	Scene | Group | Mesh | Camera
 }
 
 //gostrict:js () => new THREE.Scene()
@@ -391,4 +423,188 @@ func SetReceiveShadow(m Mesh, on bool) {
 //gostrict:js (s, c, x, y) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(x / $host.width * 2 - 1, 1 - y / $host.height * 2), c); for (const h of rc.intersectObjects(s.children, true)) { for (let o = h.object; o; o = o.parent) { if (o.name !== '') return [o.name, h.distance, true]; } } return ['', 0, false]; }
 func Pick(s Scene, c Camera, x, y float64) (string, float64, bool) {
 	return "", 0, false
+}
+
+// AudioListener hears the sounds of the scene from its position, usually as a child of the camera. A scene has one.
+type AudioListener struct{ ref js.Ref }
+
+// Audio plays a sound, which is equally loud everywhere, e.g. music. It has no position, so it is not added to the
+// scene.
+type Audio struct{ ref js.Ref }
+
+// PositionalAudio plays a sound at its position in the scene. It is only heard from there, if it is added to the scene,
+// e.g. to a mesh, with which it moves.
+type PositionalAudio struct{ ref js.Ref }
+
+// AudioBuffer holds the samples of a sound, which any number of sounds may play.
+type AudioBuffer struct{ ref js.Ref }
+
+// AudioAnalyser measures the frequencies of a sound while it plays, e.g. to move the scene with the music.
+type AudioAnalyser struct{ ref js.Ref }
+
+// Sound is any handle, which plays an [AudioBuffer].
+type Sound interface {
+	Audio | PositionalAudio
+}
+
+// NewAudioListener returns a listener, which [NewAudio] and [NewPositionalAudio] need.
+//
+//gostrict:js () => $host.audio.listener()
+func NewAudioListener() AudioListener {
+	return AudioListener{newNode("AudioListener")}
+}
+
+// SetMasterVolume sets the volume of all sounds of the listener, 1 is the original one and 0 mutes them.
+//
+//gostrict:js (l, v) => { $host.audio.setMasterVolume(l, v); }
+func SetMasterVolume(l AudioListener, volume float64) {
+	nodeOf(l.ref).volume = volume
+}
+
+// NewAudio returns a sound, which is equally loud everywhere. It plays nothing without [SetBuffer].
+//
+//gostrict:js (l) => $host.audio.sound(l, false)
+func NewAudio(l AudioListener) Audio {
+	return Audio{newNode("Audio")}
+}
+
+// NewPositionalAudio returns a sound, which gets quieter with the distance from the listener, see [SetRefDistance]. It
+// plays nothing without [SetBuffer].
+//
+//gostrict:js (l) => $host.audio.sound(l, true)
+func NewPositionalAudio(l AudioListener) PositionalAudio {
+	return PositionalAudio{newNode("PositionalAudio")}
+}
+
+// LoadAudio loads the sound at the URL of the application, e.g. a resource or an upload, which is silent until the host
+// reports asset.Loaded. Every browser plays MP3 and WAV, a file may have up to 16 MiB. The samples stay uncompressed in
+// memory, about 20 MiB per minute in stereo, so keep long music short and loop it.
+//
+//gostrict:js (url) => $host.audio.load(url)
+func LoadAudio(url string) AudioBuffer {
+	return AudioBuffer{newNode("AudioBuffer " + url)}
+}
+
+// SetBuffer sets what the sound plays from the next [Play] or [PlayOnce] on.
+//
+//gostrict:js (s, b) => { $host.audio.setBuffer(s, b); }
+func SetBuffer[T Sound](s T, b AudioBuffer) {
+}
+
+// Play starts the sound or continues it after [Pause], as soon as it is loaded and the browser allows it. It does
+// nothing, if the sound already plays. Use it for music and for what goes on, e.g. an engine, and [PlayOnce] for an
+// effect, which may overlap with itself.
+//
+//gostrict:js (s) => { $host.audio.play(s); }
+func Play[T Sound](s T) {
+	nodeOf(soundOf(s)).playing = true
+}
+
+// PlayOnce plays the buffer of the sound once from its beginning, in addition to what the sound already plays, e.g.
+// for shots in quick succession. It neither loops nor changes [IsPlaying], and [Stop] ends it as well. A program plays
+// at most 32 of them at the same time. It does nothing beyond that and until the sound is loaded and the browser allows
+// it, because a late effect would be wrong.
+//
+//gostrict:js (s) => { $host.audio.playOnce(s); }
+func PlayOnce[T Sound](s T) {
+}
+
+// Pause halts the sound, [Play] continues it there.
+//
+//gostrict:js (s) => { $host.audio.pause(s); }
+func Pause[T Sound](s T) {
+	nodeOf(soundOf(s)).playing = false
+}
+
+// Stop ends the sound, [Play] starts it from the beginning.
+//
+//gostrict:js (s) => { $host.audio.stop(s); }
+func Stop[T Sound](s T) {
+	nodeOf(soundOf(s)).playing = false
+}
+
+// IsPlaying tells, whether the sound plays or waits for that since [Play]. Without a browser, e.g. in a test, a sound
+// plays until it is stopped.
+//
+//gostrict:js (s) => $host.audio.isPlaying(s)
+func IsPlaying[T Sound](s T) bool {
+	return nodeOf(soundOf(s)).playing
+}
+
+// SetLoop repeats the sound without end, e.g. music or an engine.
+//
+//gostrict:js (s, on) => { $host.audio.setLoop(s, on); }
+func SetLoop[T Sound](s T, on bool) {
+}
+
+// SetVolume sets the volume of the sound, 1 is the original one and 0 mutes it.
+//
+//gostrict:js (s, v) => { $host.audio.setVolume(s, v); }
+func SetVolume[T Sound](s T, volume float64) {
+	nodeOf(soundOf(s)).volume = volume
+}
+
+// SetPlaybackRate sets the speed of the sound, which also changes its pitch, e.g. 2 for twice as fast and an octave
+// higher. It is limited to the range from 0 to 16.
+//
+//gostrict:js (s, r) => { $host.audio.setPlaybackRate(s, r); }
+func SetPlaybackRate[T Sound](s T, rate float64) {
+}
+
+// SetRefDistance sets the distance from the listener, up to which the sound has its full volume, 1 by default. Beyond,
+// it gets quieter, see [SetDistanceModel].
+//
+//gostrict:js (s, d) => { $host.audio.setRefDistance(s, d); }
+func SetRefDistance(s PositionalAudio, distance float64) {
+}
+
+// SetRolloffFactor sets how fast the sound gets quieter beyond the reference distance, 1 by default. 0 turns that off.
+//
+//gostrict:js (s, f) => { $host.audio.setRolloffFactor(s, f); }
+func SetRolloffFactor(s PositionalAudio, factor float64) {
+}
+
+// SetDistanceModel sets how the sound gets quieter beyond the reference distance: inverse, the default, and exponential
+// never reach silence, linear does so at the distance of [SetMaxDistance]. Other models are ignored.
+//
+//gostrict:js (s, m) => { $host.audio.setDistanceModel(s, m); }
+func SetDistanceModel(s PositionalAudio, model string) {
+}
+
+// SetMaxDistance sets the distance from the listener, at which the sound is silent with the linear model and the rolloff
+// factor 1, see [SetDistanceModel].
+//
+//gostrict:js (s, d) => { $host.audio.setMaxDistance(s, d); }
+func SetMaxDistance(s PositionalAudio, distance float64) {
+}
+
+// SetDirectionalCone directs the sound along the z axis of its object. Within the inner angle in degrees it has its full
+// volume, beyond the outer angle the volume of outerGain from 0 to 1.
+//
+//gostrict:js (s, inner, outer, gain) => { $host.audio.setDirectionalCone(s, inner, outer, gain); }
+func SetDirectionalCone(s PositionalAudio, innerAngle, outerAngle, outerGain float64) {
+}
+
+// NewAudioAnalyser returns an analyser of the sound, which splits it into size/2 ranges of frequencies. The size is a
+// power of two from 32 to 32768, other ones are rounded up. Create it once and not in each frame.
+//
+//gostrict:js (s, size) => $host.audio.analyser(s, size)
+func NewAudioAnalyser[T Sound](s T, size int32) AudioAnalyser {
+	return AudioAnalyser{newNode("AudioAnalyser")}
+}
+
+// AverageFrequency returns the average loudness of all frequencies from 0 to 255, e.g. to let an object pulse. It is 0
+// without a browser.
+//
+//gostrict:js (a) => a.getAverageFrequency()
+func AverageFrequency(a AudioAnalyser) float64 {
+	return 0
+}
+
+// FrequencyData returns the loudness of each range of frequencies from 0 to 255, starting with the lowest one. It is
+// empty without a browser.
+//
+//gostrict:js (a) => Array.from(a.getFrequencyData())
+func FrequencyData(a AudioAnalyser) list.List[float64] {
+	return list.New[float64]()
 }

@@ -15,6 +15,7 @@ import { AssetLoader, sameOrigin } from '@/components/gostrict/assets';
 import { type ProgramHandle, startProgram } from '@/components/gostrict/run';
 import type { Session } from '@/components/gostrict/session';
 import { frameCSS } from '@/components/shared/frame';
+import { AudioHost } from '@/components/threejs/audio';
 import { ThreeJS } from '@/shared/proto/nprotoc_gen';
 
 const props = defineProps<{
@@ -31,6 +32,7 @@ let renderer: THREE.WebGLRenderer | null = null;
 let canvas: HTMLCanvasElement | null = null;
 let shown: { scene: THREE.Scene; camera: THREE.Camera } | null = null;
 let assets: AssetLoader | null = null;
+let audio: AudioHost | null = null;
 
 function render() {
 	if (renderer && shown) renderer.render(shown.scene, shown.camera);
@@ -58,11 +60,14 @@ async function start(fresh: boolean) {
 	let session: Session | null = null;
 	const loader = new AssetLoader((type, values) => session?.emit(type, values));
 	assets = loader;
+	const sounds = new AudioHost(loader);
+	audio = sounds;
 
 	// host is the object, which the bindings of package lib/three call
 	const host = {
 		width: 0,
 		height: 0,
+		audio: sounds,
 		show(scene: THREE.Scene, camera: THREE.Camera) {
 			if (renderer === r) shown = { scene, camera };
 		},
@@ -156,6 +161,8 @@ function stop() {
 	handle = null;
 	if (shown) dispose(shown.scene);
 	shown = null;
+	audio?.dispose();
+	audio = null;
 	assets?.dispose();
 	assets = null;
 	if (renderer) {

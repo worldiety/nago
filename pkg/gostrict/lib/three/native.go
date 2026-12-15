@@ -33,6 +33,8 @@ type node struct {
 	hidden   bool
 	opacity  float64
 	vertices [][3]float64
+	volume   float64
+	playing  bool
 }
 
 var (
@@ -41,7 +43,7 @@ var (
 )
 
 func newNode(kind string) js.Ref {
-	return js.NewRef(&node{kind: kind, scale: 1, opacity: 1})
+	return js.NewRef(&node{kind: kind, scale: 1, opacity: 1, volume: 1})
 }
 
 func newMaterial(color uint32) Material {
@@ -54,7 +56,7 @@ func nodeOf(r js.Ref) *node {
 	return r.Value().(*node)
 }
 
-func refOf[T Mesh | Group | Light | Camera | Scene | Line](h T) js.Ref {
+func refOf[T Mesh | Group | Light | Camera | Scene | Line | AudioListener | PositionalAudio](h T) js.Ref {
 	switch h := any(h).(type) {
 	case Line:
 		return h.ref
@@ -67,6 +69,20 @@ func refOf[T Mesh | Group | Light | Camera | Scene | Line](h T) js.Ref {
 	case Camera:
 		return h.ref
 	case Scene:
+		return h.ref
+	case AudioListener:
+		return h.ref
+	case PositionalAudio:
+		return h.ref
+	}
+	panic("unreachable")
+}
+
+func soundOf[T Sound](h T) js.Ref {
+	switch h := any(h).(type) {
+	case Audio:
+		return h.ref
+	case PositionalAudio:
 		return h.ref
 	}
 	panic("unreachable")
@@ -94,6 +110,12 @@ func dump(sb *strings.Builder, n *node, depth int) {
 	}
 	if n.hidden {
 		sb.WriteString(" hidden")
+	}
+	if n.volume != 1 {
+		fmt.Fprintf(sb, " volume=%.2f", n.volume)
+	}
+	if n.playing {
+		sb.WriteString(" playing")
 	}
 	sb.WriteByte('\n')
 	for _, c := range n.children {
