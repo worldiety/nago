@@ -6,6 +6,7 @@
 					<p class="truncate">{{ ui.label ?? '' }}</p>
 					<button
 						ref="closeButton"
+						type="button"
 						class="close-button button-tertiary square"
 						tabindex="0"
 						:aria-label="$t('signature-field.overlay.close')"
@@ -26,11 +27,17 @@
 				<hr class="border-ST0" aria-hidden="true" />
 
 				<div class="footer">
-					<button class="button-tertiary" :disabled="!clearButtonVisible" @click="clearInputValue">
+					<button
+						type="button"
+						class="button-tertiary"
+						:disabled="!clearButtonVisible"
+						@click="clearInputValue"
+					>
 						<eraser-icon class="h-4 fill-current" aria-hidden="true" />
 						{{ $t('signature-field.overlay.reset') }}
 					</button>
 					<button
+						type="button"
 						class="button-secondary"
 						:aria-describedby="uploadError ? uploadErrorId : undefined"
 						@click="fileInput?.click()"
@@ -47,7 +54,12 @@
 						tabindex="-1"
 						@change="onImageSelected"
 					/>
-					<button class="button-confirm button-primary" :disabled="!!uploadError" @click="onSubmit">
+					<button
+						type="button"
+						class="button-confirm button-primary"
+						:disabled="!!uploadError"
+						@click="onSubmit"
+					>
 						{{ $t('signature-field.overlay.submit') }}
 					</button>
 				</div>

@@ -72,6 +72,7 @@
 					<button
 						v-for="option in filteredOptions"
 						:key="`select_${id}_${option.value}`"
+						type="button"
 						:value="option.value"
 						:disabled="option.disabled"
 						role="option"

@@ -43,8 +43,8 @@ function cancel() {
 			<h2 id="nago-push-permission-title" class="font-title-medium">{{ t('pushPermission.title') }}</h2>
 			<p class="font-body-medium">{{ t('pushPermission.info') }}</p>
 			<div class="flex justify-end gap-x-2">
-				<button class="button-secondary" @click="cancel">{{ t('pushPermission.cancel') }}</button>
-				<button class="button-primary" @click="allow">{{ t('pushPermission.confirm') }}</button>
+				<button type="button" class="button-secondary" @click="cancel">{{ t('pushPermission.cancel') }}</button>
+				<button type="button" class="button-primary" @click="allow">{{ t('pushPermission.confirm') }}</button>
 			</div>
 		</div>
 	</div>

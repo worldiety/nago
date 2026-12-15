@@ -19,6 +19,7 @@
 								if (ui.value === page.id) activeToggle = el as HTMLButtonElement;
 							}
 						"
+						type="button"
 						class="toggle group"
 						:class="{ active: ui.value === page.id }"
 						:title="page.title"

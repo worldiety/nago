@@ -20,7 +20,7 @@
 			</div>
 		</div>
 		<div v-if="askForScroll && wantToScroll && !scrolling && contentChanged" class="scroll-action">
-			<button class="button-primary" @click="scroll(true)">
+			<button type="button" class="button-primary" @click="scroll(true)">
 				<IconArrowDown />
 				<span>
 					{{ ui.scrollButtonLabel }}

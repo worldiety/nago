@@ -36,10 +36,10 @@ const close_modal = () => {
 				<p class="font-body-medium pr-4">{{ t('clipboardModal.info') }}</p>
 			</div>
 			<div>
-				<button class="button-primary" @click="close_modal">
+				<button type="button" class="button-primary" @click="close_modal">
 					<span>{{ t('clipboardModal.cancel') }}</span>
 				</button>
-				<button class="button-primary" @click="copy_text">
+				<button type="button" class="button-primary" @click="copy_text">
 					<span>{{ t('clipboardModal.confirm') }}</span>
 				</button>
 			</div>

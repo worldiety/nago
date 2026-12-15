@@ -26,6 +26,8 @@ export default defineConfig([
 			'vue/require-default-prop': 'off',
 			'vue/valid-v-for': 'off', // TODO: Enable this rule, once NAGO is not dependant on wrong for loops anymore..
 			'vue/require-v-for-key': 'off', // TODO: Enable this rule, once NAGO is not dependant on wrong for loops anymore..
+			// a button without a type submits a surrounding form (ui.Form), also when it only opens a date picker
+			'vue/html-button-has-type': 'error',
 		},
 	},
 ]);

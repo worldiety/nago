@@ -9,11 +9,16 @@
 <template>
 	<div :id="id" ref="alertNotifications" class="alert-notifications" :class="{ stacked: stacked }">
 		<div v-if="notifications.length" class="actions">
-			<button class="button-tertiary" @click.stop="onClickCloseAll">
+			<button type="button" class="button-tertiary" @click.stop="onClickCloseAll">
 				<CloseIcon />
 				{{ $t('alertNotifications.actions.closeAll') }}
 			</button>
-			<button v-if="notifications.length >= 3" class="button-tertiary" @click.stop="onClickToggleExpand">
+			<button
+				v-if="notifications.length >= 3"
+				type="button"
+				class="button-tertiary"
+				@click.stop="onClickToggleExpand"
+			>
 				<ArrowDownIcon :class="{ '-scale-y-100': !stacked }" />
 				<span v-if="expanded">
 					{{ $t('alertNotifications.actions.collapse') }}

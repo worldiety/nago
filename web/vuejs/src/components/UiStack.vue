@@ -319,6 +319,7 @@ function onKeydown(event: KeyboardEvent) {
 	<button
 		v-else-if="isButton"
 		:id="id"
+		type="button"
 		:tabindex="focusable ? 0 : -1"
 		:disabled="props.ui.disabled"
 		:class="classes"

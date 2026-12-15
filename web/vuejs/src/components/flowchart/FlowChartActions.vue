@@ -7,6 +7,7 @@
 	>
 		<button
 			v-if="toolbar.actions.value.includes(FlowChartToolbarActionValues.FlowChartToolbarActionAutoLayout)"
+			type="button"
 			:title="$t('flowChart.actions.autoLayout')"
 			:aria-label="$t('flowChart.actions.autoLayout')"
 			@click="onAutoLayout"
@@ -16,6 +17,7 @@
 		</button>
 		<button
 			v-if="toolbar.actions.value.includes(FlowChartToolbarActionValues.FlowChartToolbarActionZoomIn)"
+			type="button"
 			:title="$t('flowChart.actions.zoomIn')"
 			:aria-label="$t('flowChart.actions.zoomIn')"
 			@click="onZoomIn"
@@ -24,6 +26,7 @@
 		</button>
 		<button
 			v-if="toolbar.actions.value.includes(FlowChartToolbarActionValues.FlowChartToolbarActionZoomOut)"
+			type="button"
 			:title="$t('flowChart.actions.zoomOut')"
 			:aria-label="$t('flowChart.actions.zoomOut')"
 			@click="onZoomOut"
@@ -32,6 +35,7 @@
 		</button>
 		<button
 			v-if="toolbar.actions.value.includes(FlowChartToolbarActionValues.FlowChartToolbarActionFitView)"
+			type="button"
 			:title="$t('flowChart.actions.fitView')"
 			:aria-label="$t('flowChart.actions.fitView')"
 			@click="onFitView"

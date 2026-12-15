@@ -42,6 +42,7 @@
 						<div v-for="i in monthsToShow" :key="`date_picker_month_${i}`" class="datepicker-content">
 							<div class="flex justify-between items-center mb-4 h-8">
 								<button
+									type="button"
 									class="flex justify-center items-center rounded-full size-8"
 									:class="{
 										'opacity-50': lowerBoundReached && i === 1,
@@ -89,6 +90,7 @@
 									/>
 								</div>
 								<button
+									type="button"
 									class="hover:bg-I0/15 flex justify-center items-center cursor-pointer rounded-full size-8"
 									:class="i !== monthsToShow ? 'opacity-0 pointer-events-none' : ''"
 									:tabindex="i !== monthsToShow ? -1 : 0"
@@ -123,6 +125,7 @@
 								>
 									<button
 										:ref="(el) => setLastDatepickerDayElement(el, index)"
+										type="button"
 										class="day flex justify-center items-center"
 										:class="{
 											'hover:bg-I0/15 cursor-pointer': day.selectable,
@@ -152,6 +155,7 @@
 						<!-- Reset button when in range mode -->
 						<button
 							v-if="rangeMode"
+							type="button"
 							class="button-tertiary"
 							:class="{ 'w-full': !doubleMode }"
 							:disabled="rangeSelectionState !== RangeSelectionState.COMPLETE"
@@ -163,6 +167,7 @@
 						<!-- Confirm button when in range mode -->
 						<button
 							ref="confirmButton"
+							type="button"
 							class="button-confirm button-primary"
 							:disabled="rangeSelectionState === RangeSelectionState.SELECT_END"
 							@click="emit('submitSelection')"

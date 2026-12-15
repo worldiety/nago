@@ -113,6 +113,7 @@ const textValue = computed<string>(() => {
 
 	<button
 		v-else-if="!ui.invisible && ui.action"
+		type="button"
 		role="link"
 		:style="styles"
 		:title="props.ui.accessibilityLabel"

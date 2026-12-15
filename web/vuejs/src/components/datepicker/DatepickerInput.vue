@@ -158,6 +158,7 @@
 			<button
 				:id="id"
 				ref="calendarButton"
+				type="button"
 				class="button-tertiary square small additional-right overlay-button"
 				tabindex="0"
 				role="button"

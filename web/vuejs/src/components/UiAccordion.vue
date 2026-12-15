@@ -89,6 +89,7 @@ onUnmounted(() => {
 	<div v-if="ui.header && ui.content" :id="id" class="accordion-container" :class="classes">
 		<div class="accordion">
 			<button
+				type="button"
 				class="header"
 				:aria-controls="`body-${id}`"
 				:aria-expanded="isOpen"

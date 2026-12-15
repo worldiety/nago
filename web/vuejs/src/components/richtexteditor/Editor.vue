@@ -117,6 +117,7 @@ export default {
 		<div class="control-group shrink-0" style="background-color: var(--M1); color: var(--M8)">
 			<div class="gap-1 flex flex-wrap">
 				<button
+					type="button"
 					:disabled="!editor.can().chain().focus().toggleBold().run()"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('bold') }"
 					title="Bold"
@@ -141,6 +142,7 @@ export default {
 					</svg>
 				</button>
 				<button
+					type="button"
 					:disabled="!editor.can().chain().focus().toggleItalic().run()"
 					title="italic"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('italic') }"
@@ -166,6 +168,7 @@ export default {
 				</button>
 
 				<button
+					type="button"
 					:disabled="!editor.can().chain().focus().toggleUnderline().run()"
 					title="underline"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('underline') }"
@@ -190,6 +193,7 @@ export default {
 				</button>
 
 				<button
+					type="button"
 					:disabled="!editor.can().chain().focus().toggleStrike().run()"
 					title="strike"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('strike') }"
@@ -211,6 +215,7 @@ export default {
 					</svg>
 				</button>
 				<button
+					type="button"
 					:disabled="!editor.can().chain().focus().toggleCode().run()"
 					title="code"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('code') }"
@@ -243,6 +248,7 @@ export default {
 								</button>-->
 
 				<button
+					type="button"
 					title="bullet list"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('bulletList') }"
 					@click="editor.chain().focus().toggleBulletList().run()"
@@ -265,6 +271,7 @@ export default {
 					</svg>
 				</button>
 				<button
+					type="button"
 					title="ordered list"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('orderedList') }"
 					@click="editor.chain().focus().toggleOrderedList().run()"
@@ -288,6 +295,7 @@ export default {
 					</svg>
 				</button>
 				<button
+					type="button"
 					title="code block"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('codeBlock') }"
 					@click="editor.chain().focus().toggleCodeBlock().run()"
@@ -308,6 +316,7 @@ export default {
 					</svg>
 				</button>
 				<button
+					type="button"
 					title="blockquote"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('blockquote') }"
 					@click="editor.chain().focus().toggleBlockquote().run()"
@@ -328,7 +337,7 @@ export default {
 						/>
 					</svg>
 				</button>
-				<button title="horizontal line" @click="editor.chain().focus().setHorizontalRule().run()">
+				<button type="button" title="horizontal line" @click="editor.chain().focus().setHorizontalRule().run()">
 					<svg
 						class="w-6 h-6"
 						aria-hidden="true"
@@ -348,6 +357,7 @@ export default {
 				</button>
 
 				<button
+					type="button"
 					title="Link einfügen"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('link') }"
 					@click="openLinkOverlay"
@@ -374,6 +384,7 @@ export default {
 									Hard break
 								</button>-->
 				<button
+					type="button"
 					title="undo"
 					:disabled="!editor.can().chain().focus().undo().run()"
 					@click="editor.chain().focus().undo().run()"
@@ -397,6 +408,7 @@ export default {
 					</svg>
 				</button>
 				<button
+					type="button"
 					title="redo"
 					:disabled="!editor.can().chain().focus().redo().run()"
 					@click="editor.chain().focus().redo().run()"
@@ -421,6 +433,7 @@ export default {
 				</button>
 
 				<button
+					type="button"
 					title="Main color"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('textStyle', { color: 'var(--M0)' }) }"
 					@click="editor.chain().focus().setColor('var(--M0)').run()"
@@ -448,6 +461,7 @@ export default {
 				</button>
 
 				<button
+					type="button"
 					title="interaktivitäts color"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('textStyle', { color: 'var(--I0)' }) }"
 					@click="editor.chain().focus().setColor('var(--I0)').run()"
@@ -471,6 +485,7 @@ export default {
 				</button>
 
 				<button
+					type="button"
 					title="Akzentfarbe"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('textStyle', { color: 'var(--A0)' }) }"
 					@click="editor.chain().focus().setColor('var(--A0)').run()"
@@ -494,6 +509,7 @@ export default {
 
 			<div class="gap-1 flex flex-wrap">
 				<button
+					type="button"
 					title="Titel"
 					class="p-1"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('heading', { level: 1 }) }"
@@ -505,6 +521,7 @@ export default {
 				</button>
 
 				<button
+					type="button"
 					title="Überschrift 2"
 					class="p-1"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('heading', { level: 2 }) }"
@@ -516,6 +533,7 @@ export default {
 				</button>
 
 				<button
+					type="button"
 					title="Überschrift 3"
 					class="p-1"
 					:class="{ 'bg-I0 rounded-xs': editor.isActive('heading', { level: 3 }) }"
@@ -543,10 +561,15 @@ export default {
 					<input v-model="linkOverlay.openInNewTab" type="checkbox" class="rounded-sm" />
 					Neuer Tab
 				</label>
-				<button class="rounded-sm px-3 py-1 text-sm font-medium bg-I0 text-PBT" @click="applyLink">
+				<button
+					type="button"
+					class="rounded-sm px-3 py-1 text-sm font-medium bg-I0 text-PBT"
+					@click="applyLink"
+				>
 					Übernehmen
 				</button>
 				<button
+					type="button"
 					:disabled="!editor.isActive('link')"
 					class="rounded-sm px-3 py-1 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40"
 					style="border: 1px solid var(--M3); color: var(--M8)"
@@ -555,6 +578,7 @@ export default {
 					Entfernen
 				</button>
 				<button
+					type="button"
 					class="rounded-sm px-2 py-1 text-sm"
 					style="border: 1px solid var(--M3); color: var(--M5)"
 					title="Abbrechen"

@@ -14,6 +14,7 @@
 			<p :id="titleId" ref="title" class="truncate">{{ label ?? '' }}</p>
 			<button
 				ref="closeButton"
+				type="button"
 				class="button-tertiary square size-auto -mr-2.5 !p-2.5 text-ST0 focus:text-I0 hover:opacity-90"
 				tabindex="0"
 				aria-label="Dialog schließen"
