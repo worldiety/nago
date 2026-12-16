@@ -47,6 +47,15 @@ func (b TBackground) AppendLinearGradient(colors ...Color) TBackground {
 	return TBackground{ref: wrap(get[nui.Background](b.ref).AppendLinearGradient(colorsOf(colors)...))}
 }
 
+// BackdropBlur blurs everything behind the view by the radius, like ui.Background.BackdropBlur of nago. It is only visible,
+// where the view is transparent. Never use it for a view, which is repeated, e.g. within a list or the rows of a table,
+// because Chrome leaves out parts of the page, if it runs out of the memory of the GPU.
+//
+//gostrict:host
+func (b TBackground) BackdropBlur(radius Length) TBackground {
+	return TBackground{ref: wrap(get[nui.Background](b.ref).BackdropBlur(nui.Length(radius)))}
+}
+
 // Background sets the background.
 //
 //gostrict:host

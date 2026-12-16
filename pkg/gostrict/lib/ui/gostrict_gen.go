@@ -1075,6 +1075,10 @@ func Host() gostrict.Funcs {
 			r0 := TBackground{ref: args[0].(js.Ref)}.AppendLinearGradient(gostrictFrom57(args[1].([]any))...)
 			return []any{r0.ref}
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBackground.BackdropBlur": func(args []any) []any {
+			r0 := TBackground{ref: args[0].(js.Ref)}.BackdropBlur(Length(args[1].(string)))
+			return []any{r0.ref}
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBarChart.Horizontal": func(args []any) []any {
 			r0 := TBarChart{ref: args[0].(js.Ref)}.Horizontal(args[1].(bool))
 			return []any{r0.ref}

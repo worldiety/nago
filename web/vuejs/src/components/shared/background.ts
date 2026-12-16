@@ -6,6 +6,7 @@
  *
  * SPDX-License-Identifier: Custom-License
  */
+import { cssLengthValue } from '@/components/shared/length';
 import { Background } from '@/shared/proto/nprotoc_gen';
 
 export function backgroundCSS(bg?: Background): string[] {
@@ -32,6 +33,12 @@ export function backgroundCSS(bg?: Background): string[] {
 
 	if (bg.size) {
 		styles.push('background-size:' + bg.size);
+	}
+
+	if (bg.backdropBlur) {
+		// this is expensive and nothing for views which are repeated, see buttons.css
+		const blur = `blur(${cssLengthValue(bg.backdropBlur)})`;
+		styles.push('-webkit-backdrop-filter:' + blur, 'backdrop-filter:' + blur); // Safari before 18 needs the prefix
 	}
 
 	return styles;

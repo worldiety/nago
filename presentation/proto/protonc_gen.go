@@ -13076,15 +13076,18 @@ type Background struct {
 	Repeat Str
 	// Size must support at least "contain" and "cover".
 	Size Str
+	// BackdropBlur is the radius, by which everything behind the view is blurred, if not empty. Relative lengths in percent are not supported. This translates to the backdrop-filter property in CSS, which is expensive: never use it for views which are repeated, e.g. in table rows, because Chrome leaves out parts of the page, if it runs out of the memory of the GPU.
+	BackdropBlur Length
 }
 
 func (v *Background) write(w *BinaryWriter) error {
-	var fields [6]bool
+	var fields [7]bool
 	fields[1] = !v.Image.IsZero()
 	fields[2] = !v.PositionX.IsZero()
 	fields[3] = !v.PositionY.IsZero()
 	fields[4] = !v.Repeat.IsZero()
 	fields[5] = !v.Size.IsZero()
+	fields[6] = !v.BackdropBlur.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -13135,6 +13138,14 @@ func (v *Background) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[6] {
+		if err := w.writeFieldHeader(byteSlice, 6); err != nil {
+			return err
+		}
+		if err := v.BackdropBlur.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -13172,6 +13183,11 @@ func (v *Background) read(r *BinaryReader) error {
 			}
 		case 5:
 			err := v.Size.read(r)
+			if err != nil {
+				return err
+			}
+		case 6:
+			err := v.BackdropBlur.read(r)
 			if err != nil {
 				return err
 			}
@@ -31810,13 +31826,14 @@ func (v *Background) reset() {
 	v.PositionY.reset()
 	v.Repeat.reset()
 	v.Size.reset()
+	v.BackdropBlur.reset()
 }
 
 func (v *Background) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.Image.IsZero() && v.PositionX.IsZero() && v.PositionY.IsZero() && v.Repeat.IsZero() && v.Size.IsZero()
+	return v.Image.IsZero() && v.PositionX.IsZero() && v.PositionY.IsZero() && v.Repeat.IsZero() && v.Size.IsZero() && v.BackdropBlur.IsZero()
 }
 
 func (v *SelectOption) reset() {

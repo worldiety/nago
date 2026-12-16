@@ -13606,18 +13606,23 @@ export class Background implements Writeable, Readable {
 	// Size must support at least "contain" and "cover".
 	public size?: Str;
 
+	// BackdropBlur is the radius, by which everything behind the view is blurred, if not empty. Relative lengths in percent are not supported. This translates to the backdrop-filter property in CSS, which is expensive: never use it for views which are repeated, e.g. in table rows, because Chrome leaves out parts of the page, if it runs out of the memory of the GPU.
+	public backdropBlur?: Length;
+
 	constructor(
 		image: Strings | undefined = undefined,
 		positionX: Uint | undefined = undefined,
 		positionY: Uint | undefined = undefined,
 		repeat: Str | undefined = undefined,
-		size: Str | undefined = undefined
+		size: Str | undefined = undefined,
+		backdropBlur: Length | undefined = undefined
 	) {
 		this.image = image;
 		this.positionX = positionX;
 		this.positionY = positionY;
 		this.repeat = repeat;
 		this.size = size;
+		this.backdropBlur = backdropBlur;
 	}
 
 	read(reader: BinaryReader): void {
@@ -13647,6 +13652,10 @@ export class Background implements Writeable, Readable {
 					this.size = readString(reader);
 					break;
 				}
+				case 6: {
+					this.backdropBlur = readString(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -13661,6 +13670,7 @@ export class Background implements Writeable, Readable {
 			this.positionY !== undefined,
 			this.repeat !== undefined,
 			this.size !== undefined,
+			this.backdropBlur !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -13684,6 +13694,10 @@ export class Background implements Writeable, Readable {
 			writer.writeFieldHeader(Shapes.BYTESLICE, 5);
 			writeString(writer, this.size!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[6]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 6);
+			writeString(writer, this.backdropBlur!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -13692,7 +13706,8 @@ export class Background implements Writeable, Readable {
 			this.positionX === undefined &&
 			this.positionY === undefined &&
 			this.repeat === undefined &&
-			this.size === undefined
+			this.size === undefined &&
+			this.backdropBlur === undefined
 		);
 	}
 
@@ -13702,6 +13717,7 @@ export class Background implements Writeable, Readable {
 		this.positionY = undefined;
 		this.repeat = undefined;
 		this.size = undefined;
+		this.backdropBlur = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {

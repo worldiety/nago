@@ -80,8 +80,8 @@
  * looking fine on your own device does not prove anything.
  *
  * The blur is also invisible, unless a button floats above other content. A component with such a button blurs it by
- * itself, like UiAlertNotifications.vue, but never something which is repeated in a list. See also
- * test/buttonStyles.test.ts.
+ * itself, like UiAlertNotifications.vue, and an application puts it into a stack with ui.Background.BackdropBlur, but
+ * never something which is repeated in a list. See also test/buttonStyles.test.ts.
  */
 .button-secondary {
 	@apply rounded-[1.25rem] min-h-10 w-fit px-5 py-1 border border-I0 outline-I0;

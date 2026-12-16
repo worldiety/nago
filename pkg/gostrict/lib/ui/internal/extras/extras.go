@@ -36,7 +36,7 @@ func Render(wnd ui.Window) ui.View {
 				return f
 			}),
 		ui.HStack(ui.Text("Verlauf")).
-			Background(ui.Background().AppendLinearGradient(ui.A0, ui.M0)).
+			Background(ui.Background().AppendLinearGradient(ui.A0, ui.M0).BackdropBlur(ui.L8)).
 			Frame(ui.Frame{Height: ui.L48}.FullWidth()),
 		ui.Image().Embed(icons.Star).Frame(ui.Frame{}.Size(ui.L24, ui.L24)),
 		ui.PrimaryButton(func() { picked.Set(list.Of[int32](0, 2)) }).Title("Speichern").PreIcon(icons.FloppyDisk),

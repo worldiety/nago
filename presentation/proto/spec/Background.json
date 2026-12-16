@@ -26,6 +26,11 @@
       "doc": "Size must support at least \"contain\" and \"cover\".",
       "name": "Size",
       "type": "Str"
+    },
+    "6": {
+      "doc": "BackdropBlur is the radius, by which everything behind the view is blurred, if not empty. Relative lengths in percent are not supported. This translates to the backdrop-filter property in CSS, which is expensive: never use it for views which are repeated, e.g. in table rows, because Chrome leaves out parts of the page, if it runs out of the memory of the GPU.",
+      "name": "BackdropBlur",
+      "type": "Length"
     }
   }
 }
