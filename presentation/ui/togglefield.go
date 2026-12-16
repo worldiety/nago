@@ -8,6 +8,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"math/rand"
 
@@ -19,18 +20,19 @@ import (
 // This component combines a toggle with form-related elements such as
 // a label, supporting text, and error messages.
 type TToggleField struct {
-	id              string
-	label           string            // label displayed next to the toggle
-	value           bool              // initial toggle state (true = on, false = off)
-	inputValue      *core.State[bool] // optional bound state for two-way binding
-	supportingText  string            // optional hint or helper text
-	errorText       string            // optional validation error message
-	disabled        bool              // disables interaction when true
-	invisible       bool              // hides the field when true
-	padding         Padding           // custom inner padding
-	frame           Frame             // layout frame
-	border          Border            // border styling
-	keyboardOptions TKeyboardOptions  // keyboard configuration
+	id                 string
+	label              string            // label displayed next to the toggle
+	value              bool              // initial toggle state (true = on, false = off)
+	inputValue         *core.State[bool] // optional bound state for two-way binding
+	supportingText     string            // optional hint or helper text
+	errorText          string            // optional validation error message
+	disabled           bool              // disables interaction when true
+	invisible          bool              // hides the field when true
+	padding            Padding           // custom inner padding
+	frame              Frame             // layout frame
+	border             Border            // border styling
+	keyboardOptions    TKeyboardOptions  // keyboard configuration
+	accessibilityLabel string            // accessible name of the toggle, empty for the label
 }
 
 // A ToggleField aggregates a toggle together with form field typical labels, hints and error texts.
@@ -87,9 +89,10 @@ func (c TToggleField) Visible(visible bool) DecoredView {
 	return c
 }
 
-// AccessibilityLabel sets the accessibility label for screen readers.
+// AccessibilityLabel sets the accessible name of the toggle, which screen readers announce instead of the visible
+// label, e.g. if the label is empty or ambiguous. If empty, screen readers announce the label.
 func (c TToggleField) AccessibilityLabel(label string) DecoredView {
-	c.label = label
+	c.accessibilityLabel = label
 	return c
 }
 
@@ -148,7 +151,7 @@ func (c TToggleField) Render(context core.RenderContext) core.RenderNode {
 				InputChecked(c.inputValue),
 		).
 			Role(accessibility.RoleSwitch).
-			Label(c.label).
+			Label(cmp.Or(c.accessibilityLabel, c.label)).
 			Description(ariaDescription).
 			Invalid(c.errorText != ""),
 		accessibility.Accessible(

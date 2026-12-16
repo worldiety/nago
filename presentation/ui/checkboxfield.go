@@ -8,6 +8,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"math/rand"
 
@@ -89,7 +90,9 @@ func (c TCheckboxField) Visible(visible bool) DecoredView {
 	return c
 }
 
-// AccessibilityLabel sets the label used for accessibility purposes.
+// AccessibilityLabel sets the accessible name of the checkbox, which screen readers announce instead of the visible
+// label, e.g. if the label is empty or ambiguous. If empty, screen readers announce the label. It has no effect
+// without [TCheckboxField.InputValue], because the field is then only a picture of a checkbox beside its label.
 func (c TCheckboxField) AccessibilityLabel(label string) DecoredView {
 	c.accessibilityLabel = label
 	return c
@@ -158,7 +161,7 @@ func (c TCheckboxField) Render(context core.RenderContext) core.RenderNode {
 				InputValue(c.inputValue).
 				Name(c.name),
 		).
-			Label(c.label).
+			Label(cmp.Or(c.accessibilityLabel, c.label)).
 			Description(ariaDescription).
 			Invalid(c.errorText != ""),
 		VStack(
@@ -174,7 +177,6 @@ func (c TCheckboxField) Render(context core.RenderContext) core.RenderNode {
 		).Alignment(Leading).Opacity(opacity),
 	).Alignment(Leading).
 		Gap(L4).
-		AccessibilityLabel(c.accessibilityLabel).
 		Border(c.border).
 		Visible(!c.invisible).
 		Padding(c.padding).
