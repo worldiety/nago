@@ -307,6 +307,13 @@ func Enable(cfg *application.Configurator) (Management, error) {
 		func(o modelOption) string { return string(NewModelChoice(o.provider.Identity(), o.model.ID)) },
 		func(o modelOption) string { return o.label() },
 	)))
+	cfg.AddContextValue(core.ContextValue(SourceAssistantTranscriptionModels, form.NewQuerySource(
+		func(subject user.Subject) ([]transcriptionOption, error) {
+			return assistant.transcriptionOptions(subject), nil
+		},
+		func(o transcriptionOption) string { return string(o.choice) },
+		func(o transcriptionOption) string { return o.label },
+	)))
 	cfg.AddContextValue(core.ContextValue(SourceAssistantThinking, form.NewQuerySource(
 		func(user.Subject) ([]ThinkingChoice, error) { return ThinkingChoices, nil },
 		func(c ThinkingChoice) string { return string(c) },

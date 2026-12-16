@@ -12,6 +12,7 @@ import {
 	Accessible,
 	Accordion,
 	AlertNotifications,
+	AudioRecorder,
 	BarChart,
 	Box,
 	Canvas,
@@ -67,6 +68,7 @@ import {
 const LazyUiAccessible = defineAsyncComponent(() => import('@/components/accessible/UiAccessible.vue'));
 const LazyUiAccordion = defineAsyncComponent(() => import('@/components/UiAccordion.vue'));
 const LazyUiAlertNotifications = defineAsyncComponent(() => import('@/components/UiAlertNotifications.vue'));
+const LazyUiAudioRecorder = defineAsyncComponent(() => import('@/components/audiorecorder/UiAudioRecorder.vue'));
 const LazyUiBarChart = defineAsyncComponent(() => import('@/components/charts/UiBarChart.vue'));
 const LazyUiBox = defineAsyncComponent(() => import('@/components/box/UiBox.vue'));
 const LazyUiCanvas = defineAsyncComponent(() => import('@/components/canvas/UiCanvas.vue'));
@@ -133,6 +135,10 @@ export function vueComponentFor(ngc: NagoComponent): Component {
 
 	if (ngc instanceof AlertNotifications) {
 		return LazyUiAlertNotifications;
+	}
+
+	if (ngc instanceof AudioRecorder) {
+		return LazyUiAudioRecorder;
 	}
 
 	if (ngc instanceof BarChart) {

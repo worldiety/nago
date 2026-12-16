@@ -281,3 +281,28 @@ func TestModelCache_Panic(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 }
+
+// eagerCompletions ask for the models already when they create the sequence.
+type eagerCompletions struct {
+	fakeProvider
+	asked *int
+}
+
+func (c eagerCompletions) Models(subject auth.Subject) iter.Seq2[model.Model, error] {
+	*c.asked++
+	return c.fakeProvider.Models(subject)
+}
+
+// A page creates the function on each rendering, thus this alone must not ask the provider.
+func TestListModels_AsksLate(t *testing.T) {
+	asked := 0
+	p := fakeProvider{id: "p", models: []model.ID{"m"}}
+	list := listModels(nil, Candidate{Provider: p, Completions: eagerCompletions{fakeProvider: p, asked: &asked}})
+	if asked != 0 {
+		t.Fatal("the provider must not be asked yet")
+	}
+
+	if models, err := list(); err != nil || len(models) != 1 || asked != 1 {
+		t.Fatalf("unexpected models: %v %v, asked %d times", models, err, asked)
+	}
+}

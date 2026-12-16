@@ -1,0 +1,46 @@
+{
+  "doc": "AudioRecorder is a button, which records the microphone of the user. While it is active, it shows the elapsed time and the level instead, together with the buttons to discard or to finish the recording. The frontend uploads a finished recording as a single WAV file with 16 kHz, 16 bit and one channel to the upload endpoint, like a file of a [FileImportRequested]. Nothing is uploaded before the user finishes.",
+  "kind": "Record",
+  "id": 347,
+  "fields": {
+    "1": {
+      "doc": "Id identifies the recorder within its window, and it is the receiver of the upload. A recording goes on, if the recorder moves to another place of the tree with the same Id.",
+      "name": "Id",
+      "type": "Str"
+    },
+    "2": {
+      "doc": "ScopeID is the scope, into which the recording is uploaded.",
+      "name": "ScopeID",
+      "type": "Str"
+    },
+    "3": {
+      "doc": "InputValue points to a boolean state, into which the frontend writes, whether the recorder is active. It is, from the click on its button until the recording has been uploaded or discarded, also while the browser asks for the permission or while the recorder shows, why it failed.",
+      "name": "InputValue",
+      "type": "Ptr"
+    },
+    "4": {
+      "doc": "Value is, what the backend currently knows about InputValue. The frontend corrects it, if it differs, e.g. because a recording ended together with its former view.",
+      "name": "Value",
+      "type": "Bool"
+    },
+    "5": {
+      "doc": "MaxDuration is the longest recording. The frontend finishes it by itself then. Zero means no limit.",
+      "name": "MaxDuration",
+      "type": "DurationSec"
+    },
+    "6": {
+      "doc": "Disabled keeps the user from starting a recording. A running one can still be finished or discarded.",
+      "name": "Disabled",
+      "type": "Bool"
+    },
+    "7": {
+      "doc": "AccessibilityLabel names the button, which starts the recording. Empty shows a translated default.",
+      "name": "AccessibilityLabel",
+      "type": "Str"
+    },
+    "8": {
+      "name": "Frame",
+      "type": "Frame"
+    }
+  }
+}

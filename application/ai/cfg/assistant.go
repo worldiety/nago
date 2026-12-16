@@ -10,9 +10,12 @@ package cfgai
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
+	"time"
 
 	"go.wdy.de/nago/application/ai"
 	"go.wdy.de/nago/application/ai/completion"
@@ -20,6 +23,7 @@ import (
 	"go.wdy.de/nago/application/ai/model"
 	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/ai/session"
+	"go.wdy.de/nago/application/ai/transcription"
 	"go.wdy.de/nago/auth"
 	"go.wdy.de/nago/presentation/core"
 	"go.wdy.de/nago/presentation/ui"
@@ -35,6 +39,12 @@ type Assistant struct {
 
 	// models holds a *modelCache per provider.ID.
 	models sync.Map
+
+	// speechModels holds a *modelCache per provider.ID with the models, which turn speech into text.
+	speechModels sync.Map
+
+	// speechDefaults holds the latest model.ID per provider.ID, which dictation took without a choice of the operator.
+	speechDefaults sync.Map
 
 	// complained remembers which kind of problem has already been logged. A missing token must not become a
 	// log line per page render, nor a banner that follows the user around the application.
@@ -79,6 +89,10 @@ type AssistantOptions struct {
 	// Optional.
 	OnAttach uicompletion.OnAttach
 
+	// Dictation tells, how the users speak a message, see [Dictation]. Whether there is a microphone and which model
+	// listens is decided by [AssistantSettings.Transcription]. Optional.
+	Dictation Dictation
+
 	// AskUser lets the model ask a clarifying question mid-run. Optional.
 	AskUser bool
 
@@ -109,6 +123,20 @@ type AssistantOptions struct {
 
 	// Label is the button caption. Optional.
 	Label string
+}
+
+// Dictation is what an application knows about the spoken messages of its users, see [AssistantOptions.Dictation].
+type Dictation struct {
+	// Language is what the users speak, e.g. de. Empty takes the locale of the window, and und lets the model detect
+	// it.
+	Language string
+
+	// Keywords are names and terms, which the users say and which shall be spelled like this, e.g. of products or
+	// customers. They are sent to the provider with each recording.
+	Keywords []string
+
+	// MaxDuration is the longest recording. Zero applies [ui.DefaultAudioDuration].
+	MaxDuration time.Duration
 }
 
 // Confirmation decides whether the user approves changes of the assistant, see [AssistantOptions.Confirmation].
@@ -279,6 +307,15 @@ func (a *Assistant) ChatOptions(wnd core.Window, opts AssistantOptions) (uicompl
 		}
 	}
 
+	microphone := a.dictation(wnd.Subject(), cfg, opts.Dictation, func(t transcriber) ([]model.Model, error) {
+		models, err, known := a.speechCacheOf(t).peek(wnd, listSpeechModels(wnd.Subject(), t))
+		if !known {
+			return nil, errModelsUnknown
+		}
+
+		return models, err
+	})
+
 	return uicompletion.ChatOptions{
 		Sessions:           a.sessions,
 		Completions:        chosen.Completions,
@@ -291,6 +328,7 @@ func (a *Assistant) ChatOptions(wnd core.Window, opts AssistantOptions) (uicompl
 		FileUpload:         opts.FileUpload,
 		UploadHint:         opts.UploadHint,
 		OnAttach:           opts.OnAttach,
+		Dictation:          microphone,
 		AskUser:            opts.AskUser,
 		DisableCurrentTime: opts.DisableCurrentTime,
 		ServerTools:        opts.WebResearch.tools(cfg),
@@ -300,6 +338,168 @@ func (a *Assistant) ChatOptions(wnd core.Window, opts AssistantOptions) (uicompl
 		Agents:             agents,
 		Delegation:         opts.Delegation,
 	}, nil
+}
+
+// dictation returns the microphone of the chat, or nil, if the operator turned it off or if there is no model for it,
+// which must not take the chat away. Only without a choice of the operator, modelsOf is asked for the models. As long as
+// it does not know them, see errModelsUnknown, there is no microphone.
+func (a *Assistant) dictation(subject auth.Subject, cfg AssistantSettings, opts Dictation, modelsOf func(t transcriber) ([]model.Model, error)) *uicompletion.DictationOptions {
+	if cfg.Transcription == TranscriptionOff {
+		return nil
+	}
+
+	transcribers, err := a.transcribers(subject)
+	if err != nil {
+		a.complain("transcription", fmt.Sprintf("the microphone of the assistant stays hidden: %v", err))
+		return nil
+	}
+
+	var chosen transcriber
+	var modelID model.ID
+	var ok bool
+	if cfg.Transcription == "" {
+		chosen, modelID, ok = a.defaultTranscriber(transcribers, modelsOf)
+	} else {
+		find := func(id provider.ID) int {
+			return slices.IndexFunc(transcribers, func(t transcriber) bool { return t.provider.Identity() == id })
+		}
+
+		var pid provider.ID
+		pid, modelID, ok = cfg.Transcription.split(func(id provider.ID) bool { return find(id) >= 0 })
+		if ok {
+			chosen = transcribers[find(pid)]
+		} else {
+			a.complain("transcription", fmt.Sprintf("the microphone of the assistant stays hidden, because the provider of the model %q is gone or turns no speech into text; pick another one in the global settings", cfg.Transcription))
+		}
+	}
+
+	if !ok {
+		return nil
+	}
+
+	return &uicompletion.DictationOptions{
+		Transcriptions: chosen.transcriptions,
+		Model:          modelID,
+		Language:       opts.Language,
+		Keywords:       opts.Keywords,
+		MaxDuration:    opts.MaxDuration,
+	}
+}
+
+// defaultTranscriber returns the first model, which [isDefaultSpeechModel] accepts, so that the microphone works out of
+// the box like the chat does. It returns false, if there is none or as long as an earlier provider has not answered,
+// because the recordings must not go to another provider a moment later.
+func (a *Assistant) defaultTranscriber(transcribers []transcriber, modelsOf func(t transcriber) ([]model.Model, error)) (transcriber, model.ID, bool) {
+	for _, t := range transcribers {
+		id := t.provider.Identity()
+		models, err := modelsOf(t)
+		if errors.Is(err, errModelsUnknown) {
+			return transcriber{}, "", false
+		}
+
+		if err != nil {
+			a.complain("transcription default:"+string(id), fmt.Sprintf("the assistant cannot pick a model for the microphone: %v", err))
+			// a user may be speaking right now, thus a list which fails later does not take the microphone away
+			if m, ok := a.speechDefaults.Load(id); ok {
+				return t, m.(model.ID), true
+			}
+
+			continue
+		}
+
+		if i := slices.IndexFunc(models, isDefaultSpeechModel); i >= 0 {
+			a.speechDefaults.Store(id, models[i].ID)
+			return t, models[i].ID, true
+		}
+
+		a.speechDefaults.Delete(id)
+	}
+
+	return transcriber{}, "", false
+}
+
+// speechModelMarkers identify the models, which the assistant takes for the microphone, if the operator chose none.
+var speechModelMarkers = []string{"voxtral", "whisper", "transcribe", "transcription", "transkription"}
+
+// isDefaultSpeechModel tells, whether the id or the name of the model contains one of the speechModelMarkers, like
+// Voxtral of the Nago AI Service or gpt-transcribe of OpenAI. Any other model is left to the operator.
+func isDefaultSpeechModel(m model.Model) bool {
+	text := strings.ToLower(string(m.ID) + "\n" + m.Name)
+	return slices.ContainsFunc(speechModelMarkers, func(marker string) bool { return strings.Contains(text, marker) })
+}
+
+// transcriber is a configured provider, which turns speech into text.
+type transcriber struct {
+	provider       provider.Provider
+	transcriptions transcription.Transcriptions
+}
+
+// transcribers lists the configured providers, which turn speech into text. They do not need to offer completions.
+func (a *Assistant) transcribers(subject auth.Subject) ([]transcriber, error) {
+	var res []transcriber
+	for p, err := range a.useCases.FindAllProvider(subject) {
+		if err != nil {
+			return nil, fmt.Errorf("the acting role may not list AI providers (%s): %w", ai.PermFindAllProvider, err)
+		}
+
+		if t := provider.TranscriptionsOf(p); t.IsSome() {
+			res = append(res, transcriber{provider: p, transcriptions: t.Unwrap()})
+		}
+	}
+
+	return res, nil
+}
+
+// transcriptionModels lists the models of the provider, which turn speech into text, see [Assistant.Models]. It waits
+// for the provider, if the list is not known or has expired.
+func (a *Assistant) transcriptionModels(subject auth.Subject, t transcriber) ([]model.Model, error) {
+	return a.speechCacheOf(t).list(listSpeechModels(subject, t))
+}
+
+func (a *Assistant) speechCacheOf(t transcriber) *modelCache {
+	cache, _ := a.speechModels.LoadOrStore(t.provider.Identity(), &modelCache{})
+	return cache.(*modelCache)
+}
+
+// listSpeechModels returns the function, which asks the provider for its models, which turn speech into text.
+func listSpeechModels(subject auth.Subject, t transcriber) func() ([]model.Model, error) {
+	return collectModels(subject, t.provider, t.transcriptions.Models)
+}
+
+// transcriptionOption is an entry of the picker of [AssistantSettings.Transcription].
+type transcriptionOption struct {
+	choice ModelChoice
+	label  string
+}
+
+// transcriptionOptions are the entries of the picker. A provider which fails is missing, because it must not hide the
+// models of the others.
+func (a *Assistant) transcriptionOptions(subject auth.Subject) []transcriptionOption {
+	options := []transcriptionOption{{choice: TranscriptionOff, label: "Aus"}}
+
+	transcribers, err := a.transcribers(subject)
+	if err != nil {
+		a.complain("transcription models", fmt.Sprintf("the speech model picker of the assistant stays empty: %v", err))
+		return options
+	}
+
+	for _, t := range transcribers {
+		models, err := a.transcriptionModels(subject, t)
+		if err != nil {
+			a.complain("transcription models:"+string(t.provider.Identity()), fmt.Sprintf("the speech model picker of the assistant misses a provider: %v", err))
+			continue
+		}
+
+		for _, m := range models {
+			options = append(options, transcriptionOption{
+				choice: NewModelChoice(t.provider.Identity(), m.ID),
+				// always with the provider, because it usually is another one than that of the chat
+				label: modelOption{provider: t.provider, model: m, qualified: true}.label(),
+			})
+		}
+	}
+
+	return options
 }
 
 // The states of the floating assistant, see [Assistant.Open] and keptState.
@@ -560,12 +760,18 @@ func (a *Assistant) cacheOf(c Candidate) *modelCache {
 
 // listModels returns the function, which asks the provider for its models.
 func listModels(subject auth.Subject, c Candidate) func() ([]model.Model, error) {
+	return collectModels(subject, c.Provider, c.Completions.Models)
+}
+
+// collectModels returns the function, which collects the models of the provider. It asks for them not before it is
+// called, because a provider may already wait when it creates the sequence.
+func collectModels(subject auth.Subject, p provider.Provider, models func(auth.Subject) iter.Seq2[model.Model, error]) func() ([]model.Model, error) {
 	return func() ([]model.Model, error) {
 		var out []model.Model
 
-		for m, err := range c.Completions.Models(subject) {
+		for m, err := range models(subject) {
 			if err != nil {
-				return nil, fmt.Errorf("the model list of %q is unreachable, which usually means the API token is wrong: %w", c.Provider.Name(), err)
+				return nil, fmt.Errorf("the model list of %q is unreachable, which usually means the API token is wrong: %w", p.Name(), err)
 			}
 
 			out = append(out, m)
@@ -578,10 +784,12 @@ func listModels(subject auth.Subject, c Candidate) func() ([]model.Model, error)
 // Forget lets the cached model lists expire so the next caller asks the providers again. Called automatically when
 // the settings or a secret change.
 func (a *Assistant) Forget() {
-	a.models.Range(func(_, cache any) bool {
-		cache.(*modelCache).forget()
-		return true
-	})
+	for _, caches := range []*sync.Map{&a.models, &a.speechModels} {
+		caches.Range(func(_, cache any) bool {
+			cache.(*modelCache).forget()
+			return true
+		})
+	}
 }
 
 // complain logs a problem once per kind.

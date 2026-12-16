@@ -394,6 +394,7 @@ func (WindowTitle) isComponent()        {}
 func (ThreeJS) isComponent()            {}
 func (Canvas2) isComponent()            {}
 func (WeekCalendar) isComponent()       {}
+func (AudioRecorder) isComponent()      {}
 
 // NagoEvent is the union type of all allowed NAGO protocol events. Everything which goes through a NAGO channel must be an Event at the root level.
 type NagoEvent interface {
@@ -26568,6 +26569,169 @@ func (v *OperateAction) IsZero() bool {
 	return *v == 0
 }
 
+// AudioRecorder is a button, which records the microphone of the user. While it is active, it shows the elapsed time and the level instead, together with the buttons to discard or to finish the recording. The frontend uploads a finished recording as a single WAV file with 16 kHz, 16 bit and one channel to the upload endpoint, like a file of a [FileImportRequested]. Nothing is uploaded before the user finishes.
+type AudioRecorder struct {
+	// Id identifies the recorder within its window, and it is the receiver of the upload. A recording goes on, if the recorder moves to another place of the tree with the same Id.
+	Id Str
+	// ScopeID is the scope, into which the recording is uploaded.
+	ScopeID Str
+	// InputValue points to a boolean state, into which the frontend writes, whether the recorder is active. It is, from the click on its button until the recording has been uploaded or discarded, also while the browser asks for the permission or while the recorder shows, why it failed.
+	InputValue Ptr
+	// Value is, what the backend currently knows about InputValue. The frontend corrects it, if it differs, e.g. because a recording ended together with its former view.
+	Value Bool
+	// MaxDuration is the longest recording. The frontend finishes it by itself then. Zero means no limit.
+	MaxDuration DurationSec
+	// Disabled keeps the user from starting a recording. A running one can still be finished or discarded.
+	Disabled Bool
+	// AccessibilityLabel names the button, which starts the recording. Empty shows a translated default.
+	AccessibilityLabel Str
+	Frame              Frame
+}
+
+func (v *AudioRecorder) write(w *BinaryWriter) error {
+	var fields [9]bool
+	fields[1] = !v.Id.IsZero()
+	fields[2] = !v.ScopeID.IsZero()
+	fields[3] = !v.InputValue.IsZero()
+	fields[4] = !v.Value.IsZero()
+	fields[5] = !v.MaxDuration.IsZero()
+	fields[6] = !v.Disabled.IsZero()
+	fields[7] = !v.AccessibilityLabel.IsZero()
+	fields[8] = !v.Frame.IsZero()
+
+	fieldCount := byte(0)
+	for _, present := range fields {
+		if present {
+			fieldCount++
+		}
+	}
+	if err := w.writeByte(fieldCount); err != nil {
+		return err
+	}
+	if fields[1] {
+		if err := w.writeFieldHeader(byteSlice, 1); err != nil {
+			return err
+		}
+		if err := v.Id.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[2] {
+		if err := w.writeFieldHeader(byteSlice, 2); err != nil {
+			return err
+		}
+		if err := v.ScopeID.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[3] {
+		if err := w.writeFieldHeader(uvarint, 3); err != nil {
+			return err
+		}
+		if err := v.InputValue.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[4] {
+		if err := w.writeFieldHeader(uvarint, 4); err != nil {
+			return err
+		}
+		if err := v.Value.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[5] {
+		if err := w.writeFieldHeader(uvarint, 5); err != nil {
+			return err
+		}
+		if err := v.MaxDuration.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[6] {
+		if err := w.writeFieldHeader(uvarint, 6); err != nil {
+			return err
+		}
+		if err := v.Disabled.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[7] {
+		if err := w.writeFieldHeader(byteSlice, 7); err != nil {
+			return err
+		}
+		if err := v.AccessibilityLabel.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[8] {
+		if err := w.writeFieldHeader(record, 8); err != nil {
+			return err
+		}
+		if err := v.Frame.write(w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *AudioRecorder) read(r *BinaryReader) error {
+	v.reset()
+	fieldCount, err := r.readByte()
+	if err != nil {
+		return err
+	}
+	for range fieldCount {
+		fh, err := r.readFieldHeader()
+		if err != nil {
+			return err
+		}
+		switch fh.fieldId {
+		case 1:
+			err := v.Id.read(r)
+			if err != nil {
+				return err
+			}
+		case 2:
+			err := v.ScopeID.read(r)
+			if err != nil {
+				return err
+			}
+		case 3:
+			err := v.InputValue.read(r)
+			if err != nil {
+				return err
+			}
+		case 4:
+			err := v.Value.read(r)
+			if err != nil {
+				return err
+			}
+		case 5:
+			err := v.MaxDuration.read(r)
+			if err != nil {
+				return err
+			}
+		case 6:
+			err := v.Disabled.read(r)
+			if err != nil {
+				return err
+			}
+		case 7:
+			err := v.AccessibilityLabel.read(r)
+			if err != nil {
+				return err
+			}
+		case 8:
+			err := v.Frame.read(r)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 type Writeable interface {
 	write(*BinaryWriter) error
 	writeTypeHeader(*BinaryWriter) error
@@ -28515,6 +28679,12 @@ func Unmarshal(src *BinaryReader) (Readable, error) {
 		return &v, nil
 	case 346:
 		var v OperateAction
+		if err := v.read(src); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case 347:
+		var v AudioRecorder
 		if err := v.read(src); err != nil {
 			return nil, err
 		}
@@ -34091,6 +34261,24 @@ func (v *CallOperate) IsZero() bool {
 	return v.Action.IsZero() && v.Ref.IsZero() && v.Text.IsZero()
 }
 
+func (v *AudioRecorder) reset() {
+	v.Id.reset()
+	v.ScopeID.reset()
+	v.InputValue.reset()
+	v.Value.reset()
+	v.MaxDuration.reset()
+	v.Disabled.reset()
+	v.AccessibilityLabel.reset()
+	v.Frame.reset()
+}
+
+func (v *AudioRecorder) IsZero() bool {
+	if v == nil {
+		return true
+	}
+	return v.Id.IsZero() && v.ScopeID.IsZero() && v.InputValue.IsZero() && v.Value.IsZero() && v.MaxDuration.IsZero() && v.Disabled.IsZero() && v.AccessibilityLabel.IsZero() && v.Frame.IsZero()
+}
+
 func (v *Box) writeTypeHeader(w *BinaryWriter) error {
 	if err := w.writeTypeHeader(record, 1); err != nil {
 		return err
@@ -36333,6 +36521,13 @@ func (v *CallOperate) writeTypeHeader(w *BinaryWriter) error {
 
 func (v *OperateAction) writeTypeHeader(w *BinaryWriter) error {
 	if err := w.writeTypeHeader(uvarint, 346); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *AudioRecorder) writeTypeHeader(w *BinaryWriter) error {
+	if err := w.writeTypeHeader(record, 347); err != nil {
 		return err
 	}
 	return nil

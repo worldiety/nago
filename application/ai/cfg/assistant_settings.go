@@ -28,6 +28,11 @@ import (
 // registered by [Enable] and lists the models all configured providers actually offer.
 const SourceAssistantModels = "nago.ai.assistant.models"
 
+// SourceAssistantTranscriptionModels is the context name the model picker of [AssistantSettings.Transcription] resolves
+// through. It is registered by [Enable] and lists [TranscriptionOff] and the models of all configured providers, which
+// turn speech into text.
+const SourceAssistantTranscriptionModels = "nago.ai.assistant.transcription.models"
+
 // SourceAssistantThinking is the context name the picker of the thinking effort of [AssistantSettings] resolves
 // through. It is registered by [Enable] and lists the [ThinkingChoices].
 const SourceAssistantThinking = "nago.ai.assistant.thinking"
@@ -96,6 +101,12 @@ type AssistantSettings struct {
 	WebSearch bool `json:"webSearch" label:"Websuche erlauben" section:"Web-Recherche" supportingText:"Der Assistent darf im Web suchen. Der Provider führt die Suche aus und rechnet sie zusätzlich zu den Tokens ab, die Suchanfragen verlassen die Anwendung. Ohne Wirkung bei Providern ohne Websuche, etwa einem lokalen Modell. Einzelne Assistenten einer Anwendung können davon abweichen."`
 
 	WebFetch bool `json:"webFetch" label:"Webseiten abrufen erlauben" section:"Web-Recherche" supportingText:"Der Assistent darf Webseiten und PDFs lesen, deren Adresse schon in der Unterhaltung steht: vom Benutzer geschrieben, von einem Werkzeug geliefert oder von der Websuche gefunden. Der Provider ruft sie ab, nicht die Anwendung. Einzelne Assistenten einer Anwendung können davon abweichen."`
+
+	// Transcription turns the speech of the users into text, and shows a microphone in the chat. It is a separate choice,
+	// because not every provider of a chat understands speech, like Anthropic. If empty, the first model is taken, whose
+	// id or name contains voxtral, whisper, transcribe, transcription or transkription, so that the microphone works out
+	// of the box, e.g. with the Nago AI Service or OpenAI. [TranscriptionOff] shows no microphone.
+	Transcription ModelChoice `json:"transcription" label:"Modell für Spracheingabe" section:"Spracheingabe" source:"nago.ai.assistant.transcription.models" supportingText:"Zeigt im Chat ein Mikrofon, mit dem sich Nachrichten diktieren lassen. Die Aufnahme geht an den gewählten Provider, der sie in Text umwandelt und zusätzlich abrechnet. Die Anwendung speichert sie nicht. Es darf ein anderer Provider sein als beim Standardmodell. Ist nichts gewählt, nimmt der Assistent das erste Modell, dessen Name Voxtral, Whisper, Transcribe, Transcription oder Transkription enthält. Bei Aus gibt es kein Mikrofon. Fehlt ein Provider in der Liste, wandelt er keine Sprache um oder ist nicht erreichbar."`
 }
 
 // ModelChoice identifies a model of a specific provider as "<provider id>/<model id>", see [NewModelChoice].
@@ -103,6 +114,9 @@ type AssistantSettings struct {
 // A value which does not start with a provider id is a bare model id, as stored before a provider could be
 // chosen. It is used unchanged by whichever provider offers that model, see [Assistant.Resolve].
 type ModelChoice string
+
+// TranscriptionOff is the choice of [AssistantSettings.Transcription], which shows no microphone.
+const TranscriptionOff ModelChoice = "off"
 
 // NewModelChoice combines a provider and one of its models. Provider ids are secret ids and never contain a
 // slash, while model ids may, e.g. "openai/gpt-4o" at OpenRouter.

@@ -236,6 +236,7 @@ in within the same tab never sees the assistant of the former user. On a small s
 | `Agents`             | the selectable personas with their system prompt, tools and model, usually exactly one   |
 | `History`            | persists conversations and offers the history                                            |
 | `FileUpload`, `UploadHint`, `OnAttach` | attachments, see [Attachments](#attachments)                           |
+| `Dictation`          | language, terms and duration of spoken messages, see [Dictate a message](#dictate-a-message) |
 | `AskUser`            | lets the model ask a clarifying question during a run                                    |
 | `DisableCurrentTime` | removes the built-in tool which tells the model the current date and time                |
 | `MaxTurns`           | bounds the steps of a run per question, default 128, see [Long runs](#long-runs)         |
@@ -332,10 +333,41 @@ The operator decides in the admin center under *Einstellungen* → *AI Assistant
 | *Assistent ausblenden*                   | hides the button on all pages without removing the provider               |
 | *Websuche erlauben*                      | the model may search the web, off by default                               |
 | *Webseiten abrufen erlauben*             | the model may read web pages and PDFs, off by default                      |
+| *Modell für Spracheingabe*               | turns the speech of the microphone in the chat into text, by default with the first model which is obviously one for speech; *Aus* removes the microphone, see [Dictate a message](#dictate-a-message) |
 
 An agent which sets its own model, token limit or thinking keeps it. The thinking counts against the maximum
 length of an answer; only on an older Claude model, whose thinking budget would leave no room for the answer, the
 provider raises the limit.
+
+## Dictate a message
+
+The chat shows a microphone, if one of the providers offers a [transcription model](#transcribe-speech). It works out of
+the box, e.g. with the [Nago AI Service](#nago-ai-service) or OpenAI: as long as the operator picks nothing under
+*Modell für Spracheingabe*, the first transcription model is taken whose id or name contains `voxtral`, `whisper`,
+`transcribe`, `transcription` or `transkription`. Any other model has to be picked. *Aus* removes the microphone.
+
+The list holds the transcription models of all providers, so the chat may run with one provider and the speech with
+another, e.g. because Anthropic transcribes none. The recordings go to that provider, which bills them apart from the
+chat. If a picked provider is removed, only the microphone disappears.
+
+While the user speaks, the [audio recorder](/docs/components/composite/audio_recorder/) takes the place of the
+buttons below the input field. After *Done*, the text is appended to the input field, where the user checks it and
+sends it; the chat never sends it by itself. AI Management does not keep the recording, and leaving the page
+while the text is recognized drops it. The microphone needs HTTPS or localhost.
+
+`AssistantOptions.Dictation` tells what your application knows about the speech:
+
+```go
+cfgai.AssistantOptions{
+	Dictation: cfgai.Dictation{
+		Keywords: []string{"Nago", "Wokoda"}, // spelled like this
+	},
+}
+```
+
+`Language` is empty by default and takes the locale of the window; `und` lets the model detect it. `MaxDuration` is
+5 minutes by default. A chat you wire yourself takes `uicompletion.ChatOptions.Dictation` with the transcriptions and
+the model.
 
 ## Tools and approvals
 

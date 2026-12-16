@@ -27424,6 +27424,175 @@ export enum OperateActionValues {
 	OperatePress = 4,
 }
 
+// AudioRecorder is a button, which records the microphone of the user. While it is active, it shows the elapsed time and the level instead, together with the buttons to discard or to finish the recording. The frontend uploads a finished recording as a single WAV file with 16 kHz, 16 bit and one channel to the upload endpoint, like a file of a [FileImportRequested]. Nothing is uploaded before the user finishes.
+export class AudioRecorder implements Writeable, Readable, Component {
+	// Id identifies the recorder within its window, and it is the receiver of the upload. A recording goes on, if the recorder moves to another place of the tree with the same Id.
+	public id?: Str;
+
+	// ScopeID is the scope, into which the recording is uploaded.
+	public scopeID?: Str;
+
+	// InputValue points to a boolean state, into which the frontend writes, whether the recorder is active. It is, from the click on its button until the recording has been uploaded or discarded, also while the browser asks for the permission or while the recorder shows, why it failed.
+	public inputValue?: Ptr;
+
+	// Value is, what the backend currently knows about InputValue. The frontend corrects it, if it differs, e.g. because a recording ended together with its former view.
+	public value?: Bool;
+
+	// MaxDuration is the longest recording. The frontend finishes it by itself then. Zero means no limit.
+	public maxDuration?: DurationSec;
+
+	// Disabled keeps the user from starting a recording. A running one can still be finished or discarded.
+	public disabled?: Bool;
+
+	// AccessibilityLabel names the button, which starts the recording. Empty shows a translated default.
+	public accessibilityLabel?: Str;
+
+	public frame?: Frame;
+
+	constructor(
+		id: Str | undefined = undefined,
+		scopeID: Str | undefined = undefined,
+		inputValue: Ptr | undefined = undefined,
+		value: Bool | undefined = undefined,
+		maxDuration: DurationSec | undefined = undefined,
+		disabled: Bool | undefined = undefined,
+		accessibilityLabel: Str | undefined = undefined,
+		frame: Frame | undefined = undefined
+	) {
+		this.id = id;
+		this.scopeID = scopeID;
+		this.inputValue = inputValue;
+		this.value = value;
+		this.maxDuration = maxDuration;
+		this.disabled = disabled;
+		this.accessibilityLabel = accessibilityLabel;
+		this.frame = frame;
+	}
+
+	read(reader: BinaryReader): void {
+		this.reset();
+		const fieldCount = reader.readByte();
+		for (let i = 0; i < fieldCount; i++) {
+			const fieldHeader = reader.readFieldHeader();
+			switch (fieldHeader.fieldId) {
+				case 1: {
+					this.id = readString(reader);
+					break;
+				}
+				case 2: {
+					this.scopeID = readString(reader);
+					break;
+				}
+				case 3: {
+					this.inputValue = readInt(reader);
+					break;
+				}
+				case 4: {
+					this.value = readBool(reader);
+					break;
+				}
+				case 5: {
+					this.maxDuration = readInt(reader);
+					break;
+				}
+				case 6: {
+					this.disabled = readBool(reader);
+					break;
+				}
+				case 7: {
+					this.accessibilityLabel = readString(reader);
+					break;
+				}
+				case 8: {
+					this.frame = new Frame();
+					this.frame.read(reader);
+					break;
+				}
+				default:
+					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
+			}
+		}
+	}
+
+	write(writer: BinaryWriter): void {
+		const fields = [
+			false,
+			this.id !== undefined,
+			this.scopeID !== undefined,
+			this.inputValue !== undefined,
+			this.value !== undefined,
+			this.maxDuration !== undefined,
+			this.disabled !== undefined,
+			this.accessibilityLabel !== undefined,
+			this.frame !== undefined && !this.frame.isZero(),
+		];
+		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
+		writer.writeByte(fieldCount);
+		if (fields[1]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 1);
+			writeString(writer, this.id!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[2]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 2);
+			writeString(writer, this.scopeID!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[3]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 3);
+			writeInt(writer, this.inputValue!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[4]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 4);
+			writeBool(writer, this.value!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[5]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 5);
+			writeInt(writer, this.maxDuration!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[6]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 6);
+			writeBool(writer, this.disabled!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[7]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 7);
+			writeString(writer, this.accessibilityLabel!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[8]) {
+			writer.writeFieldHeader(Shapes.RECORD, 8);
+			this.frame!.write(writer); // typescript linters cannot see, that we already checked this properly above
+		}
+	}
+
+	isZero(): boolean {
+		return (
+			this.id === undefined &&
+			this.scopeID === undefined &&
+			this.inputValue === undefined &&
+			this.value === undefined &&
+			this.maxDuration === undefined &&
+			this.disabled === undefined &&
+			this.accessibilityLabel === undefined &&
+			(this.frame === undefined || this.frame.isZero())
+		);
+	}
+
+	reset(): void {
+		this.id = undefined;
+		this.scopeID = undefined;
+		this.inputValue = undefined;
+		this.value = undefined;
+		this.maxDuration = undefined;
+		this.disabled = undefined;
+		this.accessibilityLabel = undefined;
+		this.frame = undefined;
+	}
+
+	writeTypeHeader(dst: BinaryWriter): void {
+		dst.writeTypeHeader(Shapes.RECORD, 347);
+		return;
+	}
+	isComponent(): void {}
+}
+
 // Function to marshal a Writeable object into a BinaryWriter
 export function marshal(dst: BinaryWriter, src: Writeable): void {
 	src.writeTypeHeader(dst);
@@ -28968,6 +29137,11 @@ export function unmarshal(src: BinaryReader): any {
 		}
 		case 346: {
 			const v = readInt(src) as OperateAction;
+			return v;
+		}
+		case 347: {
+			const v = new AudioRecorder();
+			v.read(src);
 			return v;
 		}
 	}

@@ -14,6 +14,10 @@ import { Ptr, ScopeID } from '@/shared/proto/nprotoc_gen';
 export class UploadRepository {
 	private readonly uploads = new Map<string, XMLHttpRequest>();
 
+	/**
+	 * fetchUpload sends the file and resolves, when it ended in any way. A quiet upload does not show up among the
+	 * running uploads, because whoever started it shows the progress itself.
+	 */
 	fetchUpload(
 		file: File,
 		uploadId: string,
@@ -22,12 +26,13 @@ export class UploadRepository {
 		uploadProgressCallback: UploadProgressCallback,
 		uploadFinishedCallback: UploadFinishedCallback,
 		uploadAbortedCallback: UploadAbortedCallback,
-		uploadFailedCallback: UploadFailedCallback
+		uploadFailedCallback: UploadFailedCallback,
+		quiet = false
 	): Promise<void> {
 		const formData = new FormData();
 		formData.append(file.name, file, file.name);
 
-		uploadProgressManager.addUpload(uploadId, file.name, file.size);
+		if (!quiet) uploadProgressManager.addUpload(uploadId, file.name, file.size);
 
 		return new Promise<void>((resolve) => {
 			const request = new XMLHttpRequest();

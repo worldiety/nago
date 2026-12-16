@@ -237,6 +237,24 @@
 		"hiddenBefore": "{n} davor",
 		"hiddenAfter": "{n} danach"
 	},
+	"audioRecorder": {
+		"record": "Diktieren",
+		"recording": "Aufnahme läuft",
+		"finish": "Fertig",
+		"discard": "Verwerfen",
+		"close": "Schließen",
+		"retry": "Erneut senden",
+		"starting": "Das Mikrofon wird geöffnet …",
+		"uploading": "Die Aufnahme wird übertragen … {0} %",
+		"notAllowed": "Kein Zugriff auf das Mikrofon. Bitte erlauben Sie das Mikrofon für diese Seite im Browser und in den Einstellungen des Geräts.",
+		"notFound": "Kein Mikrofon gefunden.",
+		"notReadable": "Das Mikrofon lässt sich nicht starten. Vermutlich nutzt eine andere App es gerade.",
+		"insecureContext": "Das Mikrofon ist nur über HTTPS oder localhost verfügbar.",
+		"notSupported": "Dieser Browser unterstützt keinen Zugriff auf das Mikrofon.",
+		"silent": "Das Mikrofon hat keinen Ton geliefert. Vielleicht ist es stummgeschaltet, oder der Browser verwendet ein anderes.",
+		"upload": "Die Aufnahme konnte nicht übertragen werden.",
+		"unknown": "Das Mikrofon lässt sich nicht starten: {0}"
+	},
 	"qrCodeReader": {
 		"notAllowed": "Kein Zugriff auf die Kamera. Bitte erlauben Sie die Kamera für diese Seite im Browser und in den Einstellungen des Geräts.",
 		"notFound": "Keine Kamera gefunden.",

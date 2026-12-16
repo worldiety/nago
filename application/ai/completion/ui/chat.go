@@ -165,6 +165,11 @@ type ChatOptions struct {
 	// [OnAttach]. With it, the upload button is shown even if the provider has no Files capability. Optional.
 	OnAttach OnAttach
 
+	// Dictation shows a microphone next to the input, with which the user speaks a message. The text is put into the
+	// input field and is not sent, until the user does so. The recording goes to the provider of the
+	// Transcriptions and is billed by it. Optional; nil shows no microphone.
+	Dictation *DictationOptions
+
 	// AskUser hooks the built-in ask_user clarification tool into every turn, letting the model ask the user
 	// a question mid-run. The run suspends until the user answered; with History the question survives
 	// closing the chat, navigating away and server restarts.
@@ -381,6 +386,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 
 		alert.ShowBannerError(wnd, err)
 	}
+	microphone := newDictation(wnd, opts.Dictation, prompt, notice, showTurnError)
 	// cancelRun stops the run in flight (the stop button); runGen tells the events of an earlier run apart from
 	// the current one, because background tasks may still report after their run ended.
 	cancelRun := core.AutoState[context.CancelFunc](wnd)
@@ -1001,7 +1007,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		question := strings.TrimSpace(prompt.Get())
 		// A turn needs either text or at least one attached file.
 		stagedFiles := staged.Get()
-		if (question == "" && len(stagedFiles) == 0) || busy.Get() || pending.Get() != nil {
+		if (question == "" && len(stagedFiles) == 0) || busy.Get() || pending.Get() != nil || microphone.active() {
 			return
 		}
 
@@ -1332,27 +1338,32 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		if uploadEnabled {
 			chips = stagedChips(staged, busy.Get())
 		}
+		mic := microphone.view(busy.Get())
 
 		footer = ui.VStack(
 			ui.If(busy.Get(), busyLine(busyLabel)),
 			ui.If(notice.Get() != turnNotice{}, noticeView(notice.Get())),
 			ui.If(chips != nil, chips),
 			ui.TextField("Nachricht", prompt.Get()).
+				ID(microphone.inputID()).
 				InputValue(prompt).
 				Lines(2).
 				FullWidth().
-				Disabled(busy.Get()).
+				// the spoken text is appended to what is there, so nothing must be typed meanwhile
+				Disabled(busy.Get() || microphone.transcribing()).
 				KeydownEnter(submit),
-			ui.HStack(
+			// the microphone takes the whole row, as long as it is active
+			ui.IfElse(microphone.active(), ui.HStack(mic).FullWidth(), ui.HStack(
 				ui.If(uploadEnabled, uploadButton(wnd, staged, busy.Get(), pickCheck)),
 				ui.Spacer(),
+				mic,
 				// The keys keep a click, which refers to a former tree: the field sends its value when it loses the
 				// focus right before the click on "Senden", and a running answer renders the window all the time.
 				ui.IfElse(busy.Get(),
 					ui.SecondaryButton(stop).PreIcon(icons.Stop).Title("Stopp").Enabled(cancelRun.Get() != nil || attached.Get() != nil).Key("stop", prompt.ID()),
 					ui.SecondaryButton(submit).PreIcon(icons.PaperPlane).Title("Senden").Key("send", prompt.ID()),
 				),
-			).Gap(ui.L8).FullWidth().Alignment(ui.Center),
+			).Gap(ui.L8).FullWidth().Alignment(ui.Center)),
 			// below the buttons, a narrow panel would squeeze it between them
 			ui.If(uploadEnabled && opts.UploadHint != "", ui.Text(opts.UploadHint).Font(ui.Small)),
 		).Gap(ui.L8).FullWidth().Alignment(ui.Leading)
