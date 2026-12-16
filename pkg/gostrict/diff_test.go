@@ -37,6 +37,7 @@ import (
 	"go.wdy.de/nago/pkg/gostrict/internal/examples/money"
 	"go.wdy.de/nago/pkg/gostrict/internal/examples/orders"
 	"go.wdy.de/nago/pkg/gostrict/internal/examples/physics"
+	"go.wdy.de/nago/pkg/gostrict/internal/examples/places"
 	"go.wdy.de/nago/pkg/gostrict/internal/examples/shapes"
 	"go.wdy.de/nago/pkg/gostrict/internal/examples/sounds"
 	"go.wdy.de/nago/pkg/gostrict/internal/examples/spin"
@@ -96,6 +97,7 @@ var exports = map[string]gostrict.Funcs{
 	"iters":        native.Reflect(map[string]any{"FirstOver": iters.FirstOver, "Live": iters.Live, "Nested": iters.Nested, "Sum": iters.Sum, "Switch": iters.Switch}),
 	"money":        native.Reflect(map[string]any{"Calc": money.Calc, "Factorial": money.Factorial, "Ints": money.Ints, "Invoice": money.Invoice, "Limits": money.Limits, "Parse": money.Parse, "Round": money.Round, "Scales": money.Scales, "Zeros": money.Zeros}),
 	"orders":       native.Reflect(map[string]any{"NewGame": orders.NewGame, "Snapshot": orders.Snapshot, "Step": orders.Step, "Summarize": orders.Summarize}),
+	"places":       native.Reflect(map[string]any{"Declared": places.Declared, "Fields": places.Fields, "Globals": places.Globals, "Loops": places.Loops, "Methods": places.Methods, "Once": places.Once, "Targets": places.Targets}),
 	"physics":      native.Reflect(map[string]any{"Simulate": physics.Simulate, "Speed": physics.Speed}),
 	"shapes":       native.Reflect(map[string]any{"Area": shapes.Area, "ColorName": shapes.ColorName, "Largest": shapes.Largest, "NewCanvas": shapes.NewCanvas, "OnEvent": shapes.OnEvent, "Scale": shapes.Scale, "Summary": shapes.Summary}),
 	"sounds":       native.Reflect(map[string]any{"Beat": sounds.Beat, "Mute": sounds.Mute, "Setup": sounds.Setup, "Shoot": sounds.Shoot, "Toggle": sounds.Toggle}),
@@ -157,6 +159,13 @@ func TestDifferential(t *testing.T) {
 		{"funcs", "Branches", []any{int32(6)}},
 		{"funcs", "Methods", []any{int32(2)}},
 		{"funcs", "Methods", []any{int32(6)}},
+		{"places", "Fields", []any{int32(3)}},
+		{"places", "Declared", []any{int32(3)}},
+		{"places", "Targets", []any{int32(4)}},
+		{"places", "Loops", []any{int32(3)}},
+		{"places", "Methods", []any{int32(5)}},
+		{"places", "Once", []any{int32(4)}},
+		{"places", "Globals", []any{int32(5)}},
 		{"core", "Pairs", []any{int32(21)}},
 		{"core", "Ranges", []any{int32(10)}},
 		{"core", "Equal", []any{1.5, 2.5}},

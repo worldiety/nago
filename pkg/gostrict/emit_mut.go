@@ -15,10 +15,11 @@ import (
 
 // A struct has value semantics, so the translated code copies it, wherever Go copies it. The copy is only
 // observable, if the program changes a value in place: by assigning a field, also through a pointer or a chain
-// of fields like a.b.c = v, or by assigning the value of a pointer like *p = v. A struct type, whose values the
-// whole program never changes, is immutable: its values are shared instead of copied, e.g. a style in a package
-// variable, which each cell of a table refers to. So the values of immutable types also keep their identity, when
-// they cross the boundary, which an engine uses to convert a shared value once.
+// of fields like a.b.c = v, by assigning the value of a pointer like *p = v, or by a method with a pointer receiver
+// of a field like a.b.Inc(), which changes b and thus a. A struct type, whose values the whole program never changes,
+// is immutable: its values are shared instead of copied, e.g. a style in a package variable, which each cell of a
+// table refers to. So the values of immutable types also keep their identity, when they cross the boundary, which an
+// engine uses to convert a shared value once.
 
 // mutation is the result of the analysis of the whole program.
 type mutation struct {
@@ -26,6 +27,15 @@ type mutation struct {
 	changed map[*types.TypeName]bool
 	// all is set, if the program changes a value of a type parameter, which may be any struct
 	all bool
+	// addressed are the fields, whose address a method with a pointer receiver takes
+	addressed []addressedField
+}
+
+// addressedField is a field of a struct type, whose values change with those of the struct types along x, e.g. the
+// field b of a in a.b.Inc().
+type addressedField struct {
+	info *types.Info
+	x    *ast.SelectorExpr
 }
 
 // analyzeMutation finds the struct types, whose values the packages of the subset change in place.
@@ -48,6 +58,10 @@ func analyzeMutation(prog *Program) *mutation {
 					}
 				case *ast.IncDecStmt:
 					m.target(p.Info, n.X)
+				case *ast.SelectorExpr:
+					if x, ok := ast.Unparen(n.X).(*ast.SelectorExpr); ok && pointerMethod(p.Info, n) {
+						m.addressed = append(m.addressed, addressedField{p.Info, x})
+					}
 				case *ast.RangeStmt:
 					if n.Tok == token.ASSIGN {
 						for _, x := range []ast.Expr{n.Key, n.Value} {
@@ -59,6 +73,15 @@ func analyzeMutation(prog *Program) *mutation {
 				}
 				return true
 			})
+		}
+	}
+	// a changed type changes the types with such a field of it, which may be fields of others themselves
+	for n := -1; n != len(m.changed); {
+		n = len(m.changed)
+		for _, a := range m.addressed {
+			if t := a.info.TypeOf(a.x); isStruct(t) && !m.immutable(t) {
+				m.target(a.info, a.x)
+			}
 		}
 	}
 	return m

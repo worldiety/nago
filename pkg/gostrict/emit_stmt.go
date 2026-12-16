@@ -727,6 +727,12 @@ func (c *fnCtx) forStmt(s *ast.ForStmt, label string) {
 	if s.Post != nil {
 		post = c.simpleExpr(s.Post)
 	}
+	if copies := c.iterationCopies(s); len(copies) > 0 {
+		if post != "" {
+			copies = append(copies, post)
+		}
+		post = strings.Join(copies, ", ")
+	}
 
 	c.line("%sfor (%s; %s; %s) {", c.labelPrefix(label), init, cond, post)
 	c.push(target{kind: targetLoop, label: label, js: jsLabel(label)})
@@ -738,6 +744,31 @@ func (c *fnCtx) forStmt(s *ast.ForStmt, label string) {
 		c.ind--
 		c.line("}")
 	}
+}
+
+// iterationCopies returns the assignments, which give each iteration structs of its own in the variables of the for
+// statement. JavaScript creates new variables for each iteration before the post statement, like Go, but a variable
+// with a struct refers to the same object then, which a function literal of an earlier iteration or a pointer from a
+// method with a pointer receiver still shows. Other variables need no copy.
+func (c *fnCtx) iterationCopies(s *ast.ForStmt) []string {
+	init, ok := s.Init.(*ast.AssignStmt)
+	if !ok || init.Tok != token.DEFINE {
+		return nil
+	}
+	var res []string
+	for _, l := range init.Lhs {
+		id := l.(*ast.Ident)
+		obj := c.info.Defs[id]
+		if obj == nil || id.Name == "_" {
+			continue
+		}
+		name := c.local(obj)
+		cp := c.e.clone(name, c.sub(obj.Type()))
+		if cp != name && (c.captured == nil || c.captured[obj] || addressedIn(c.info, s, obj)) {
+			res = append(res, name+" = "+cp)
+		}
+	}
+	return res
 }
 
 // simpleExpr translates the post statement of a for loop into an expression.

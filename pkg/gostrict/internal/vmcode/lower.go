@@ -157,6 +157,8 @@ func (c *compiler) compile() {
 				g := c.global(v)
 				lhs = append(lhs, &lGlobal{t: g.t, g: g})
 			}
+			// the function literals of the value share their variables like those of a function
+			l.cells = cellsOf(p.Info, ini.Rhs)
 			var rhs []expr
 			if len(ini.Lhs) == 1 {
 				rhs = []expr{l.val(ini.Rhs, lhs[0].ltyp())}
@@ -377,7 +379,6 @@ func (c *compiler) funcFor(fn *types.Func, recvArgs, targs []types.Type) *Func {
 	c.queue = append(c.queue, func() {
 		decl := d.decl
 		l.cells = cellsOf(d.pkg.Info, decl.Body)
-		addressed(d.pkg.Info, decl.Body, l.cells)
 		var names []*ast.Ident
 		if decl.Recv != nil {
 			names = append(names, fieldNames(decl.Recv)...)
@@ -508,7 +509,7 @@ func (l *fnLower) stmt(s ast.Stmt, label string) {
 		if t.kind == kF64 {
 			one.n = math.Float64bits(1)
 		}
-		lv := l.lvalue(s.X, false)
+		lv := l.lvalue(s.X, true)
 		l.emit(&sAssign{lhs: []lval{lv}, rhs: []expr{l.arith(s.Pos(), op, l.read(lv), one, t)}})
 	case *ast.DeclStmt:
 		g := s.Decl.(*ast.GenDecl)

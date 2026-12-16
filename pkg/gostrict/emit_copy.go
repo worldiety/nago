@@ -18,7 +18,7 @@ import (
 // then passes the struct itself.
 
 // readonlyInfo tells, which parameters and whether the receiver of a function are only read: the function does not
-// assign them or their fields, does not call a method with a pointer receiver on them and does not refer to them
+// assign them or their fields, does not select a method with a pointer receiver of them and does not refer to them
 // in a function literal, which could outlive the call. Wherever such a parameter is assigned to another variable,
 // stored or returned, the translated code copies it anyway.
 type readonlyInfo struct {
@@ -77,8 +77,8 @@ func (e *emitter) readonly(fn *types.Func) readonlyInfo {
 	return info
 }
 
-// writtenObjects returns the objects of objs, which the body assigns, calls a method with a pointer receiver on or
-// refers to in a function literal.
+// writtenObjects returns the objects of objs, which the body assigns, selects a method with a pointer receiver of,
+// also without a call like f := p.Inc, or refers to in a function literal.
 func writtenObjects(info *types.Info, body *ast.BlockStmt, objs map[types.Object]bool) map[types.Object]bool {
 	res := map[types.Object]bool{}
 	mark := func(x ast.Expr) {
@@ -112,15 +112,9 @@ func writtenObjects(info *types.Info, body *ast.BlockStmt, objs map[types.Object
 					mark(n.Value)
 				}
 			}
-		case *ast.CallExpr:
-			if se, ok := ast.Unparen(n.Fun).(*ast.SelectorExpr); ok {
-				if sel := info.Selections[se]; sel != nil && sel.Kind() == types.MethodVal {
-					if fn, ok := sel.Obj().(*types.Func); ok {
-						if _, ptr := fn.Origin().Signature().Recv().Type().(*types.Pointer); ptr {
-							mark(se.X)
-						}
-					}
-				}
+		case *ast.SelectorExpr:
+			if pointerMethod(info, n) {
+				mark(n.X)
 			}
 		}
 		return true
@@ -191,6 +185,33 @@ func capturedObjects(info *types.Info, body *ast.BlockStmt) map[types.Object]boo
 		return false
 	})
 	return res
+}
+
+// addressedIn tells, whether n selects a method with a pointer receiver of the variable or of a field of it, also
+// without a call, like f := p.Get. The method may keep the pointer.
+func addressedIn(info *types.Info, n ast.Node, obj types.Object) bool {
+	found := false
+	ast.Inspect(n, func(n ast.Node) bool {
+		if se, ok := n.(*ast.SelectorExpr); ok && pointerMethod(info, se) && rootObject(info, se.X) == obj {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// pointerMethod tells, whether the selector is a method with a pointer receiver.
+func pointerMethod(info *types.Info, se *ast.SelectorExpr) bool {
+	sel := info.Selections[se]
+	if sel == nil || sel.Kind() != types.MethodVal {
+		return false
+	}
+	fn, ok := sel.Obj().(*types.Func)
+	if !ok {
+		return false
+	}
+	_, ptr := fn.Origin().Signature().Recv().Type().(*types.Pointer)
+	return ptr
 }
 
 // argVal translates an argument for the parameter i of fn, which needs no copy, if fn only reads it.

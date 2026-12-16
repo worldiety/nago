@@ -130,6 +130,13 @@ func Reassigned(in Plain) {
 		use(b.N) // want GS046
 		return nil
 	})
+	var v Box
+	inc := v.Inc
+	hdr.Send(func(d hdr.Done) error {
+		use(v.N) // want GS046
+		return nil
+	})
+	inc()
 }
 
 func NamedResult() (r string) {

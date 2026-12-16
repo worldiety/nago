@@ -270,8 +270,8 @@ func (l *fnLower) typeSwitch(s *ast.TypeSwitchStmt, label string) {
 
 // addressed returns the variables, whose address a call of a method with a pointer receiver takes implicitly, e.g.
 // b.Inc() or p.A.Inc() of variables b and p of struct types. They live in cells, which are their addresses.
-func addressed(info *types.Info, body *ast.BlockStmt, res map[types.Object]bool) {
-	ast.Inspect(body, func(n ast.Node) bool {
+func addressed(info *types.Info, n ast.Node, res map[types.Object]bool) {
+	ast.Inspect(n, func(n ast.Node) bool {
 		se, ok := n.(*ast.SelectorExpr)
 		if !ok {
 			return true
@@ -287,25 +287,8 @@ func addressed(info *types.Info, body *ast.BlockStmt, res map[types.Object]bool)
 		if _, ok := info.TypeOf(se.X).Underlying().(*types.Pointer); ok {
 			return true
 		}
-		// the root of the fields, unless a pointer is on the way
-		x := ast.Unparen(se.X)
-		for {
-			s, ok := x.(*ast.SelectorExpr)
-			if !ok {
-				break
-			}
-			if fs := info.Selections[s]; fs == nil || fs.Kind() != types.FieldVal || fs.Indirect() {
-				return true
-			}
-			if _, ok := info.TypeOf(s.X).Underlying().(*types.Pointer); ok {
-				return true
-			}
-			x = ast.Unparen(s.X)
-		}
-		if id, ok := x.(*ast.Ident); ok {
-			if v, ok := info.Uses[id].(*types.Var); ok && v.Parent() != v.Pkg().Scope() {
-				res[v] = true
-			}
+		if v := rootVar(info, se.X); v != nil {
+			res[v] = true
 		}
 		return true
 	})

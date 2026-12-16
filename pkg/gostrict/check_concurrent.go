@@ -106,7 +106,7 @@ func (c *checker) isNamedResult(v *types.Var) bool {
 
 // concurrentWrites returns the first position, which writes a local variable or a field of it after its declaration,
 // by the variables of the package: an assignment, ++ or --, the range clause of an assignment or a method with a
-// pointer receiver, which changes the variable.
+// pointer receiver, which changes the variable, when it is called, also as a value like f := b.Inc.
 func (c *checker) concurrentWrites() map[types.Object]token.Pos {
 	if c.writes != nil {
 		return c.writes
@@ -138,15 +138,9 @@ func (c *checker) concurrentWrites() map[types.Object]token.Pos {
 					mark(n.Key)
 					mark(n.Value)
 				}
-			case *ast.CallExpr:
-				if se, ok := ast.Unparen(n.Fun).(*ast.SelectorExpr); ok {
-					if sel := c.info.Selections[se]; sel != nil && sel.Kind() == types.MethodVal {
-						if m, ok := sel.Obj().(*types.Func); ok {
-							if _, ptr := m.Origin().Signature().Recv().Type().(*types.Pointer); ptr {
-								mark(se.X)
-							}
-						}
-					}
+			case *ast.SelectorExpr:
+				if pointerMethod(c.info, n) {
+					mark(n.X)
 				}
 			}
 			return true

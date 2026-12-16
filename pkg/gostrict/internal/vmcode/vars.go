@@ -19,9 +19,10 @@ import (
 // and its literals share; any other captured variable is copied, when the literal is evaluated. A cell is created by
 // the declaration of its variable, so that each iteration of a loop has its own variable, like in Go 1.22.
 
-// cellsOf returns the variables of a function, which need a cell: those, which a function literal or the body of a
-// range over an iterator uses and which are assigned after their declaration.
-func cellsOf(info *types.Info, body *ast.BlockStmt) map[types.Object]bool {
+// cellsOf returns the variables of n, the body of a function or the value of a package variable, which need a cell:
+// those, which a function literal or a range over an iterator uses and which, or whose fields, are assigned after
+// their declaration, and those, whose address a method takes, see addressed.
+func cellsOf(info *types.Info, n ast.Node) map[types.Object]bool {
 	captured := map[types.Object]bool{}
 	assigned := map[types.Object]bool{}
 	var inner func(n ast.Node, from, to token.Pos)
@@ -37,24 +38,30 @@ func cellsOf(info *types.Info, body *ast.BlockStmt) map[types.Object]bool {
 		})
 	}
 	target := func(x ast.Expr) {
-		if id, ok := ast.Unparen(x).(*ast.Ident); ok {
-			if obj := info.Uses[id]; obj != nil {
-				assigned[obj] = true
-			}
+		// p.A = x assigns p, unless p is a pointer
+		if v := rootVar(info, x); v != nil {
+			assigned[v] = true
 		}
 	}
-	ast.Inspect(body, func(n ast.Node) bool {
+	ast.Inspect(n, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.FuncLit:
 			inner(n.Body, n.Pos(), n.End())
 		case *ast.RangeStmt:
-			if rangeOverFunc(info, n) {
+			overFunc := rangeOverFunc(info, n)
+			if overFunc {
 				inner(n.Body, n.Pos(), n.End())
 			}
 			if n.Tok == token.ASSIGN {
-				target(n.Key)
-				if n.Value != nil {
-					target(n.Value)
+				for _, x := range []ast.Expr{n.Key, n.Value} {
+					if x == nil {
+						continue
+					}
+					target(x)
+					if overFunc {
+						// the function of the body assigns it, see rangeFunc
+						inner(x, n.Pos(), n.End())
+					}
 				}
 			}
 		case *ast.AssignStmt:
@@ -73,7 +80,30 @@ func cellsOf(info *types.Info, body *ast.BlockStmt) map[types.Object]bool {
 			cells[v] = true
 		}
 	}
+	addressed(info, n, cells)
 	return cells
+}
+
+// rootVar returns the local variable, which holds x: x itself or a struct, in which x is a field, also over several
+// fields. It returns nil for anything else, e.g. for a field of the struct, which a pointer refers to.
+func rootVar(info *types.Info, x ast.Expr) *types.Var {
+	for {
+		switch e := ast.Unparen(x).(type) {
+		case *ast.Ident:
+			v, ok := info.Uses[e].(*types.Var)
+			if !ok || v.Parent() == v.Pkg().Scope() {
+				return nil
+			}
+			return v
+		case *ast.SelectorExpr:
+			if sel := info.Selections[e]; sel == nil || sel.Kind() != types.FieldVal || sel.Indirect() {
+				return nil
+			}
+			x = e.X
+		default:
+			return nil
+		}
+	}
 }
 
 // rangeOverFunc tells, whether the range calls an iterator with its body, unlike a range over the methods of
