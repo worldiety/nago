@@ -8,14 +8,15 @@
 -->
 
 <script lang="ts" setup>
-import { computed, inject, onMounted, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import HideIcon from '@/assets/svg/hide.svg';
 import RevealIcon from '@/assets/svg/reveal.svg';
 import InputWrapper from '@/components/shared/InputWrapper.vue';
 import { frameCSS } from '@/components/shared/frame';
 import { inputWrapperStyleFrom } from '@/components/shared/inputWrapperStyle';
+import { TextFieldSync } from '@/components/shared/textFieldSync';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
-import { nextRID } from '@/eventhandling';
+import { nextRID, renderedRID } from '@/eventhandling';
 import { PasswordField, UpdateStateValueRequested } from '@/shared/proto/nprotoc_gen';
 import { PRE_SUBMIT_GROUP, PreSubmitGroup } from '@/components/form/preSubmitGroup';
 import { randomID } from '@/components/shared/util';
@@ -33,29 +34,55 @@ const preSubmitGroup = inject<PreSubmitGroup | null>(PRE_SUBMIT_GROUP, null);
 
 const revealed = ref(props.ui.revealed);
 const passwordInput = ref<HTMLElement | undefined>();
-const inputValue = ref<string>(props.ui.value ? props.ui.value : '');
+const inputValue = ref<string>(props.ui.value ?? '');
 let timer: number = 0;
+// unmounting tells a focusout caused by our own removal apart from the user really leaving the field.
+let unmounting = false;
+// sync decides, whether a server rendering replaces the input or the text typed by the user wins, see TextFieldSync.
+const sync = new TextFieldSync(inputValue.value, props.ui.inputValue);
 
 const frameStyles = computed<string>(() => {
 	return frameCSS(props.ui.frame).join(';');
 });
 
-watch(
-	() => props.ui.value,
-	(newValue) => {
-		inputValue.value = newValue || '';
-	}
-);
-
+/**
+ * Adopts values coming from the server, unless the user has typed something, which the server does not know yet, or the
+ * rendering may have been made before the server received what we have sent last, see TextFieldSync and UiTextField.
+ * The protocol does not transmit an empty value, which thus arrives as undefined.
+ *
+ * A stack reuses this instance for whichever field moves to its place. It then starts like a new one, and text which
+ * has not been transmitted yet is dropped like the text of a removed field.
+ */
 watch(
 	() => props.ui,
 	(newValue) => {
-		inputValue.value = newValue.value || '';
+		const serverValue = newValue.value ?? '';
+		if (
+			!sync.rebind(newValue.inputValue, serverValue) &&
+			!sync.adopt(inputValue.value, serverValue, renderedRID())
+		) {
+			return;
+		}
+
+		clearTimeout(timer);
+		inputValue.value = serverValue;
 	}
 );
 
 function submitInputValue(force: boolean): void {
-	if (inputValue.value == props.ui.value) {
+	// Removing the focused input makes the browser emit a focusout. Sending then would write the password back into a
+	// state, which the server has just emptied, e.g. after a login.
+	if (unmounting) {
+		return;
+	}
+
+	// Any pending debounce is obsolete from here on: either we send right now ourselves, or the server already has
+	// or is about to have the value. Would it fire later, the server would take the same value for another input.
+	clearTimeout(timer);
+
+	// Compared with what has been sent and not with props.ui.value, which still lags behind while a transmitted
+	// value is on its way.
+	if (!sync.hasUnsentInput(inputValue.value)) {
 		return;
 	}
 
@@ -64,12 +91,19 @@ function submitInputValue(force: boolean): void {
 	nextRID();
 
 	if (force || props.ui.debounce?.disabled) {
-		serviceAdapter.sendEvent(new UpdateStateValueRequested(props.ui.inputValue, 0, nextRID(), inputValue.value));
-
+		sendInputValue();
 		return;
 	}
 
 	debouncedInput();
+}
+
+function sendInputValue(functionPointer: number = 0): void {
+	const rid = nextRID();
+	serviceAdapter.sendEvent(
+		new UpdateStateValueRequested(props.ui.inputValue, functionPointer, rid, inputValue.value)
+	);
+	sync.sent(inputValue.value, rid);
 }
 
 function deserializeGoDuration(durationInNanoseconds: number): number {
@@ -85,11 +119,7 @@ function debouncedInput() {
 
 	clearTimeout(timer);
 	timer = window.setTimeout(() => {
-		if (inputValue.value == props.ui.value) {
-			return;
-		}
-
-		serviceAdapter.sendEvent(new UpdateStateValueRequested(props.ui.inputValue, 0, nextRID(), inputValue.value));
+		if (sync.hasUnsentInput(inputValue.value)) sendInputValue();
 	}, debounceTime);
 }
 
@@ -100,9 +130,7 @@ function handleKeydownEnter(event: Event) {
 	// Like the text field, the enter carries the typed value, so that the callback sees it, even if the debounce has
 	// not sent it yet. The server calls the callback also without a state.
 	clearTimeout(timer); // cancel any debounced follow up event
-	serviceAdapter.sendEvent(
-		new UpdateStateValueRequested(props.ui.inputValue, props.ui.keydownEnter, nextRID(), inputValue.value)
-	);
+	sendInputValue(props.ui.keydownEnter);
 }
 
 function toggleRevealed(): void {
@@ -117,6 +145,11 @@ watch(
 
 onMounted(() => {
 	if (preSubmitGroup) preSubmitGroup.join(() => submitInputValue(true));
+});
+
+onBeforeUnmount(() => {
+	unmounting = true;
+	clearTimeout(timer);
 });
 </script>
 
