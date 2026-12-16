@@ -101,6 +101,38 @@ describe('TextFieldSync', () => {
 		assert.equal(sync.adopt('typed', 'b', 0), false);
 	});
 
+	test('a moved field goes on with the input, which has not been sent yet', () => {
+		// the server inserts a view in front of the field, so that a new one is created for the same state
+		const removed = new TextFieldSync('a', 11);
+		const moved = new TextFieldSync('a', 11);
+		removed.handOver('ab');
+		assert.equal(new TextFieldSync('', 12).takeOver(), undefined); // another state
+		assert.equal(moved.takeOver(), 'ab');
+		assert.equal(moved.hasUnsentInput('ab'), true);
+		assert.equal(moved.takeOver(), undefined); // only once
+	});
+
+	test('a field, which has sent its input, hands over nothing', () => {
+		const removed = new TextFieldSync('', 11);
+		removed.sent('ab', 3);
+		removed.handOver('ab');
+		assert.equal(new TextFieldSync('', 11).takeOver(), undefined);
+	});
+
+	test('the input of a removed field is dropped with its rendering', async () => {
+		// a dialog is closed while the debounce runs and opened again later
+		new TextFieldSync('', 11).handOver('ab');
+		await Promise.resolve();
+		assert.equal(new TextFieldSync('', 11).takeOver(), undefined);
+	});
+
+	test('fields without a state do not share their input', () => {
+		new TextFieldSync('').handOver('ab');
+		new TextFieldSync('', 0).handOver('ab');
+		assert.equal(new TextFieldSync('').takeOver(), undefined);
+		assert.equal(new TextFieldSync('', 0).takeOver(), undefined);
+	});
+
 	test('a rendering carrying the sent value ends the flight without an answer of its own', () => {
 		// e.g. enter without a change, which the server does not answer with a rendering of its rid
 		const sync = new TextFieldSync('a');

@@ -7,6 +7,9 @@
  * SPDX-License-Identifier: Custom-License
  */
 
+// handedOver holds the unsent input of removed text fields by their state, see TextFieldSync.handOver.
+const handedOver = new Map<number, string>();
+
 /**
  * TextFieldSync decides, whether a text field adopts the value of a server rendering or keeps the text the user has
  * typed. All values are parsed values, i.e. in the representation which is transmitted to the server.
@@ -98,5 +101,37 @@ export class TextFieldSync {
 		this.inFlight = 0;
 		this.anchor = serverValue;
 		return true;
+	}
+
+	/**
+	 * handOver must be called, when a rendering removes the text field, which must not transmit anything afterwards:
+	 * the server may have discarded the value together with the field, e.g. of a closed dialog, and would get it back.
+	 *
+	 * However, a rendering, which only moves a text field to another place of the tree, also removes it and creates a
+	 * new one for the same state. That one goes on with the unsent input, see takeOver. If there is none, the input is
+	 * dropped.
+	 */
+	handOver(input: string): void {
+		const state = this.state;
+		if (!state || !this.hasUnsentInput(input)) {
+			return;
+		}
+
+		handedOver.set(state, input);
+		// vue applies a rendering including the mounted and updated hooks at once, thus before any microtask
+		queueMicrotask(() => handedOver.delete(state));
+	}
+
+	/**
+	 * takeOver returns the unsent input of a text field with the same state, which the current rendering has removed.
+	 */
+	takeOver(): string | undefined {
+		if (!this.state) {
+			return undefined;
+		}
+
+		const input = handedOver.get(this.state);
+		handedOver.delete(this.state);
+		return input;
 	}
 }

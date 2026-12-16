@@ -8,7 +8,7 @@
 -->
 
 <script lang="ts" setup>
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue';
 import CloseIcon from '@/assets/svg/close.svg';
 import UiGeneric from '@/components/UiGeneric.vue';
 import InputWrapper from '@/components/shared/InputWrapper.vue';
@@ -311,6 +311,11 @@ function onTextareaInput(force: boolean) {
 }
 
 function submitInputValue(force: boolean, functionPointer: number = 0): void {
+	// a removed field never sends, neither by its focusout, see onFocusOut, nor by the submit of its form
+	if (unmounting) {
+		return;
+	}
+
 	putValueInRange();
 
 	// Any pending debounce is obsolete from here on: either we send right now ourselves, or the server already has
@@ -415,13 +420,9 @@ function onInputFocus() {
  * text back in, so the next rendering shows it again.
  *
  * onBeforeUnmount is guaranteed to run before the DOM node is detached and therefore before that focusout, which
- * makes it a reliable discriminator.
+ * makes it a reliable discriminator, see submitInputValue.
  */
 function onFocusOut(): void {
-	if (unmounting) {
-		return;
-	}
-
 	inputValue.value = formatValue(inputValue.value);
 	submitInputValue(true);
 }
@@ -528,10 +529,29 @@ watch(
 watch(inputValue, () => nextTick(resizeTextarea));
 onBeforeUnmount(() => {
 	unmounting = true;
+	clearTimeout(timer);
+	sync.handOver(parseValue(inputValue.value));
 });
+
+/**
+ * Goes on with the unsent text of the field, which has shown the same state, until this rendering moved it here. This
+ * is either a new instance or one, which a stack has reused.
+ */
+function takeOverInput(): void {
+	const input = sync.takeOver();
+	if (input === undefined) {
+		return;
+	}
+
+	inputValue.value = formatValue(input);
+	submitInputValue(false);
+}
+
+onUpdated(takeOverInput);
 
 onMounted(() => {
 	if (preSubmitGroup) preSubmitGroup.join(() => submitInputValue(true));
+	takeOverInput();
 	resizeTextarea();
 	calcAdditionalElementsWidths();
 	observeAdditionalElements();

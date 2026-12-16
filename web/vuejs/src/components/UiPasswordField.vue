@@ -8,7 +8,7 @@
 -->
 
 <script lang="ts" setup>
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, onUpdated, ref, watch } from 'vue';
 import HideIcon from '@/assets/svg/hide.svg';
 import RevealIcon from '@/assets/svg/reveal.svg';
 import InputWrapper from '@/components/shared/InputWrapper.vue';
@@ -143,13 +143,28 @@ watch(
 	() => (revealed.value = props.ui.revealed)
 );
 
-onMounted(() => {
-	if (preSubmitGroup) preSubmitGroup.join(() => submitInputValue(true));
-});
-
 onBeforeUnmount(() => {
 	unmounting = true;
 	clearTimeout(timer);
+	sync.handOver(inputValue.value);
+});
+
+// takeOverInput goes on with the unsent text of the field, which this rendering has moved here, see UiTextField.
+function takeOverInput(): void {
+	const input = sync.takeOver();
+	if (input === undefined) {
+		return;
+	}
+
+	inputValue.value = input;
+	submitInputValue(false);
+}
+
+onUpdated(takeOverInput);
+
+onMounted(() => {
+	if (preSubmitGroup) preSubmitGroup.join(() => submitInputValue(true));
+	takeOverInput();
 });
 </script>
 
