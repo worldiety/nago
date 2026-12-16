@@ -76,9 +76,10 @@ const wantToScroll = ref(false);
 const askForScroll = ref(props.ui.scrollBehavior !== ScrollBehaviorValues.ScrollBehaviorAlways);
 const scrolling = ref<any>();
 
-// holding is true from the first display until the target is released, see holdTarget. heldSince is the time at which
-// the target was shown first.
+// holding is true from the first display until the target is released, see holdTarget. heldTarget is the target with
+// which the scroll view appeared and heldSince the time at which it was shown first.
 let holding = false;
+let heldTarget: string | undefined;
 let heldSince: number | undefined;
 
 // targetChanged is true, if the next scroll goes to another target than the one before, see onTargetChanged.
@@ -219,7 +220,8 @@ function scroll(force?: boolean): void {
 	if (!props.ui.scrollIntoView) return;
 
 	if (holding && !force) {
-		if (heldSince === undefined || performance.now() - heldSince < HOLD_MILLIS) {
+		const firstDisplay = heldSince === undefined || performance.now() - heldSince < HOLD_MILLIS;
+		if (firstDisplay && staysAtTarget()) {
 			targetChanged = false;
 			nextTick(holdTarget);
 			return;
@@ -293,16 +295,28 @@ function scrollToTarget(child: Element, smooth: boolean): void {
 
 // holdTarget shows the target of a scroll view which just appeared, independent of the scroll behavior, which is about
 // later changes. The content usually still grows at first, because components, images or fonts are loaded on demand,
-// which may take long. Thus, the scroll view stays at the target until the user takes over or until the backend changes
-// the content after HOLD_MILLIS.
+// which may take long. Thus, the scroll view stays at the target until the user takes over, until the backend changes
+// the content after HOLD_MILLIS or until it sets another target.
 function holdTarget(): void {
 	if (!holding) return;
+
+	if (!staysAtTarget()) {
+		releaseTarget();
+		return;
+	}
 
 	const child = findTarget();
 	if (!child) return;
 
 	heldSince ??= performance.now();
 	scrollToTarget(child, false);
+}
+
+// staysAtTarget tells if the target is still the one of the first display. Another one is a later change, about which the
+// scroll behavior decides, e.g. a chat which appeared at a certain message keeps showing it, if its end becomes the
+// target.
+function staysAtTarget(): boolean {
+	return isAlways() || props.ui.scrollIntoView === heldTarget;
 }
 
 function releaseTarget(): void {
@@ -350,7 +364,8 @@ watch(() => props.ui.listLength, onListLengthChanged);
 watch(() => props.ui.scrollIntoView, onTargetChanged);
 
 onMounted(() => {
-	holding = !!props.ui.scrollIntoView;
+	heldTarget = props.ui.scrollIntoView;
+	holding = !!heldTarget;
 	if (holding && outer.value && inner.value) {
 		sizeObserver.observe(outer.value);
 		sizeObserver.observe(inner.value);
