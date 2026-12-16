@@ -94,13 +94,14 @@ func (c *Configurator) TokenManagement() (TokenManagement, error) {
 		})
 
 		// we have permissions which are generated and registered any time later at runtime, which must be generally allowed to be assigned
-		permission.OnPermissionRegistered(func(permission permission.Permission) {
+		// the callback is global and holds the database, thus it must not outlive the application
+		c.OnDestroy(permission.OnPermissionRegistered(func(permission permission.Permission) {
 			rdb.RegisterStaticRule(rebac.StaticRule{
 				Source:   token.Namespace,
 				Relation: rebac.Relation(permission.ID),
 				Target:   rebac.Global,
 			})
-		})
+		}))
 
 		for perm := range permission.All() {
 			rdb.RegisterStaticRule(rebac.StaticRule{

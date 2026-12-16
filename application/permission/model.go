@@ -124,7 +124,10 @@ func Register[UseCase any](permission Permission) ID {
 	return register[UseCase](permission, 3)
 }
 
-// OnPermissionRegistered is a callback called synchronously whenever a permission is registered.
+// OnPermissionRegistered is a callback called synchronously whenever a permission is registered. The callback is kept
+// together with everything it references until close is called, usually by
+// [go.wdy.de/nago/application.Configurator.OnDestroy]. It is safe to call close while a permission is registered: it
+// waits for a running callback, which is never called again afterward. Thus, the callback itself must not call it.
 func OnPermissionRegistered(callback func(permission Permission)) (close func()) {
 	id := lastGrcHnd.Add(1)
 	globalRegisterCallbacks.Put(id, callback)

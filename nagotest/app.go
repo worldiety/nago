@@ -62,8 +62,7 @@ func New(t testing.TB, configure func(cfg *application.Configurator), opts ...Op
 		opt(&a.opts)
 	}
 
-	a.cfg = application.NewConfigurator()
-	a.cfg.SetDataDir(t.TempDir())
+	a.cfg = NewConfigurator(t) // releases everything, even if no application can be created
 	configure(a.cfg)
 
 	app, err := a.cfg.NewInProcessApplication()
@@ -135,8 +134,7 @@ func (a *App) Shared(uri core.URI) (io.Reader, error) {
 func Serve(t testing.TB, configure func(cfg *application.Configurator)) string {
 	t.Helper()
 
-	cfg := application.NewConfigurator()
-	cfg.SetDataDir(t.TempDir())
+	cfg := NewConfigurator(t) // releases everything, even if no application can be created
 	configure(cfg)
 
 	handler, app, err := cfg.NewHTTPHandler()
