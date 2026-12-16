@@ -300,7 +300,9 @@ onBeforeUnmount(() => {
 		@apply flex items-center justify-start flex-row-reverse gap-4;
 
 		& > button {
-			@apply pointer-events-auto;
+			/* These few buttons float above the page without a background of their own, so the blur keeps them readable.
+			It is expensive, therefore the button styles must not have it in general, see buttons.css. */
+			@apply pointer-events-auto backdrop-blur-sm;
 
 			& > svg {
 				@apply size-3 duration-100;
