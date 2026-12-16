@@ -36,6 +36,10 @@ the place of other controls meanwhile, because it needs more room than its butto
 recorder moves to another place of the view, as long as it keeps its state. If it disappears, the recording is
 discarded.
 
+The buttons of the recorder take the place of each other, so it ignores clicks in the first half second of each step.
+Otherwise a double click on *Done* would discard the recording. Keep this in mind for a button of your own, which takes
+the place of the recorder, e.g. to cancel what you do with the recording.
+
 The state only reports: setting it neither starts nor stops a recording. It also identifies the recorder, so each one
 needs a state of its own.
 

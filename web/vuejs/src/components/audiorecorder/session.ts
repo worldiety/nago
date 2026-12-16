@@ -62,6 +62,9 @@ export interface RecorderState {
 export const levelCount = 16;
 const levelMillis = 80;
 
+/** settleMillis is how long a step ignores the clicks of the user, see RecorderSession.settled. */
+export const settleMillis = 500;
+
 /** errors maps the names of the errors of getUserMedia to the names of their translations. */
 const errors: Record<string, string> = {
 	NotAllowedError: 'notAllowed',
@@ -94,6 +97,8 @@ export class RecorderSession {
 	private abort?: AbortController;
 	/** turn is increased by each step of the user, so that a late answer to a former one is ignored. */
 	private turn = 0;
+	/** enteredAt is when the current step has begun. */
+	private enteredAt = -Infinity;
 	private levelUntil = 0;
 	private peak = 0;
 
@@ -105,6 +110,14 @@ export class RecorderSession {
 		return this.state.status !== 'idle';
 	}
 
+	/**
+	 * settled tells, whether a click is meant for the current step. The buttons of the steps take the place of each
+	 * other, thus the second click of a double click hits the next one, e.g. it discards what has just been finished.
+	 */
+	get settled(): boolean {
+		return performance.now() - this.enteredAt >= settleMillis;
+	}
+
 	/** start opens the microphone. It must be called directly from the click of the user. */
 	async start(): Promise<void> {
 		if (this.active) return;
@@ -112,7 +125,7 @@ export class RecorderSession {
 		const turn = ++this.turn;
 		this.levelUntil = 0;
 		this.peak = 0;
-		Object.assign(this.state, { status: 'starting', seconds: 0, levels: [], percent: 0 });
+		this.enter('starting', { seconds: 0, levels: [], percent: 0 });
 		// the microphone first, because the click of the user must reach it
 		const starting = this.devices.capture({
 			progress: (seconds, level) => {
@@ -132,7 +145,7 @@ export class RecorderSession {
 			}
 
 			this.capture = capture;
-			this.state.status = 'recording';
+			this.enter('recording');
 		} catch (e: any) {
 			if (turn !== this.turn) return;
 
@@ -162,7 +175,7 @@ export class RecorderSession {
 
 		const turn = ++this.turn;
 		this.abort = new AbortController();
-		Object.assign(this.state, { status: 'uploading', percent: 0, retry: false });
+		this.enter('uploading', { percent: 0, retry: false });
 		const received = await this.devices.upload(
 			this.recording,
 			(percent) => {
@@ -191,6 +204,11 @@ export class RecorderSession {
 		this.reset();
 	}
 
+	private enter(status: RecorderStatus, changes: Partial<RecorderState> = {}): void {
+		this.enteredAt = performance.now();
+		Object.assign(this.state, { ...changes, status });
+	}
+
 	private progress(seconds: number, level: number): void {
 		this.state.seconds = Math.floor(seconds);
 		this.peak = Math.max(this.peak, level);
@@ -204,14 +222,14 @@ export class RecorderSession {
 	}
 
 	private fail(error: string, detail = ''): void {
-		Object.assign(this.state, { status: 'failed', error, detail, retry: false });
+		this.enter('failed', { error, detail, retry: false });
 	}
 
 	private reset(): void {
 		this.capture = undefined;
 		this.recording = undefined;
 		this.abort = undefined;
-		this.state.status = 'idle';
+		this.enter('idle');
 		this.devices.activeChanged(false);
 	}
 }

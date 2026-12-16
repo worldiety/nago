@@ -111,6 +111,11 @@ var (
 	sound        = nagotest.File("recording.wav", []byte("sound"))
 )
 
+// waitForDoubleClick waits, until a button takes a click, which has just replaced another one.
+func waitForDoubleClick() {
+	time.Sleep(600 * time.Millisecond)
+}
+
 func draftOf(w *nagotest.Window) string {
 	return string(w.Find(messageField).Node().Component.(*proto.TextField).Value)
 }
@@ -155,6 +160,7 @@ func TestChat_Dictation(t *testing.T) {
 		t.Fatalf("unexpected request: %+v", opts)
 	}
 
+	waitForDoubleClick()
 	w.Click(w.Find(nagotest.Text("Senden")))
 	w.WaitFor(richText("ok"), 5*time.Second)
 	if len(sent()) == 0 {
@@ -191,7 +197,10 @@ func TestChat_DictationFails(t *testing.T) {
 	}{
 		{name: "no speech", end: func(_ *nagotest.Window, e *ears) { e.answer <- heard{text: "  "} }, want: "In der Aufnahme wurde keine Sprache erkannt."},
 		{name: "error", end: func(_ *nagotest.Window, e *ears) { e.answer <- heard{err: errors.New("broken")} }},
-		{name: "stopped", end: func(w *nagotest.Window, _ *ears) { w.Click(w.Find(nagotest.Text("Abbrechen"))) }},
+		{name: "stopped", end: func(w *nagotest.Window, _ *ears) {
+			waitForDoubleClick()
+			w.Click(w.Find(nagotest.Text("Abbrechen")))
+		}},
 	}
 
 	for _, tt := range tests {
@@ -223,6 +232,50 @@ func TestChat_DictationFails(t *testing.T) {
 			}
 		})
 	}
+}
+
+// "Fertig", "Abbrechen" and "Senden" follow each other at the same place, so a double click on one of them hits the
+// next one, too. It must neither throw away the text nor send the unfinished draft.
+func TestChat_DictationIgnoresTheSecondClick(t *testing.T) {
+	e := &ears{answer: make(chan heard)}
+	w, sent := dictate(t, &uicompletion.DictationOptions{Transcriptions: e})
+
+	w.Type(w.Find(messageField), "Entwurf")
+	w.RecordAudio(w.Find(recorder), sound)
+	w.WaitFor(nagotest.Text(transcribingText), 5*time.Second)
+	w.Click(w.Find(nagotest.Text("Abbrechen")))
+	select {
+	case e.answer <- heard{text: "eins"}:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second click on \"Fertig\" has thrown away the recording")
+	}
+	w.WaitFor(recorder, 5*time.Second)
+	w.Click(w.Find(nagotest.Text("Senden")))
+	if got := draftOf(w); got != "Entwurf eins" || len(sent()) != 0 {
+		t.Fatalf("the text must stay in the field, got %q and sent %v", got, sent())
+	}
+
+	w.RecordAudio(w.Find(recorder), sound)
+	w.WaitFor(nagotest.Text(transcribingText), 5*time.Second)
+	waitForDoubleClick()
+	w.Click(w.Find(nagotest.Text("Abbrechen")))
+	w.WaitFor(recorder, 5*time.Second)
+	w.Click(w.Find(nagotest.Text("Senden")))
+	if got := draftOf(w); got != "Entwurf eins" || len(sent()) != 0 {
+		t.Fatalf("the draft must not be sent, got %q and sent %v", got, sent())
+	}
+
+	// the recorder has been discarded, and "Senden" is back
+	w.Type(w.Find(recorder), "true")
+	w.Type(w.Find(recorder), "false")
+	w.Click(w.Find(nagotest.Text("Senden")))
+	if len(sent()) != 0 {
+		t.Fatalf("the draft must not be sent, got %v", sent())
+	}
+
+	waitForDoubleClick()
+	w.Click(w.Find(nagotest.Text("Senden")))
+	w.WaitFor(richText("ok"), 5*time.Second)
 }
 
 // Nobody pays for a text, which nobody gets anymore.

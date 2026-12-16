@@ -47,6 +47,10 @@ type DictationOptions struct {
 	MaxDuration time.Duration
 }
 
+// doubleClickTime is how long a button ignores clicks, after it has taken the place of another one, see
+// [dictation.unlessDoubleClick].
+const doubleClickTime = 500 * time.Millisecond
+
 // dictation is the microphone of a chat. The text of a recording is appended to the input field, so that the user
 // checks it before sending. The recording itself is kept only until its text is known.
 type dictation struct {
@@ -58,6 +62,8 @@ type dictation struct {
 	cancel *core.State[context.CancelFunc]
 	// finished counts the transcriptions, each of which gives the focus back to the input field
 	finished *core.State[int]
+	// switched is when the buttons have changed the last time
+	switched *core.State[time.Time]
 
 	prompt *core.State[string]
 	notice *core.State[turnNotice]
@@ -72,6 +78,7 @@ func newDictation(wnd core.Window, opts *DictationOptions, prompt *core.State[st
 		recording: core.AutoState[bool](wnd),
 		cancel:    core.AutoState[context.CancelFunc](wnd),
 		finished:  core.AutoState[int](wnd),
+		switched:  core.AutoState[time.Time](wnd),
 		prompt:    prompt,
 		notice:    notice,
 		fail:      fail,
@@ -83,6 +90,7 @@ func newDictation(wnd core.Window, opts *DictationOptions, prompt *core.State[st
 
 	d.opts = *opts
 	d.recording.Observe(func(active bool) {
+		d.switched.Set(time.Now())
 		if active {
 			// what went wrong before does not matter anymore
 			d.notice.Set(turnNotice{})
@@ -108,6 +116,21 @@ func (d *dictation) active() bool {
 	return d != nil && (d.recording.Get() || d.transcribing())
 }
 
+// unlessDoubleClick protects the action of a button, which takes the place of another one: "Fertig", "Abbrechen" and
+// "Senden" are all at the end of the row. Without it, the second click of a double click on "Fertig" throws away the
+// text, and on "Abbrechen" it sends the unfinished draft.
+func (d *dictation) unlessDoubleClick(action func()) func() {
+	if d == nil {
+		return action
+	}
+
+	return func() {
+		if time.Since(d.switched.Get()) >= doubleClickTime {
+			action()
+		}
+	}
+}
+
 // inputID is the id of the input field, which gets the focus back.
 func (d *dictation) inputID() string {
 	if d == nil {
@@ -127,7 +150,7 @@ func (d *dictation) view(disabled bool) core.View {
 		return ui.HStack(
 			busyLine("… Sprache wird in Text umgewandelt"),
 			ui.Spacer(),
-			ui.SecondaryButton(cancel).PreIcon(icons.Close).Title("Abbrechen").Key("cancel-dictation", d.recording.ID()),
+			ui.SecondaryButton(d.unlessDoubleClick(cancel)).PreIcon(icons.Close).Title("Abbrechen").Key("cancel-dictation", d.recording.ID()),
 		).Gap(ui.L8).FullWidth().Alignment(ui.Center)
 	}
 
@@ -148,6 +171,7 @@ func (d *dictation) transcribe(recording core.File) {
 	removeObserver := d.wnd.AddDestroyObserver(cancel, core.DestroyOnClose)
 
 	d.recording.Set(false)
+	d.switched.Set(time.Now())
 	d.cancel.Set(cancel)
 	d.notice.Set(turnNotice{})
 
@@ -175,6 +199,7 @@ func (d *dictation) transcribe(recording core.File) {
 			removeObserver()
 			cancel()
 			d.cancel.Set(nil)
+			d.switched.Set(time.Now())
 			d.finished.Set(d.finished.Get() + 1)
 
 			switch {

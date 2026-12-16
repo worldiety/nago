@@ -120,6 +120,11 @@ function time(seconds: number): string {
 	return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+/** click does what a button says, unless the click was meant for the button, which has been there before. */
+function click(step: () => void): void {
+	if (session.settled) step();
+}
+
 /** focusMain moves the focus to the button, which is the next step. */
 function focusMain(): void {
 	nextTick(() => root.value?.querySelector<HTMLElement>('[data-main]')?.focus());
@@ -147,7 +152,8 @@ onMounted(() => {
 	shared.views++;
 	if (shared.refocus) {
 		shared.refocus = false;
-		focusMain();
+		// the user may already type somewhere else, because the next view may come a while after the former one
+		if (!document.activeElement || document.activeElement === document.body) focusMain();
 	}
 
 	// e.g. the recording has been discarded together with its former view, or this is another window
@@ -185,7 +191,7 @@ onBeforeUnmount(() => {
 			:disabled="ui.disabled"
 			:title="ui.accessibilityLabel || $t('audioRecorder.record')"
 			:aria-label="ui.accessibilityLabel || $t('audioRecorder.record')"
-			@click="session.start()"
+			@click="click(() => session.start())"
 		>
 			<MicrophoneIcon class="icon" />
 		</button>
@@ -220,7 +226,7 @@ onBeforeUnmount(() => {
 					type="button"
 					class="button-secondary"
 					:data-main="state.status !== 'recording' && !state.retry ? '' : undefined"
-					@click="session.discard()"
+					@click="click(() => session.discard())"
 				>
 					<CloseIcon class="small-icon" />
 					<span>{{
@@ -232,12 +238,18 @@ onBeforeUnmount(() => {
 					type="button"
 					class="button-secondary"
 					data-main
-					@click="session.finish()"
+					@click="click(() => session.finish())"
 				>
 					<CheckIcon class="small-icon" />
 					<span>{{ $t('audioRecorder.finish') }}</span>
 				</button>
-				<button v-if="state.retry" type="button" class="button-secondary" data-main @click="session.upload()">
+				<button
+					v-if="state.retry"
+					type="button"
+					class="button-secondary"
+					data-main
+					@click="click(() => session.upload())"
+				>
 					<span>{{ $t('audioRecorder.retry') }}</span>
 				</button>
 			</div>

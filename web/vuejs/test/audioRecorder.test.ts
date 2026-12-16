@@ -9,9 +9,9 @@
 
 // Run with: npm test (node strips the types itself, no further dependencies)
 import assert from 'node:assert/strict';
-import { beforeEach, describe, test } from 'node:test';
+import { beforeEach, describe, mock, test } from 'node:test';
 import type { Capture, CaptureListener, RecorderDevices } from '../src/components/audiorecorder/session.ts';
-import { levelCount, RecorderSession } from '../src/components/audiorecorder/session.ts';
+import { levelCount, RecorderSession, settleMillis } from '../src/components/audiorecorder/session.ts';
 import { encodeWAV, hasSound, levelOf, Resampler, speechRate, toPCM } from '../src/components/audiorecorder/wav.ts';
 
 /** tone returns a sine of the frequency. */
@@ -254,6 +254,36 @@ describe('session', () => {
 			assert.equal(session.state.retry, false);
 			session.discard();
 			assert.equal(session.state.status, 'idle');
+		}
+	});
+
+	// the next button takes the place of the former one, so the second click of a double click hits it
+	test('is not settled right after each step', async () => {
+		let now = 10_000;
+		const clock = mock.method(performance, 'now', () => now);
+		try {
+			assert.equal(session.settled, true, 'the first click must not wait');
+
+			const steps: [string, () => unknown][] = [
+				['starting', () => void session.start()],
+				['recording', () => granted(capture)],
+				['uploading', () => void session.finish()],
+				['failed', () => uploaded(false)],
+				['uploading', () => void session.upload()],
+				['idle', () => session.discard()],
+			];
+			for (const [status, step] of steps) {
+				step();
+				await tick();
+				assert.equal(session.state.status, status);
+				assert.equal(session.settled, false, status);
+				now += settleMillis - 1;
+				assert.equal(session.settled, false, status);
+				now += 1;
+				assert.equal(session.settled, true, status);
+			}
+		} finally {
+			clock.mock.restore();
 		}
 	});
 
