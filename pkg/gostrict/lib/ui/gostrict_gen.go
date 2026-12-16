@@ -2751,10 +2751,6 @@ func Host() gostrict.Funcs {
 			r0 := TPasswordField{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.Lines": func(args []any) []any {
-			r0 := TPasswordField{ref: args[0].(js.Ref)}.Lines(args[1].(int32))
-			return []any{r0.ref}
-		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.Visible": func(args []any) []any {
 			r0 := TPasswordField{ref: args[0].(js.Ref)}.Visible(args[1].(bool))
 			return []any{r0.ref}

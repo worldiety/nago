@@ -18,7 +18,7 @@ import (
 // It provides a secure input field for entering passwords or secrets.
 // Unlike normal text fields, it ensures that sensitive values are not exposed
 // after input. It supports validation feedback, debouncing, autocomplete
-// control, multiline behavior, accessibility labels, and styling options.
+// control, accessibility labels, and styling options.
 type TPasswordField struct {
 	label               string                // field label shown to the user
 	value               string                // initial value (should not be reused after input for security reasons)
@@ -31,7 +31,6 @@ type TPasswordField struct {
 	debounce            proto.DebounceOptions // debounce configuration for input updates
 	invisible           bool                  // hides the field if true
 	frame               Frame                 // layout frame
-	lines               int                   // number of lines (0 = single-line text field, >0 = text area)
 	id                  string                // unique identifier
 	keydownEnter        func()                // callback for Enter key press
 	autocomplete        string                // autocomplete tags of the input
@@ -147,14 +146,6 @@ func (c TPasswordField) WithFrame(fn func(Frame) Frame) DecoredView {
 	return c
 }
 
-// Lines are by default at 0 and enforces a single line text field. Otherwise, a text area is created.
-// This is also true, if lines 1 to differentiate between subtile behavior of single line text fields and single
-// line text areas, which may take even more lines, because e.g. a web browser allows to change that on demand.
-func (c TPasswordField) Lines(lines int) TPasswordField {
-	c.lines = lines
-	return c
-}
-
 // Visible sets the field's visibility.
 func (c TPasswordField) Visible(v bool) DecoredView {
 	c.invisible = !v
@@ -203,7 +194,6 @@ func (c TPasswordField) Render(ctx core.RenderContext) core.RenderNode {
 		Debounce:            c.debounce,
 		Invisible:           proto.Bool(c.invisible),
 		Frame:               c.frame.ora(),
-		Lines:               proto.Uint(c.lines),
 		DisableAutocomplete: proto.Bool(c.disableAutocomplete),
 		Id:                  proto.Str(c.id),
 		KeydownEnter:        core.MountKeyedCallback(ctx, keydownEnterKey(c.inputValue, !c.disabled && !c.invisible), c.keydownEnter),

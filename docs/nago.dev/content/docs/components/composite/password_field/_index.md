@@ -51,7 +51,6 @@ PasswordField represents a secret entered by the user.
 | `InputValue(input *core.State[string]) TPasswordField` | InputValue binds the password field to the given state for two-way data binding. |
 | `KeydownEnter(fn func()) TPasswordField` | KeydownEnter sets a callback function to be triggered when the Enter key is pressed. |
 | `Label(label string)` | Label sets the field label. |
-| `Lines(lines int) TPasswordField` | Lines are by default at 0 and enforces a single line text field. |
 | `Padding(padding Padding) DecoredView` | Padding sets the padding around the field. |
 | `Style(s TextFieldStyle) TPasswordField` | Style sets the wanted style. |
 | `SupportingText(text string) TPasswordField` | SupportingText sets helper text displayed below the field. |

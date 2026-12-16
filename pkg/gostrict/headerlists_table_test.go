@@ -382,7 +382,6 @@ func init() {
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.ID":                       "c",
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.InputValue":               "c",
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.KeydownEnter":             "c later",
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.Lines":                    "c",
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.Padding":                  "c",
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.Style":                    "c",
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.SupportingText":           "c",

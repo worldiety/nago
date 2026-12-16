@@ -131,13 +131,6 @@ func (c TPasswordField) WithFrame(fn func(Frame) Frame) TPasswordField {
 	return TPasswordField{ref: wrap(get[nui.TPasswordField](c.ref).WithFrame(func(f nui.Frame) nui.Frame { return fn(frameFrom(f)).nago() }).(nui.TPasswordField))}
 }
 
-// Lines sets the number of lines. Zero lines is a single-line field. Otherwise, a text area is created.
-//
-//gostrict:host
-func (c TPasswordField) Lines(lines int32) TPasswordField {
-	return TPasswordField{ref: wrap(get[nui.TPasswordField](c.ref).Lines(int(lines)))}
-}
-
 // Visible shows or hides the field.
 //
 //gostrict:host
