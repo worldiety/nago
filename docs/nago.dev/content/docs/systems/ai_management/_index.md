@@ -366,8 +366,39 @@ cfgai.AssistantOptions{
 ```
 
 `Language` is empty by default and takes the locale of the window; `und` lets the model detect it. `MaxDuration` is
-5 minutes by default. A chat you wire yourself takes `uicompletion.ChatOptions.Dictation` with the transcriptions and
-the model.
+5 minutes by default.
+
+### Add the microphone to your own input field
+
+`Assistant.DictationOptions` resolves the microphone exactly like the chat does, including the choice of the operator and
+the model which is taken without one. Use it for an input field of your own, or as `uicompletion.ChatOptions.Dictation`
+of a chat you wire yourself. It returns nil if there is no microphone:
+
+```go
+mic := ai.Assistant.DictationOptions(wnd, cfgai.Dictation{Keywords: []string{"Nago", "Wokoda"}})
+if mic == nil {
+	return input
+}
+
+return ui.VStack(input, ui.AudioRecorder(recording, func(audio core.File) {
+	go transcribe(wnd, mic, audio) // may take a while, so never wait for it on the event loop
+}).MaxDuration(mic.MaxDuration))
+```
+
+The text comes from the [transcriptions](#transcribe-speech) it names. Pass on the model, the language, which already is
+that of the window, and the keywords:
+
+```go
+res, err := mic.Transcriptions.Transcribe(ctx, subject, transcription.Options{
+	Model:    mic.Model,
+	Audio:    transcription.Audio{Name: audio.Name(), Open: audio.Open},
+	Language: mic.Language,
+	Keywords: mic.Keywords,
+})
+```
+
+Like `Assistant.ChatOptions`, it never waits for a provider: until the model is known there is no microphone, and the
+window renders again by itself.
 
 ## Tools and approvals
 

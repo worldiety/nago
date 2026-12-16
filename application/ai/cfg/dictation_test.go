@@ -10,6 +10,7 @@ package cfgai
 import (
 	"context"
 	"errors"
+	"fmt"
 	"iter"
 	"slices"
 	"testing"
@@ -220,6 +221,78 @@ func TestAssistant_DefaultDictationAppears(t *testing.T) {
 	w.Click(w.Find(nagotest.Label("Assistent")))
 	w.Find(nagotest.Label("Nachricht"))
 	w.FindAll(nagotest.Type[*proto.AudioRecorder]()).None()
+}
+
+// An input field of the application gets the same microphone as the chat, also if the assistant itself is hidden.
+func TestAssistant_DictationOptions(t *testing.T) {
+	p := newSlowProvider(t, speechProviderID, "ear", "voxtral-mini-latest")
+	var mgmt Management
+	app := nagotest.New(t, func(c *application.Configurator) {
+		c.SetApplicationID("de.worldiety.dictationoptionstest")
+		mgmt = std.Must(Enable(c))
+		mgmt.Assistant.useCases.FindAllProvider = func(subject auth.Subject) iter.Seq2[provider.Provider, error] {
+			return func(yield func(provider.Provider, error) bool) {
+				if err := subject.Audit(ai.PermFindAllProvider); err != nil {
+					yield(nil, err)
+					return
+				}
+
+				yield(slowSpeech{p}, nil)
+			}
+		}
+
+		c.RootView("page", func(wnd core.Window) core.View {
+			show := func(name string, opts *uicompletion.DictationOptions) core.View {
+				if opts == nil {
+					return ui.Text(name + ": none")
+				}
+
+				if _, ok := opts.Transcriptions.(slowSpeech); !ok {
+					t.Errorf("unexpected transcriptions: %T", opts.Transcriptions)
+				}
+
+				language := opts.Language
+				if language == wnd.Locale().String() {
+					language = "locale"
+				}
+
+				return ui.Text(fmt.Sprintf("%s: %s %s %v %v", name, opts.Model, language, opts.Keywords, opts.MaxDuration))
+			}
+
+			return ui.VStack(
+				show("window", mgmt.Assistant.DictationOptions(wnd, Dictation{})),
+				show("own", mgmt.Assistant.DictationOptions(wnd, Dictation{Language: "und", Keywords: []string{"Nago"}, MaxDuration: time.Minute})),
+			)
+		})
+	})
+
+	// rendering does not wait for the provider, and the microphone appears on its own
+	w := app.Open(t, app.Configurator().SysUser(), "page")
+	w.Find(nagotest.Text("window: none"))
+	p.release()
+	w.WaitFor(nagotest.Text("window: voxtral-mini-latest locale [] 0s"), 10*time.Second)
+	w.Find(nagotest.Text("own: voxtral-mini-latest und [Nago] 1m0s"))
+
+	// nobody is signed in
+	w = app.Open(t, nil, "page")
+	w.Find(nagotest.Text("window: none"))
+
+	store := std.Must(app.Configurator().SettingsManagement()).UseCases.StoreGlobal
+	for _, tt := range []struct {
+		settings AssistantSettings
+		want     string
+	}{
+		{settings: AssistantSettings{Transcription: TranscriptionOff}, want: "own: none"},
+		{settings: AssistantSettings{Transcription: NewModelChoice(speechProviderID, "ear")}, want: "own: ear und [Nago] 1m0s"},
+		{settings: AssistantSettings{Transcription: NewModelChoice(speechProviderID, "ear"), Hidden: true}, want: "own: ear und [Nago] 1m0s"},
+	} {
+		if err := store(user.SU(), settings.GlobalSettings(tt.settings)); err != nil {
+			t.Fatal(err)
+		}
+
+		w = app.Open(t, app.Configurator().SysUser(), "page")
+		w.Find(nagotest.Text(tt.want))
+	}
 }
 
 // The settings offer the models of all providers, which turn speech into text, and the choice shows the microphone.

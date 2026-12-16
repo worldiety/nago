@@ -307,15 +307,6 @@ func (a *Assistant) ChatOptions(wnd core.Window, opts AssistantOptions) (uicompl
 		}
 	}
 
-	microphone := a.dictation(wnd.Subject(), cfg, opts.Dictation, func(t transcriber) ([]model.Model, error) {
-		models, err, known := a.speechCacheOf(t).peek(wnd, listSpeechModels(wnd.Subject(), t))
-		if !known {
-			return nil, errModelsUnknown
-		}
-
-		return models, err
-	})
-
 	return uicompletion.ChatOptions{
 		Sessions:           a.sessions,
 		Completions:        chosen.Completions,
@@ -328,7 +319,7 @@ func (a *Assistant) ChatOptions(wnd core.Window, opts AssistantOptions) (uicompl
 		FileUpload:         opts.FileUpload,
 		UploadHint:         opts.UploadHint,
 		OnAttach:           opts.OnAttach,
-		Dictation:          microphone,
+		Dictation:          a.DictationOptions(wnd, opts.Dictation),
 		AskUser:            opts.AskUser,
 		DisableCurrentTime: opts.DisableCurrentTime,
 		ServerTools:        opts.WebResearch.tools(cfg),
@@ -338,6 +329,37 @@ func (a *Assistant) ChatOptions(wnd core.Window, opts AssistantOptions) (uicompl
 		Agents:             agents,
 		Delegation:         opts.Delegation,
 	}, nil
+}
+
+// DictationOptions resolves the microphone exactly like [Assistant.ChatOptions] does, so that an input field, which does
+// not belong to a [uicompletion.Chat], listens with the same model and follows the same choice of the operator, see
+// [AssistantSettings.Transcription]. The result is also what [uicompletion.ChatOptions.Dictation] takes for a chat you
+// wire yourself. Its language is already that of the window, if opts has none.
+//
+// It returns nil, if there is no microphone: nobody is signed in, the operator turned it off or no provider offers a
+// model for it. The reason is logged once, if somebody has to fix it. [AssistantSettings.Hidden] does not matter, because
+// it hides the assistant and not an input field, which the application shows anyway.
+//
+// It is meant for rendering, thus it never waits for a provider. There is no microphone, as long as the model is unknown,
+// and the window renders again, when the providers have answered. In contrast, the transcriptions of the result wait, so
+// call them in the background.
+func (a *Assistant) DictationOptions(wnd core.Window, opts Dictation) *uicompletion.DictationOptions {
+	if wnd.Subject() == nil || !wnd.Subject().Valid() {
+		return nil
+	}
+
+	if opts.Language == "" {
+		opts.Language = wnd.Locale().String()
+	}
+
+	return a.dictation(wnd.Subject(), core.GlobalSettings[AssistantSettings](wnd), opts, func(t transcriber) ([]model.Model, error) {
+		models, err, known := a.speechCacheOf(t).peek(wnd, listSpeechModels(wnd.Subject(), t))
+		if !known {
+			return nil, errModelsUnknown
+		}
+
+		return models, err
+	})
 }
 
 // dictation returns the microphone of the chat, or nil, if the operator turned it off or if there is no model for it,
