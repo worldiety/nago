@@ -14,7 +14,16 @@
 		:class="{ horizontal: ui.axis === ScrollViewAxisValues.ScrollViewAxisHorizontal }"
 		:style="styles"
 	>
-		<div ref="outer" class="container-outer" :class="classes" @scroll="onScroll">
+		<div
+			ref="outer"
+			class="container-outer"
+			:class="classes"
+			@scroll="onScroll"
+			@wheel.passive="releaseTarget"
+			@touchstart.passive="releaseTarget"
+			@pointerdown="releaseTarget"
+			@keydown="releaseTarget"
+		>
 			<div ref="inner" :style="innerStyles">
 				<UiGeneric v-if="ui.content" :ui="ui.content" />
 			</div>
@@ -38,6 +47,7 @@ import { colorValue } from '@/components/shared/colors';
 import { frameCSS } from '@/components/shared/frame';
 import { paddingCSS } from '@/components/shared/padding';
 import { positionCSS } from '@/components/shared/position';
+import { alignDelta, isWithin, nearestDelta } from '@/components/scrollview/scrollTarget';
 import {
 	ScrollAlignmentValues,
 	ScrollAnimationValues,
@@ -53,14 +63,26 @@ const props = defineProps<{
 
 const SCROLL_TRESHOLD = 8;
 
+// HOLD_MILLIS is how long changes of the content still belong to the first display, see holdTarget.
+const HOLD_MILLIS = 2000;
+
 const outer = ref<HTMLDivElement>();
 const inner = ref<HTMLDivElement>();
 
 const contentChanged = ref(false);
-const contentObserver = new MutationObserver(calcWantToScroll);
+const contentObserver = new MutationObserver(onContentMutated);
+const sizeObserver = new ResizeObserver(holdTarget);
 const wantToScroll = ref(false);
 const askForScroll = ref(props.ui.scrollBehavior !== ScrollBehaviorValues.ScrollBehaviorAlways);
 const scrolling = ref<any>();
+
+// holding is true from the first display until the target is released, see holdTarget. heldSince is the time at which
+// the target was shown first.
+let holding = false;
+let heldSince: number | undefined;
+
+// targetChanged is true, if the next scroll goes to another target than the one before, see onTargetChanged.
+let targetChanged = false;
 
 const styles = computed<string>(() => {
 	let styles = borderCSS(props.ui.border);
@@ -121,14 +143,23 @@ function onScroll(): void {
 	if (!wantToScroll.value) contentChanged.value = false;
 }
 
-function calcWantToScroll(): void {
-	if (!props.ui.scrollIntoView || !outer.value) {
-		wantToScroll.value = false;
-		return;
-	}
+function findTarget(): Element | null {
+	if (!props.ui.scrollIntoView || !outer.value) return null;
+	return outer.value.querySelector(`#${props.ui.scrollIntoView}`);
+}
 
-	const scrollTo = outer.value.querySelector(`#${props.ui.scrollIntoView}`);
-	if (!scrollTo) {
+function isVertical(): boolean {
+	return !props.ui.axis || props.ui.axis === ScrollViewAxisValues.ScrollViewAxisVertical;
+}
+
+// isAlways tells if the scroll view follows its target without regard to what the user looks at.
+function isAlways(): boolean {
+	return !props.ui.scrollBehavior || props.ui.scrollBehavior === ScrollBehaviorValues.ScrollBehaviorAlways;
+}
+
+function calcWantToScroll(): void {
+	const scrollTo = findTarget();
+	if (!scrollTo || !outer.value) {
 		wantToScroll.value = false;
 		return;
 	}
@@ -187,37 +218,103 @@ function isAtScrollEnd(): boolean {
 function scroll(force?: boolean): void {
 	if (!props.ui.scrollIntoView) return;
 
+	if (holding && !force) {
+		if (heldSince === undefined || performance.now() - heldSince < HOLD_MILLIS) {
+			targetChanged = false;
+			nextTick(holdTarget);
+			return;
+		}
+
+		releaseTarget();
+	}
+
 	const scrollNow =
-		force ||
-		!props.ui.scrollBehavior ||
-		props.ui.scrollBehavior === ScrollBehaviorValues.ScrollBehaviorAlways ||
-		(props.ui.scrollBehavior === ScrollBehaviorValues.ScrollBehaviorAuto && isAtScrollEnd());
+		force || isAlways() || (props.ui.scrollBehavior === ScrollBehaviorValues.ScrollBehaviorAuto && isAtScrollEnd());
 	if (!scrollNow) return;
 
 	nextTick(() => {
-		if (!outer.value) return;
+		const anyDirection = targetChanged;
+		targetChanged = false;
 
-		let id = props.ui.scrollIntoView;
-		const child = outer.value.querySelector(`#${id}`);
-		if (!child) return;
+		const child = findTarget();
+		if (!child || !outer.value) return;
 
-		const isVertical = !props.ui.axis || props.ui.axis === ScrollViewAxisValues.ScrollViewAxisVertical;
-		if (isVertical) {
-			if (child.getBoundingClientRect().top < outer.value.getBoundingClientRect().top) return;
-		} else {
-			if (child.getBoundingClientRect().left < outer.value.getBoundingClientRect().left) return;
+		// a target which is already before the visible area stays there, unless it is a new one
+		if (!anyDirection) {
+			if (isVertical()) {
+				if (child.getBoundingClientRect().top < outer.value.getBoundingClientRect().top) return;
+			} else {
+				if (child.getBoundingClientRect().left < outer.value.getBoundingClientRect().left) return;
+			}
 		}
 
-		const scrollAlign = props.ui.scrollAlignment === ScrollAlignmentValues.ScrollAlignmentStart ? 'start' : 'end';
-
-		switch (props.ui.scrollAnimation) {
-			case ScrollAnimationValues.Instant:
-				child.scrollIntoView({ block: scrollAlign });
-				break;
-			default:
-				child.scrollIntoView({ behavior: 'smooth', block: scrollAlign });
-		}
+		scrollToTarget(child, props.ui.scrollAnimation !== ScrollAnimationValues.Instant);
 	});
+}
+
+// scrollToTarget scrolls the own container to the target, but neither a container around it nor the page.
+function scrollToTarget(child: Element, smooth: boolean): void {
+	const container = outer.value;
+	if (!container) return;
+
+	const box = container.getBoundingClientRect();
+	const target = child.getBoundingClientRect();
+	const alignStart = props.ui.scrollAlignment === ScrollAlignmentValues.ScrollAlignmentStart;
+
+	// the client size excludes the scrollbars
+	const left = box.left + container.clientLeft;
+	const top = box.top + container.clientTop;
+	const horizontal = [
+		{ start: left, end: left + container.clientWidth },
+		{ start: target.left, end: target.right },
+	] as const;
+	const vertical = [
+		{ start: top, end: top + container.clientHeight },
+		{ start: target.top, end: target.bottom },
+	] as const;
+
+	const delta = { left: 0, top: 0 };
+	switch (props.ui.axis) {
+		case ScrollViewAxisValues.ScrollViewAxisHorizontal:
+			// a bar does not move below the finger, if the target, e.g. a clicked tab, is visible anyway
+			if (holding || !isWithin(...horizontal)) delta.left = alignDelta(...horizontal, alignStart);
+			break;
+		case ScrollViewAxisValues.ScrollViewAxisBoth:
+			delta.left = nearestDelta(...horizontal);
+			delta.top = alignDelta(...vertical, alignStart);
+			break;
+		default:
+			delta.top = alignDelta(...vertical, alignStart);
+	}
+
+	if (!delta.left && !delta.top) return;
+	container.scrollBy({ ...delta, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+// holdTarget shows the target of a scroll view which just appeared, independent of the scroll behavior, which is about
+// later changes. The content usually still grows at first, because components, images or fonts are loaded on demand,
+// which may take long. Thus, the scroll view stays at the target until the user takes over or until the backend changes
+// the content after HOLD_MILLIS.
+function holdTarget(): void {
+	if (!holding) return;
+
+	const child = findTarget();
+	if (!child) return;
+
+	heldSince ??= performance.now();
+	scrollToTarget(child, false);
+}
+
+function releaseTarget(): void {
+	if (!holding) return;
+
+	holding = false;
+	sizeObserver.disconnect();
+}
+
+function onContentMutated(): void {
+	holdTarget();
+	calcWantToScroll();
 }
 
 function observeContent(): void {
@@ -239,15 +336,33 @@ function onListLengthChanged(): void {
 	scroll();
 }
 
+// onTargetChanged follows another target also backwards, e.g. to the active tab of a bar. This component may outlive a
+// navigation to another page, so this is not necessarily a first display.
+function onTargetChanged(): void {
+	if (!isAlways()) return;
+
+	targetChanged = true;
+	scroll();
+}
+
 watch(() => props.ui.content, onContentChanged, { deep: true });
 watch(() => props.ui.listLength, onListLengthChanged);
+watch(() => props.ui.scrollIntoView, onTargetChanged);
 
 onMounted(() => {
+	holding = !!props.ui.scrollIntoView;
+	if (holding && outer.value && inner.value) {
+		sizeObserver.observe(outer.value);
+		sizeObserver.observe(inner.value);
+		holdTarget();
+	}
+
 	calcWantToScroll();
 	observeContent();
 });
 
 onUnmounted(() => {
+	releaseTarget();
 	contentObserver.disconnect();
 });
 

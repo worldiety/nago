@@ -40,7 +40,7 @@ const (
 type ScrollBehavior int
 
 const (
-	ScrollBehaviorAlways ScrollBehavior = ScrollBehavior(proto.ScrollBehaviorAlways) // Always scroll when the content grows
+	ScrollBehaviorAlways ScrollBehavior = ScrollBehavior(proto.ScrollBehaviorAlways) // Always scroll when the content grows or when the target changes, then also backwards
 	ScrollBehaviorAuto   ScrollBehavior = ScrollBehavior(proto.ScrollBehaviorAuto)   // Automatically scroll when the content grows and is at the scroll end, otherwise ask
 	ScrollBehaviorAsk    ScrollBehavior = ScrollBehavior(proto.ScrollBehaviorAsk)    // Ask the user whether to scroll when the content grows
 )
@@ -103,6 +103,10 @@ func (c TScrollView) Position(position Position) TScrollView {
 	return c
 }
 
+// ScrollToView scrolls to the view with the given ID, which must be part of the content. Only this scroll view is
+// scrolled, neither a scroll view around it nor the page. When the scroll view appears, it shows the target at once,
+// without the animation and for every [ScrollBehavior], and stays there while the content still loads, unless the user
+// scrolls. Afterward, the behavior decides whether it follows changes of the content.
 func (c TScrollView) ScrollToView(scrollToView string, animation ScrollAnimation) TScrollView {
 	c.scrollToView = scrollToView
 	c.scrollAnimation = animation
@@ -127,7 +131,8 @@ func (c TScrollView) BackgroundColor(color Color) TScrollView {
 	return c
 }
 
-// ScrollBehavior defines how the component should behave when the scrollable content grows
+// ScrollBehavior defines how the component should behave when the scrollable content grows. It does not matter for the
+// first display, see [TScrollView.ScrollToView].
 func (c TScrollView) ScrollBehavior(behavior ScrollBehavior) TScrollView {
 	c.scrollBehavior = behavior
 	return c

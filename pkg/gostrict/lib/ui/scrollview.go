@@ -39,7 +39,7 @@ const (
 type ScrollBehavior int32
 
 const (
-	// ScrollBehaviorAlways always scrolls, when the content grows.
+	// ScrollBehaviorAlways always scrolls, when the content grows or when the target changes, then also backwards.
 	ScrollBehaviorAlways ScrollBehavior = 0
 	// ScrollBehaviorAuto scrolls automatically, when the content grows and is at the scroll end, otherwise it asks.
 	ScrollBehaviorAuto ScrollBehavior = 1
@@ -97,7 +97,8 @@ func (c TScrollView) Position(position Position) TScrollView {
 	return TScrollView{ref: wrap(get[nui.TScrollView](c.ref).Position(position.nago()))}
 }
 
-// ScrollToView scrolls the view with the id into view, with the animation.
+// ScrollToView scrolls the view with the id into view, with the animation. Only this scroll view is scrolled, not the
+// page around it. When the scroll view appears, it shows the view at once and without the animation.
 //
 //gostrict:host
 func (c TScrollView) ScrollToView(scrollToView string, animation ScrollAnimation) TScrollView {

@@ -26,7 +26,11 @@ return ScrollView(
 ```
 
 For chat-like views, `ScrollBehavior` controls whether the view follows content which is appended at the end, and
-`ScrollToView` scrolls to the child with the given ID.
+`ScrollToView` scrolls to the child with the given ID. Only the scroll view itself is scrolled, not the page around it.
+
+When a scroll view appears, it shows its target at once, without an animation and for every `ScrollBehavior`. A chat thus
+opens at its newest message and a horizontal bar of tabs at the active tab. The behavior only matters for later changes:
+with `ScrollBehaviorAlways` the scroll view also scrolls backwards when the target changes, e.g. to a tab further left.
 
 ## Constructors
 
