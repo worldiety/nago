@@ -846,6 +846,19 @@ func uploadHandler(importOptions func(scopeID proto.ScopeID, uploadID string) (c
 			maxBytes = defaultMaxUploadBytes
 		}
 
+		// The server removes the temporary files only of the request it has created, but the router and the logger
+		// hand over copies of it. Deferred, because neither an error nor an import which panics may leave them.
+		defer func() {
+			if r.MultipartForm == nil {
+				return
+			}
+
+			if err := r.MultipartForm.RemoveAll(); err != nil {
+				slog.Error("cannot remove the temporary files of an upload", "id", uploadId, "err", err)
+			}
+		}()
+
+		// 1MiB in memory, the rest is in a temporary file until the import completes
 		r.Body = http.MaxBytesReader(w, r.Body, maxBytes+multipartOverhead)
 		if err := r.ParseMultipartForm(1024 * 1024); err != nil {
 			if maxErr, ok := errors.AsType[*http.MaxBytesError](err); ok {

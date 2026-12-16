@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"go.wdy.de/nago/pkg/oas/v31"
+	"log/slog"
 	"net/http"
 	"net/url"
 )
@@ -240,6 +241,18 @@ func (b *EndpointBuilder[In]) register(api *API) {
 
 	// actual handler implementation
 	api.opts.RegisterHandler(b.op.Method, b.op.Path, func(writer http.ResponseWriter, request *http.Request) {
+		// The server removes the temporary files of a form only of the request it has created, but the router and the
+		// decorators below hand over copies of it. The response may still read the files, thus not before it is written.
+		defer func() {
+			if request.MultipartForm == nil {
+				return
+			}
+
+			if err := request.MultipartForm.RemoveAll(); err != nil {
+				slog.Error("cannot remove the temporary files of a form", "path", b.op.Path, "err", err.Error())
+			}
+		}()
+
 		var input In
 		if b.request != nil {
 			for _, handler := range b.request.handlers {

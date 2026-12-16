@@ -44,7 +44,8 @@ hapi.Get[HelloRequest](api, hapi.Operation{Path: "/api/v1/hello", Summary: "Say 
 
 - `hapi.Get`, `Post`, `Put` and `Delete` start an endpoint; `Response` registers it.
 - Request options: `StrFromHeader`, `StrFromQuery`, `JSONFromBody`, `JSONFromFormField`, `FilesFromFormField`,
-  `FromBinary`, `RawRequest` and `BearerAuth`.
+  `FromBinary`, `RawRequest` and `BearerAuth`. The files of a form are valid until the response has been written, so
+  copy what you need later.
 - Response options: `ToJSON` and `ToBinary`.
 - The struct tags `json`, `doc`, `required`, `example` and `supportingText` document the schema.
 - `hapi.Doc(api, func(*oas.OpenAPI))` changes the generated specification directly. Empty optional fields, e.g.

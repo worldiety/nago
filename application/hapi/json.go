@@ -86,6 +86,8 @@ func JSONFromBody[In, Model any](fn func(dst *In, model Model) error) RequestOpt
 	}
 }
 
+// FilesFromFormField passes the files of a multipart form field on. They are valid until the response has been written,
+// then the temporary files behind them are removed. Thus copy what is needed later.
 func FilesFromFormField[In any](fieldname string, fn func(dst *In, files []*multipart.FileHeader) error) RequestOption[In] {
 	return func(doc *oas.OpenAPI, b *RequestBuilder[In]) {
 		b.handlers = append(b.handlers, requestSchema[In]{
@@ -106,7 +108,7 @@ func FilesFromFormField[In any](fieldname string, fn func(dst *In, files []*mult
 					return errorAlreadyHandled
 				}
 
-				// 1MiB in memory, rest on disk
+				// 1MiB in memory, the rest is in a temporary file until the response has been written
 				if err := r.ParseMultipartForm(1024 * 1024); err != nil {
 					slog.Error("failed to parse multipart form", "err", err.Error())
 					w.WriteHeader(http.StatusBadRequest)
@@ -145,7 +147,7 @@ func JSONFromFormField[In, Model any](fieldname string, fn func(dst *In, model M
 					return errorAlreadyHandled
 				}
 
-				// 1MiB in memory, rest on disk
+				// 1MiB in memory, the rest is in a temporary file until the response has been written
 				if err := r.ParseMultipartForm(1024 * 1024); err != nil {
 					slog.Error("failed to parse multipart form", "err", err.Error())
 					w.WriteHeader(http.StatusBadRequest)
