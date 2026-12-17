@@ -27,8 +27,10 @@ type Options struct {
 	// click on the text toggles it. Links stay links. It is ignored for RichText.
 	LabelFor string
 	// LinkTarget returns the address, which a link opens instead of the given one from the source, e.g. to resolve a
-	// relative path against the root of the application. It is called for each link including bare addresses. If the
-	// result is empty, only the text of the link is shown. It is ignored for RichText.
+	// relative path against the root of the application. It is called for each link including bare addresses, before
+	// [Render] returns, so that it may also be used to check the addresses of a source. Escaped characters and entities
+	// of the address are already resolved. If the result is empty, only the text of the link is shown. It is not called
+	// for links in headings, which show only their text anyway, and ignored for RichText.
 	LinkTarget func(href string) string
 }
 

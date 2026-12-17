@@ -13,6 +13,9 @@ Native views have limits. Headings and the texts of links are shown without inne
 alternative text, and struck through text keeps its tildes. The tags of raw HTML are omitted, but not the text between
 them.
 
+In a narrow space, the cells of a native table wrap their texts, and the table scrolls horizontally, if even its longest
+words do not fit.
+
 ![Markdown](markdown.webp)
 
 ```go
@@ -27,7 +30,8 @@ instead of native views), `TrimParagraph` (remove the enclosing paragraph of the
 needs no extra spacing), `LabelFor` (turn the plain texts of native views into labels of the component with the
 given ID, e.g. of a checkbox, so that a click on the text toggles it; links stay links) and `LinkTarget` (a function
 which returns the address that a link of native views opens instead of the one in the source, e.g. to resolve a
-relative path against the root of the application; if it is empty, only the text is shown). The function `RichText`
+relative path against the root of the application; if it is empty, only the text is shown). `Render` calls it for all
+links before it returns, so it may also be used to check the addresses of a source. The function `RichText`
 sets the options `RichText` and `TrimParagraph`. Native headings use `ContentHeading`, so a `#` heading does not
 rename the browser tab.
 

@@ -188,7 +188,7 @@ func (b builder) table(table *extast.Table) core.View {
 	for n := table.FirstChild(); n != nil; n = n.NextSibling() {
 		if _, ok := n.(*extast.TableHeader); ok {
 			for cell := n.FirstChild(); cell != nil; cell = cell.NextSibling() {
-				columns = append(columns, ui.TableColumn(b.textLayout(b.runs(cell, run{bold: true}))).Alignment(alignment(cell)))
+				columns = append(columns, ui.TableColumn(b.cell(b.runs(cell, run{bold: true}))).Alignment(alignment(cell)))
 			}
 
 			continue
@@ -196,16 +196,23 @@ func (b builder) table(table *extast.Table) core.View {
 
 		var cells []ui.TTableCell
 		for cell := n.FirstChild(); cell != nil; cell = cell.NextSibling() {
-			cells = append(cells, ui.TableCell(b.textLayout(b.runs(cell, run{}))).Alignment(alignment(cell)))
+			cells = append(cells, ui.TableCell(b.cell(b.runs(cell, run{}))).Alignment(alignment(cell)))
 		}
 
 		rows = append(rows, ui.TableRow(cells...))
 	}
 
-	return ui.Table(columns...).
+	view := ui.Table(columns...).
 		Rows(rows...).
 		CellPadding(ui.Padding{}.Horizontal(ui.L16).Vertical(ui.L8)).
 		Frame(ui.Frame{}.FullWidth())
+
+	// The cells wrap their texts first, and the table scrolls, if even the longest words do not fit. The horizontal axis
+	// alone would never wrap. The column of the grid is never wider than the available space, otherwise the table would
+	// widen everything around it.
+	return ui.Grid(
+		ui.GridCell(ui.ScrollView(view).Axis(ui.ScrollViewAxisBoth).FullWidth()),
+	).Columns(1).FullWidth()
 }
 
 // run is a piece of text with the same formatting.
@@ -344,16 +351,27 @@ func plainText(runs []run) string {
 	return buf.String()
 }
 
+// textLayout returns the runs as a paragraph. A word, which is longer than a line, e.g. an address, is broken instead of
+// being cut off.
 func (b builder) textLayout(runs []run) core.View {
+	return b.inline(runs, ui.WordBreakBreakWord)
+}
+
+// cell returns the runs as the content of a cell. Its words stay whole, because the table scrolls instead.
+func (b builder) cell(runs []run) core.View {
+	return b.inline(runs, ui.WordBreakNormal)
+}
+
+func (b builder) inline(runs []run, wordBreak ui.WordBreak) core.View {
 	var res []core.View
 	for _, r := range runs {
-		res = append(res, b.text(r))
+		res = append(res, b.text(r, wordBreak))
 	}
 
 	return ui.TextLayout(res...)
 }
 
-func (b builder) text(r run) core.View {
+func (b builder) text(r run, wordBreak ui.WordBreak) core.View {
 	txt := ui.Text(r.text)
 	if r.link {
 		href := r.href
@@ -382,7 +400,7 @@ func (b builder) text(r run) core.View {
 		font.Name = ui.MonoFontName
 	}
 
-	txt = txt.Font(font).LineBreak(r.lineBreak)
+	txt = txt.Font(font).LineBreak(r.lineBreak).WordBreak(wordBreak)
 	if r.link {
 		return txt
 	}

@@ -251,3 +251,49 @@ func TestLinkTarget(t *testing.T) {
 		}
 	}
 }
+
+// A table, which is wider than the available space, scrolls on its own instead of being cut off, and the words of its
+// cells stay whole. A long word elsewhere, e.g. an address, is broken.
+func TestNarrowSpace(t *testing.T) {
+	app := nagotest.New(t, func(cfg *application.Configurator) {
+		cfg.SetApplicationID("de.worldiety.markdowntest")
+		cfg.RootView(".", func(wnd core.Window) core.View {
+			return markdown.Render(markdown.Options{Window: wnd}, []byte("https://example.org/a **b**\n\n- c\n\n| head |\n|---|\n| [cell](/a) *cell* |"))
+		})
+	})
+
+	w := app.Open(t, nil, ".")
+	scroll := w.Find(nagotest.And(nagotest.Type[*proto.ScrollView](), nagotest.Containing(nagotest.Type[*proto.Table]())))
+	if axis := scroll.Node().Component.(*proto.ScrollView).Axis; axis != proto.ScrollViewAxisBoth {
+		t.Errorf("the texts of the cells do not wrap with the axis %v", axis)
+	}
+
+	grid := w.Find(nagotest.And(nagotest.Type[*proto.Grid](), nagotest.Containing(nagotest.Type[*proto.ScrollView]())))
+	if columns := grid.Node().Component.(*proto.Grid).Columns; columns != 1 {
+		t.Errorf("the table widens everything around it without the single column, got %d", columns)
+	}
+
+	for text, want := range map[string]proto.Str{
+		"https://example.org/a": "break-word", "b": "break-word", "c": "break-word",
+		"head": "normal", "cell": "normal",
+	} {
+		for _, n := range w.FindAll(nagotest.Text(text)).Nodes() {
+			if got := n.Component.(*proto.TextView).WordBreak; got != want {
+				t.Errorf("%s: word break %q, want %q", text, got, want)
+			}
+		}
+	}
+}
+
+// Render has called LinkTarget for all links, when it returns, so an application can check them without showing anything.
+func TestLinkTargetBeforeRendering(t *testing.T) {
+	var got []string
+	markdown.Render(markdown.Options{LinkTarget: func(href string) string {
+		got = append(got, href)
+		return href
+	}}, []byte("- [a](/a\\_b?x=1&amp;y=2)\n\n> **[b](/b)**\n\n| [c](/c) |\n|---|\n| https://example.org |"))
+
+	if want := []string{"/a_b?x=1&y=2", "/b", "/c", "https://example.org"}; !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
