@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"iter"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -613,9 +614,16 @@ func (db *DB) hasStaticRule(rule StaticRule) bool {
 	return false
 }
 
+// AllStaticRules returns an iterator over the rules, which are registered when the loop starts, in an undefined
+// order. The loop may use the database, even to register more rules.
 func (db *DB) AllStaticRules() iter.Seq[StaticRule] {
 	return func(yield func(StaticRule) bool) {
-		for _, rules := range db.staticRules {
+		// rules are only appended and never changed, thus the collected slices stay valid without the lock
+		db.mutex.RLock()
+		sources := slices.Collect(maps.Values(db.staticRules))
+		db.mutex.RUnlock()
+
+		for _, rules := range sources {
 			for _, rule := range rules {
 				if !yield(StaticRule{
 					Source:   Namespace(db.strTable.String(uint32(rule.Source))),
