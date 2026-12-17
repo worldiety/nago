@@ -8,6 +8,8 @@
 package markdown_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"go.wdy.de/nago/application"
@@ -59,5 +61,145 @@ func TestLabelFor(t *testing.T) {
 
 	if n := w.Find(nagotest.Text("terms")).Node().Component.(*proto.TextView); n.LabelFor != "" {
 		t.Fatalf("a link must not be a label, got %q", n.LabelFor)
+	}
+}
+
+// outline renders the markdown natively and returns the views as text: a line for each block, whose texts are
+// formatted like the markdown again and whose line breaks are shown as a slash. The content of a list item, of a quote
+// and of a table is indented below it.
+func outline(t *testing.T, source string) string {
+	t.Helper()
+
+	app := nagotest.New(t, func(cfg *application.Configurator) {
+		cfg.SetApplicationID("de.worldiety.markdowntest")
+		cfg.RootView(".", func(wnd core.Window) core.View {
+			return markdown.Render(markdown.Options{Window: wnd}, []byte(source))
+		})
+	})
+
+	var lines []string
+	inText := false // the current line consists of inline texts
+	w := app.Open(t, nil, ".")
+	w.FindAll(nagotest.Where("any", func(n nagotest.Node) bool {
+		indent := ""
+		inline := false
+		for _, p := range n.Parents {
+			switch p := p.(type) {
+			case *proto.Stack:
+				if p.HtmlTag == "li" || p.HtmlTag == "blockquote" {
+					indent += "  "
+				}
+			case *proto.Table:
+				indent += "  "
+			case *proto.TextLayout:
+				inline = true
+			}
+		}
+
+		switch c := n.Component.(type) {
+		case *proto.TextLayout:
+			lines = append(lines, indent)
+			inText = true
+		case *proto.Stack:
+			if c.HtmlTag != "" && c.HtmlTag != "li" {
+				lines = append(lines, indent+string(c.HtmlTag))
+			}
+		case *proto.Table:
+			lines = append(lines, indent+"table")
+		case *proto.Divider:
+			lines = append(lines, indent+"divider")
+		case *proto.TextView:
+			text := string(c.Value)
+			if c.Font.Weight >= 700 {
+				text = "**" + text + "**"
+			}
+			if ui.FontStyle(c.Font.Style) == ui.ItalicFontStyle {
+				text = "*" + text + "*"
+			}
+			if strings.Contains(string(c.Font.Name), "Mono") {
+				text = "`" + text + "`"
+			}
+			if c.Link.Url != "" {
+				text = fmt.Sprintf("[%s](%s)", text, c.Link.Url)
+			}
+			if c.LineBreak {
+				text += "/"
+			}
+
+			if inline && inText {
+				lines[len(lines)-1] += text
+			} else {
+				lines = append(lines, indent+text)
+			}
+		}
+
+		return false
+	}))
+
+	return strings.Join(lines, "\n")
+}
+
+// Nothing of a document gets lost: each kind of block and of inline formatting is shown, and what nago cannot format
+// is at least shown as text.
+func TestRender(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{"bold and italic", "Ein **fettes**, *kursives* und ***beides***.", "Ein **fettes**, *kursives* und ***beides***."},
+		{"code", "Das `a \\* b` hier.", "Das `a \\* b` hier."},
+		{"strikethrough keeps its tildes", "Nur ~~20~~ 15.", "Nur ~~20~~ 15."},
+		{"line breaks", "eins\nzwei  \ndrei\\\nvier<br>fünf", "eins/zwei/drei/vier/fünf"},
+		{"line break after a link", "[a](/a)\nb", "[a](/a)/b"},
+		{"escapes and entities", `1 \* 2 &amp; 3 \&amp; f_o_o`, "1 * 2 & 3 &amp; f_o_o"},
+
+		{"bare addresses", "Siehe https://example.org hier, www.example.org und a@example.org.",
+			"Siehe [https://example.org](https://example.org) hier, [www.example.org](http://www.example.org) und [a@example.org](mailto:a@example.org)."},
+		{"links", "[**a**](/a) [**b** c](/b?x=1&amp;y=2) [](/d) [r]\n\n[r]: /ref", "[**a**](/a) [b c](/b?x=1&y=2) [/d](/d) [r](/ref)"},
+		{"images", "![alt](/i.png) ![](/i.png) [![logo](/i.png)](/a)", "alt /i.png [logo](/a)"},
+		{"a script is no link", "[x](javascript:alert)", "x"},
+
+		{"tight list", "- eins mit **fett** darin\n- zwei", "ul\n  •\n  eins mit **fett** darin\n  •\n  zwei"},
+		{"numbers and nested list", "3. drei\n4. vier\n   - innen\n\n     Absatz", "ol\n  3.\n  drei\n  4.\n  vier\n  ul\n    •\n    innen\n    Absatz"},
+		{"parentheses", "1) a", "ol\n  1)\n  a"},
+		{"tasks", "- [x] fertig\n- [ ] offen", "ul\n  ☑\n  fertig\n  ☐\n  offen"},
+		{"empty item", "-\n- x", "ul\n  •\n  •\n  x"},
+
+		{"heading", "### Ein **fetter** `Code` [Link](/a)", "**Ein fetter Code Link**"},
+		{"heading of two lines", "eins\nzwei\n---", "h2\n**eins zwei**\ndivider"},
+		{"code block", "```go\nfunc f() {\n\tx := \"*a*\"\n}\n```", "`func f() {\n\tx := \"*a*\"\n}`"},
+		{"indented code block", "    a\n      b", "`a\n  b`"},
+		{"quote", "> eins\n> - zwei", "blockquote\n  eins\n  ul\n    •\n    zwei"},
+		{"table", "| a | b |\n|---|---|\n| 1 | *2*<br>3 |\n| nur |", "table\n  **a**\n  **b**\n  1\n  *2*/3\n  nur\n  "},
+		{"divider", "a\n\n---", "a\ndivider"},
+
+		{"tags are omitted but not their text", "a <b>b</b>\n\n<p>c <i>d</i>.</p><p>e</p>\n\n<!-- f -->\n\n<script>\ng\n</script> h", "a b\nc d. e\nh"},
+		{"empty", "", ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := outline(t, tt.source); got != tt.want {
+				t.Fatalf("got:\n%s\n\nwant:\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+// A click on any text of the label toggles the checkbox, also on a formatted one and on the marker of a list.
+func TestLabelForOfFormattedTexts(t *testing.T) {
+	app := nagotest.New(t, func(cfg *application.Configurator) {
+		cfg.SetApplicationID("de.worldiety.markdowntest")
+		cfg.RootView(".", func(wnd core.Window) core.View {
+			return markdown.Render(markdown.Options{Window: wnd, LabelFor: "box"}, []byte("- I **accept** `all` https://example.org\n\n```\ncode\n```"))
+		})
+	})
+
+	for _, n := range app.Open(t, nil, ".").FindAll(nagotest.Type[*proto.TextView]()).Nodes() {
+		text := n.Component.(*proto.TextView)
+		if isLink := text.Link.Url != ""; isLink == (text.LabelFor == "box") {
+			t.Errorf("%q: link %v, label for %q", text.Value, isLink, text.LabelFor)
+		}
 	}
 }

@@ -4,8 +4,14 @@ title: Markdown
 
 Package `presentation/ui/markdown` turns Markdown (GitHub flavored, parsed with goldmark) into views, e.g. for
 texts from a CMS or answers of an AI model. `RichText` converts the Markdown to HTML and shows it in a
-[Rich Text](../../basic/rich_text/), so lists, emphasis, tables and links work. `Render` without the `RichText`
-option builds native views instead, but only supports headings, paragraphs, plain text and links.
+[Rich Text](../../basic/rich_text/). `Render` without the `RichText` option builds native views instead: headings,
+paragraphs, bold, italic and inline code, links including bare addresses, nested lists with bullets, numbers or check
+marks, quotes, code blocks, tables and horizontal rules. In both, each line break of the source is a line break of the
+text.
+
+Native views have limits. Headings and the texts of links are shown without inner formatting, images by their
+alternative text, and struck through text keeps its tildes. The tags of raw HTML are omitted, but not the text between
+them.
 
 ![Markdown](markdown.webp)
 
