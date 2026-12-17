@@ -90,7 +90,8 @@ func NewProvider(svc *Service, base http.RoundTripper) provider.Provider {
 		base = http.DefaultTransport
 	}
 
-	// large model responses can take a while, like with Anthropic itself
+	// Files and recordings can take a while. The answers of the models are streamed and have limits of their own, like
+	// with Anthropic itself.
 	client := &http.Client{Timeout: 10 * time.Minute, Transport: transport{service: svc, base: base}}
 
 	messages := anthropic.NewProviderAt(ID, anthropic.Settings{

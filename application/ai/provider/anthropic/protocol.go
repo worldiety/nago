@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -54,8 +55,12 @@ type Client struct {
 	version string
 	retry   int
 	debug   bool
+	// timeout bounds every request but the messages, which are streamed
 	timeout time.Duration
-	group   *xhttp.RequestGroup
+	// idle and total bound the stream of an answer, see [streamIdleTimeout] and [streamTotalTimeout]
+	idle  time.Duration
+	total time.Duration
+	group *xhttp.RequestGroup
 }
 
 // NewClient creates a new Anthropic client. version may be empty to use [defaultVersion]. rps <= 0 disables
@@ -65,7 +70,7 @@ func NewClient(token, version string, rps int, debug bool) *Client {
 		version = defaultVersion
 	}
 
-	timeout := 10 * time.Minute // large model responses can take a while
+	timeout := 10 * time.Minute // large files can take a while
 
 	return &Client{
 		c:       &http.Client{Timeout: timeout},
@@ -75,6 +80,8 @@ func NewClient(token, version string, rps int, debug bool) *Client {
 		retry:   2,
 		debug:   debug,
 		timeout: timeout,
+		idle:    streamIdleTimeout,
+		total:   streamTotalTimeout,
 		group:   xhttp.NewRequestGroup().DebugLog(debug).RateLimit(rps),
 	}
 }
@@ -386,31 +393,30 @@ type apiModel struct {
 	CreatedAt   string `json:"created_at"`
 }
 
-// maxResponseBytes bounds a complete answer. Pages and PDFs a server tool fetched are part of it.
-const maxResponseBytes = 64 * 1024 * 1024
+const (
+	// maxResponseBytes bounds a complete answer. Pages and PDFs a server tool fetched are part of it.
+	maxResponseBytes = 64 * 1024 * 1024
+	// maxStreamBytes bounds the stream of an answer, where every few characters come with an event around them.
+	maxStreamBytes = 2 * maxResponseBytes
+)
 
-// CreateMessage performs a blocking, stateless Messages API call. Cancelling ctx aborts the request.
+// CreateMessage performs a blocking, stateless Messages API call and returns the complete answer. Cancelling ctx
+// aborts the request. The answer is streamed from the API, because a connection on which nothing happens until a
+// long answer is complete, gets lost or runs into a timeout, see [streamIdleTimeout] and [streamTotalTimeout]. An
+// answer which does not arrive completely is an error.
 func (c *Client) CreateMessage(ctx context.Context, req apiRequest) (apiResponse, error) {
-	req.Stream = false
-
-	var resp apiResponse
-	r := c.newReq().
-		Context(ctx).
-		URL("messages").
-		Assert2xx(true).
-		BodyJSON(req).
-		ToJSON(&resp).
-		ToLimit(maxResponseBytes)
-
-	if requestUsesFileSource(req) {
-		// Referencing an uploaded file by id (source.type == "file") requires opting the Messages request
-		// into the Files API beta; without this header the API rejects "file" as an unknown source type.
-		r = r.Header("anthropic-beta", filesAPIBeta)
+	var a answer
+	if err := c.postMessages(ctx, req, a.read); err != nil {
+		return apiResponse{}, err
 	}
 
-	err := r.Post()
+	if c.debug {
+		if buf, err := json.Marshal(a.resp); err == nil {
+			slog.Info("received the streamed answer", "body", string(buf))
+		}
+	}
 
-	return resp, mapErr(err)
+	return a.resp, nil
 }
 
 // ListModels returns the models available for the configured token.

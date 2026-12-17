@@ -339,6 +339,11 @@ An agent which sets its own model, token limit or thinking keeps it. The thinkin
 length of an answer; only on an older Claude model, whose thinking budget would leave no room for the answer, the
 provider raises the limit.
 
+A long answer takes time, e.g. 128000 tokens of a large model about 25 minutes. The Anthropic provider and the
+[Nago AI Service](#nago-ai-service) therefore receive every answer as a stream, also for `Completions.Complete`, which
+still returns it as a whole. They give up after 5 minutes in which nothing arrives, and after 30 minutes at the latest.
+An answer which breaks off is an error, never a shorter answer.
+
 ## Dictate a message
 
 The chat shows a microphone, if one of the providers offers a [transcription model](#transcribe-speech). It works out of

@@ -105,7 +105,8 @@ type Endpoint struct {
 	// https://ai.example.com/v1/.
 	BaseURL string
 	// HTTP authenticates the requests itself, e.g. with a token it renews. The x-api-key of the settings is then
-	// replaced by whatever it sets. Optional.
+	// replaced by whatever it sets. Its timeout does not apply to the answers of a model, which are streamed and
+	// have limits of their own. Optional.
 	HTTP *http.Client
 }
 
