@@ -24,8 +24,10 @@ VStack(
 
 `markdown.Options` has the fields `Window` (required for links in native views), `RichText` (render as HTML
 instead of native views), `TrimParagraph` (remove the enclosing paragraph of the HTML, so that a single line
-needs no extra spacing) and `LabelFor` (turn the plain texts of native views into labels of the component with the
-given ID, e.g. of a checkbox, so that a click on the text toggles it; links stay links). The function `RichText`
+needs no extra spacing), `LabelFor` (turn the plain texts of native views into labels of the component with the
+given ID, e.g. of a checkbox, so that a click on the text toggles it; links stay links) and `LinkTarget` (a function
+which returns the address that a link of native views opens instead of the one in the source, e.g. to resolve a
+relative path against the root of the application; if it is empty, only the text is shown). The function `RichText`
 sets the options `RichText` and `TrimParagraph`. Native headings use `ContentHeading`, so a `#` heading does not
 rename the browser tab.
 

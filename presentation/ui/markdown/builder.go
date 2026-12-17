@@ -213,7 +213,7 @@ type run struct {
 	text               string
 	bold, italic, code bool
 	link               bool
-	href               string // the target of a link
+	href               string // the address of a link as in the source, see [Options.LinkTarget]
 	lineBreak          bool   // the line ends after the text
 }
 
@@ -356,12 +356,17 @@ func (b builder) textLayout(runs []run) core.View {
 func (b builder) text(r run) core.View {
 	txt := ui.Text(r.text)
 	if r.link {
+		href := r.href
+		if b.opts.LinkTarget != nil {
+			href = b.opts.LinkTarget(href)
+		}
+
 		target := "_blank"
-		if strings.HasPrefix(r.href, "mailto:") || strings.HasPrefix(r.href, "tel:") {
+		if strings.HasPrefix(href, "mailto:") || strings.HasPrefix(href, "tel:") {
 			target = "_parent" // another application opens it, thus a new tab would stay empty
 		}
 
-		txt = ui.Link(b.opts.Window, r.text, r.href, target)
+		txt = ui.Link(b.opts.Window, r.text, href, target)
 	}
 
 	var font ui.Font

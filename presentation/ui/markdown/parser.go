@@ -26,6 +26,10 @@ type Options struct {
 	// LabelFor turns the plain texts into labels of the component with the given ID, e.g. of a checkbox, so that a
 	// click on the text toggles it. Links stay links. It is ignored for RichText.
 	LabelFor string
+	// LinkTarget returns the address, which a link opens instead of the given one from the source, e.g. to resolve a
+	// relative path against the root of the application. It is called for each link including bare addresses. If the
+	// result is empty, only the text of the link is shown. It is ignored for RichText.
+	LinkTarget func(href string) string
 }
 
 // RichText is a little helper factory to get some markdown text into a RichText.

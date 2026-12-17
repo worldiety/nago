@@ -9,6 +9,7 @@ package markdown_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -200,6 +201,53 @@ func TestLabelForOfFormattedTexts(t *testing.T) {
 		text := n.Component.(*proto.TextView)
 		if isLink := text.Link.Url != ""; isLink == (text.LabelFor == "box") {
 			t.Errorf("%q: link %v, label for %q", text.Value, isLink, text.LabelFor)
+		}
+	}
+}
+
+// The application decides which address a link opens. It gets the address of the source, also of a bare one, and the
+// shown text stays as it is.
+func TestLinkTarget(t *testing.T) {
+	const source = "[a](v/a?x=1&amp;y=2) [c](<tel:+49 441>) https://example.org d@example.org [](v/e) [f](gone)"
+
+	var got []string
+	app := nagotest.New(t, func(cfg *application.Configurator) {
+		cfg.SetApplicationID("de.worldiety.markdowntest")
+		cfg.RootView(".", func(wnd core.Window) core.View {
+			got = nil
+			return markdown.Render(markdown.Options{Window: wnd, LinkTarget: func(href string) string {
+				got = append(got, href)
+				switch {
+				case strings.HasPrefix(href, "v/"):
+					return "/" + href
+				case strings.HasPrefix(href, "tel:"):
+					return strings.ReplaceAll(href, " ", "")
+				case href == "gone":
+					return ""
+				default:
+					return href
+				}
+			}}, []byte(source))
+		})
+	})
+
+	w := app.Open(t, nil, ".")
+	wantCalls := []string{"v/a?x=1&y=2", "tel:+49 441", "https://example.org", "mailto:d@example.org", "v/e", "gone"}
+	if !slices.Equal(got, wantCalls) {
+		t.Fatalf("got %q, want %q", got, wantCalls)
+	}
+
+	for _, want := range []struct{ text, url, target string }{
+		{"a", "/v/a?x=1&y=2", "_blank"},
+		{"c", "tel:+49441", "_parent"},
+		{"https://example.org", "https://example.org", "_blank"},
+		{"d@example.org", "mailto:d@example.org", "_parent"},
+		{"v/e", "/v/e", "_blank"},
+		{"f", "", "_blank"},
+	} {
+		link := w.Find(nagotest.Text(want.text)).Node().Component.(*proto.TextView).Link
+		if string(link.Url) != want.url || string(link.Target) != want.target {
+			t.Errorf("%s: got %q in %q, want %q in %q", want.text, link.Url, link.Target, want.url, want.target)
 		}
 	}
 }
