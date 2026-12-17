@@ -33,9 +33,9 @@ tenant URL for the directory is therefore `https://<your instance>/scim/v2`. The
 
 ### Create a token
 
-Open *Verzeichnisabgleich (SCIM)* in the admin center and click *Token erzeugen*. The token is shown only once.
-It is an ordinary [access token](../token_management/) with the permission `nago.scim.provision`, so you revoke
-it under *Access Token*.
+Open *Verzeichnisabgleich (SCIM)* in the admin center and click *Token erzeugen*. The token is shown only once,
+*Kopieren* puts it into the clipboard. It is an ordinary [access token](../token_management/) with the permission
+`nago.scim.provision`, so you revoke it under *Access Token*.
 
 ### Create the enterprise application
 

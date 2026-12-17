@@ -18,6 +18,7 @@ import (
 	"go.wdy.de/nago/application/token"
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/presentation/core"
+	heroOutline "go.wdy.de/nago/presentation/icons/hero/outline"
 	"go.wdy.de/nago/presentation/ui"
 	"go.wdy.de/nago/presentation/ui/alert"
 	"go.wdy.de/nago/presentation/ui/form"
@@ -46,11 +47,12 @@ func page(wnd core.Window, deps pageDeps) core.View {
 
 	tokenPresented := core.AutoState[bool](wnd)
 	plaintext := core.AutoState[string](wnd)
+	tokenCopied := core.AutoState[bool](wnd)
 
 	return ui.VStack(
 		ui.H1("Verzeichnisabgleich (SCIM)"),
 		ui.Text("Ein Verzeichnisdienst wie Microsoft Entra ID legt über SCIM Konten und Gruppen an, hält sie aktuell und sperrt sie, sobald jemand dort keinen Zugriff mehr hat. Anmelden tun sich die Personen weiterhin über den SSO-Login oder ihr Passwort."),
-		tokenDialog(wnd, tokenPresented, plaintext),
+		tokenDialog(wnd, tokenPresented, plaintext, tokenCopied),
 		form.Card(
 			ui.H2("Einrichtung"),
 			ui.TextField("Tenant-URL", deps.tenantURL).Disabled(true).FullWidth(),
@@ -72,6 +74,7 @@ func page(wnd core.Window, deps pageDeps) core.View {
 					}
 
 					plaintext.Set(string(secret))
+					tokenCopied.Set(false)
 					tokenPresented.Set(true)
 				}).Title("Token erzeugen"),
 			).FullWidth().Alignment(ui.Trailing),
@@ -97,9 +100,14 @@ func page(wnd core.Window, deps pageDeps) core.View {
 		Frame(ui.Frame{}.Larger())
 }
 
-func tokenDialog(wnd core.Window, presented *core.State[bool], plaintext *core.State[string]) core.View {
+func tokenDialog(wnd core.Window, presented *core.State[bool], plaintext *core.State[string], copied *core.State[bool]) core.View {
 	if !presented.Get() {
 		return nil
+	}
+
+	copyIcon, copyTitle := heroOutline.ClipboardDocument, "Kopieren"
+	if copied.Get() {
+		copyIcon, copyTitle = heroOutline.ClipboardDocumentCheck, "Kopiert"
 	}
 
 	return alert.Dialog(
@@ -108,6 +116,16 @@ func tokenDialog(wnd core.Window, presented *core.State[bool], plaintext *core.S
 			ui.Text("Dieses Token wird nur jetzt angezeigt. Tragen Sie es in Entra als geheimes Token ein. Verwalten und widerrufen lässt es sich unter Access Tokens."),
 			ui.Text("Behandeln Sie das Token wie ein Administratorpasswort: Wer es besitzt, kann bestehende Konten über ihre E-Mail-Adresse übernehmen."),
 			ui.TextField("Geheimes Token", plaintext.Get()).Disabled(true).FullWidth(),
+			ui.HStack(
+				ui.SecondaryButton(func() {
+					if err := wnd.Clipboard().SetText(plaintext.Get()); err != nil {
+						alert.ShowBannerError(wnd, err)
+						return
+					}
+
+					copied.Set(true)
+				}).PreIcon(copyIcon).Title(copyTitle),
+			).FullWidth().Alignment(ui.Trailing),
 		).Alignment(ui.Leading).Gap(ui.L8),
 		presented,
 		alert.Closeable(),

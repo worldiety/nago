@@ -27,6 +27,7 @@ import (
 	"go.wdy.de/nago/application/user"
 	"go.wdy.de/nago/nagotest"
 	"go.wdy.de/nago/pkg/std"
+	"go.wdy.de/nago/presentation/proto"
 )
 
 type client struct {
@@ -101,6 +102,49 @@ func setup(t *testing.T) (client, *application.Configurator) {
 	}
 
 	return client{t: t, base: base, token: string(plaintext)}, cfg
+}
+
+// closeButton is the X of a dialog, the only button without a label on the page.
+var closeButton = nagotest.Where("close button", func(n nagotest.Node) bool {
+	btn, ok := n.Component.(*proto.Stack)
+	return ok && btn.Action != 0 && btn.AccessibilityLabel == ""
+})
+
+// TestTokenDialogCopiesToken copies the token, which the dialog shows only once, and checks, that the next token is not
+// shown as copied already.
+func TestTokenDialogCopiesToken(t *testing.T) {
+	app := nagotest.New(t, func(c *application.Configurator) {
+		c.SetApplicationID("de.worldiety.scimtest")
+		std.Must(cfgscim.Enable(c, cfgscim.Options{}))
+	})
+
+	w := app.Open(t, user.SU(), "admin/scim")
+
+	var last string
+	for range 2 {
+		w.Click(w.Find(nagotest.Text("Token erzeugen")))
+
+		field, ok := w.Find(nagotest.Label("Geheimes Token")).Node().Component.(*proto.TextField)
+		if !ok || field.Value == "" || string(field.Value) == last {
+			t.Fatalf("expected a new token, got %+v", field)
+		}
+
+		last = string(field.Value)
+		if w.Clipboard() == last {
+			t.Fatal("the token must not be copied unasked")
+		}
+
+		w.FindAll(nagotest.Text("Kopiert")).None()
+		w.Click(w.Find(nagotest.Text("Kopieren")))
+		w.Find(nagotest.Text("Kopiert")).Exactly(1)
+
+		if got := w.Clipboard(); got != last {
+			t.Fatalf("expected %q in the clipboard, got %q", last, got)
+		}
+
+		w.Click(w.Find(closeButton))
+		w.FindAll(nagotest.Label("Geheimes Token")).None()
+	}
 }
 
 func filter(s string) string {
