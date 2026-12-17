@@ -262,7 +262,9 @@ func (c TTextField) InputValue(input *core.State[string]) TTextField {
 }
 
 // Disabled disables or enables the field.
-// When disabled, the user cannot interact with the field.
+// When disabled, the user cannot change or focus the field. Its text can still be selected with the mouse, e.g. to copy
+// it, and a long one scrolls. Within a clickable or draggable view, the pointer belongs to that view instead. For a
+// text, which is shown to be read, consider [TTextField.ReadOnly], because a disabled field has less contrast.
 func (c TTextField) Disabled(disabled bool) TTextField {
 	c.disabled = disabled
 	return c

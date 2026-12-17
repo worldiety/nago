@@ -648,6 +648,23 @@ onMounted(() => {
 
 <style scoped>
 @reference '@/assets/css/tailwind.css';
+/*
+ A disabled control ignores the pointer, see InputWrapper. The text of a disabled text field can still be selected, e.g.
+ to copy it, and a long one scrolls.
+*/
+.input-field:disabled {
+	@apply pointer-events-auto !cursor-text;
+}
+
+/*
+ The browser dispatches no click for a disabled input, not even to the views around it. A view, which is clickable or
+ draggable itself, would not react where the field is, e.g. the preview in the form editor. So the pointer goes through
+ the field there.
+*/
+:is(a, button, .cursor-pointer, [style*='cursor: pointer'], [draggable='true'], .vue-flow__node) .input-field:disabled {
+	@apply pointer-events-none;
+}
+
 .additional-left,
 .additional-right {
 	@apply absolute top-1/2 -translate-y-1/2 pointer-events-auto;

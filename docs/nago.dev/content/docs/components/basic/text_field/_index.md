@@ -6,7 +6,9 @@ A text field lets the user enter text. It has a label, an optional supporting te
 trailing views like icons. Bind it to a `*core.State[string]` with `InputValue`; the state is updated while the
 user types, debounced by 500ms by default. Set `Lines` for a multi-line text area. `IntField` and `FloatField`
 are text fields for numbers which bind to an `int64` or `float64` state. A field with `ReadOnly(true)` shows its
-value, which the user can select and copy but not change, and is skipped by the Tab key.
+value, which the user can select and copy but not change, and is skipped by the Tab key. A field with
+`Disabled(true)` is grayed out; its text can be selected and copied with the mouse as well, unless the field is within
+a clickable or draggable view, which reacts itself there.
 
 ![Text Field](text_field.webp)
 
@@ -54,7 +56,7 @@ Some setters return `DecoredView` instead of `TTextField`. Call them last in the
 | `ClearButton(clearButton bool) TTextField` | ClearButton defines whether the text field should show a clear button. |
 | `Debounce(enabled bool) TTextField` | Debounce is enabled by default. |
 | `DebounceTime(d time.Duration) TTextField` | DebounceTime sets a custom debouncing time when entering text. |
-| `Disabled(disabled bool) TTextField` | Disabled disables or enables the field. |
+| `Disabled(disabled bool) TTextField` | Disabled disables or enables the field. The text of a disabled field can still be selected and copied. |
 | `ErrorText(text string) TTextField` | ErrorText sets an error message for the field. |
 | `Frame(frame Frame) DecoredView` | Frame sets the layout frame of the field (size, width, height, etc.). |
 | `FullWidth() TTextField` | FullWidth expands the text field to take the full available width. |
