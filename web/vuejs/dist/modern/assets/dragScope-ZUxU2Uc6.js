@@ -1,0 +1,1 @@
+var e=Symbol(`dragScope`),t=Symbol(`dragItem`);export{e as n,t};
