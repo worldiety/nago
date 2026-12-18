@@ -19,7 +19,12 @@
 
 				<hr class="border-I0" aria-hidden="true" />
 
-				<canvas ref="canvas" tabindex="0" :aria-label="$t('signature-field.overlay.input-aria-label')" />
+				<canvas
+					ref="canvas"
+					data-no-drag
+					tabindex="0"
+					:aria-label="$t('signature-field.overlay.input-aria-label')"
+				/>
 				<p :id="uploadErrorId" class="upload-error text-error" :class="{ 'mt-2': uploadError }" role="alert">
 					{{ uploadError }}
 				</p>

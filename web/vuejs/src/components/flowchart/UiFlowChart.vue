@@ -8,7 +8,7 @@
 -->
 
 <template>
-	<div ref="flowChartContainer" class="ui-flow-chart" :style="frameStyles" @keydown="onContainerKeyDown">
+	<div ref="flowChartContainer" class="ui-flow-chart" :style="frameStyles" data-no-drag @keydown="onContainerKeyDown">
 		<FlowChartActions
 			v-if="flowReady && ui.toolbar && ui.toolbar.actions"
 			:toolbar="ui.toolbar"

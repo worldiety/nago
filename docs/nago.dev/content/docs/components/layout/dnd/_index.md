@@ -8,6 +8,11 @@ every area an `ID`. A drop target lists the IDs it accepts with `Droppable`; whe
 is written into the state bound with `InputValue`. Moving the dropped view is up to you: change your model in
 an `Observe` of that state and render again.
 
+The user drags with the mouse, or with a finger after holding it still for half a second. `Escape` cancels the drag,
+and a scroll view scrolls, while the pointer is close to its edge. Areas can be nested: the innermost one which
+accepts the dragged ID gets it, e.g. a folder within a column. An enabled text field, a slider, a sheet or a week calendar
+within a draggable area keeps the pointer for itself, so the user drags the area next to it.
+
 ![Drag and Drop Area](dnd.webp)
 
 ```go

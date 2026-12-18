@@ -83,6 +83,7 @@ const { root, width, height, measure, inspected, keyboard, listeners } = useChar
 	() => layout.value?.visible() ?? [0, count() - 1]
 );
 const zoom = useZoom({ root, count, plot: () => layout.value?.plot, inspected, listeners });
+const { zoomable } = zoom;
 
 // reach is the categories drawn: those in view and the next one on either side, which the lines run to.
 const reach = computed<[number, number]>(() => {
@@ -452,6 +453,7 @@ function table(): string[][] {
 		tabindex="0"
 		role="figure"
 		:aria-label="ariaLabel"
+		:data-no-drag="zoomable ? '' : undefined"
 		v-on="zoom.listeners"
 	>
 		<svg

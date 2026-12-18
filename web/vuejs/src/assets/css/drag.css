@@ -1,0 +1,54 @@
+/**
+ * Copyright (c) 2026 worldiety GmbH
+ *
+ * This file is part of the NAGO Low-Code Platform.
+ * Licensed under the terms specified in the LICENSE file.
+ *
+ * SPDX-License-Identifier: Custom-License
+ */
+
+/* a place, from which the user can drag, see pressForDrag. Like for a native draggable element, its text is not selected */
+[data-draggable] {
+	cursor: grab;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+/* Safari does not accept any input without it */
+[data-draggable] input,
+[data-draggable] textarea,
+[data-draggable] [contenteditable] {
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+/* during a drag, the cursor tells about the drop and not about the element below the pointer */
+html.drag-active,
+html.drag-active * {
+	cursor: grabbing !important;
+	user-select: none !important;
+	-webkit-user-select: none !important;
+}
+
+html.drag-forbidden,
+html.drag-forbidden * {
+	cursor: not-allowed !important;
+}
+
+/* resets the styles, which a browser gives to a popover */
+.drag-preview {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: auto;
+	bottom: auto;
+	z-index: 2147483647;
+	margin: 0;
+	border: 0;
+	padding: 0;
+	overflow: hidden;
+	background: none;
+	opacity: 0.75;
+	pointer-events: none;
+}

@@ -185,9 +185,16 @@ export function listenInput(
 		});
 	}
 
+	// the pointer belongs to the listener, e.g. to draw on a canvas, and does not drag a view around the element
+	const keepsPointer =
+		requested.has(InputEventTypeValues.InputEventPointerDown) ||
+		requested.has(InputEventTypeValues.InputEventMouseDown);
+	if (keepsPointer) elem.setAttribute('data-no-drag', '');
+
 	return () => {
 		for (const { domEvent, fn, options } of listeners) {
 			elem.removeEventListener(domEvent, fn, options);
 		}
+		if (keepsPointer) elem.removeAttribute('data-no-drag');
 	};
 }

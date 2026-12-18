@@ -18,6 +18,7 @@
 @import 'scrollbars.css';
 @import 'vueflow.css';
 @import 'charts.css';
+@import 'drag.css';
 
 body {
 	@apply h-full;

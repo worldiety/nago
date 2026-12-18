@@ -1,0 +1,93 @@
+/**
+ * Copyright (c) 2026 worldiety GmbH
+ *
+ * This file is part of the NAGO Low-Code Platform.
+ * Licensed under the terms specified in the LICENSE file.
+ *
+ * SPDX-License-Identifier: Custom-License
+ */
+
+/** An entry larger than that is cut off in the preview, so that the user still sees, where to drop it. */
+const MAX_WIDTH = 320;
+const MAX_HEIGHT = 240;
+
+/**
+ * DragPreview is the copy of the dragged element, which follows the pointer. It belongs to no component, so it stays,
+ * while the server renders anew, and a clone does not react to anything.
+ */
+export class DragPreview {
+	private readonly el: HTMLElement;
+	private readonly offsetX: number;
+	private readonly offsetY: number;
+
+	constructor(source: HTMLElement, x: number, y: number) {
+		const rect = source.getBoundingClientRect();
+		const width = Math.min(rect.width, MAX_WIDTH);
+		const height = Math.min(rect.height, MAX_HEIGHT);
+		// the pointer keeps its place within the preview, as far as that has not been cut off
+		this.offsetX = Math.min(Math.max(x - rect.left, 0), width);
+		this.offsetY = Math.min(Math.max(y - rect.top, 0), height);
+
+		const copy = source.cloneNode(true) as HTMLElement;
+		neutralize(source, copy);
+		copy.style.width = rect.width + 'px';
+		copy.style.height = rect.height + 'px';
+		copy.style.margin = '0';
+
+		this.el = document.createElement('div');
+		this.el.className = 'drag-preview';
+		this.el.setAttribute('aria-hidden', 'true');
+		this.el.style.width = width + 'px';
+		this.el.style.height = height + 'px';
+		// outside of its parents, the copy inherits nothing from them
+		const style = getComputedStyle(source);
+		this.el.style.color = style.color;
+		this.el.style.font = style.font;
+		this.el.style.direction = style.direction;
+		this.el.style.textAlign = style.textAlign;
+		this.el.append(copy);
+
+		// the top layer is above any dialog and is not clipped, an old browser shows the preview by its z-index
+		const popover = 'popover' in this.el;
+		if (popover) this.el.setAttribute('popover', 'manual');
+		this.moveTo(x, y);
+		document.body.append(this.el);
+		if (popover) (this.el as unknown as { showPopover(): void }).showPopover();
+	}
+
+	moveTo(x: number, y: number) {
+		this.el.style.transform = `translate(${Math.round(x - this.offsetX)}px, ${Math.round(y - this.offsetY)}px)`;
+	}
+
+	remove() {
+		this.el.remove();
+	}
+}
+
+/** neutralize removes from the copy, what would affect the page, and adds, what a clone does not contain. */
+function neutralize(source: HTMLElement, copy: HTMLElement) {
+	const from = source.querySelectorAll<HTMLElement>('*');
+	copy.querySelectorAll<HTMLElement>('*').forEach((el, i) => {
+		const original = from[i];
+		if (el instanceof HTMLCanvasElement) {
+			if (el.width > 0 && el.height > 0) el.getContext('2d')?.drawImage(original as HTMLCanvasElement, 0, 0);
+		} else if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
+			el.value = (original as HTMLTextAreaElement | HTMLSelectElement).value;
+		}
+	});
+
+	for (const el of [copy, ...copy.querySelectorAll<HTMLElement>('[id], [name], [data-draggable]')]) {
+		el.removeAttribute('id');
+		// a checked radio button would uncheck the original one of the same group
+		el.removeAttribute('name');
+		el.removeAttribute('data-draggable');
+	}
+	// these would load or play again
+	copy.querySelectorAll('iframe, object, embed, video, audio').forEach((el) => {
+		el.removeAttribute('src');
+		el.removeAttribute('srcdoc');
+		el.removeAttribute('data');
+		el.removeAttribute('autoplay');
+		el.textContent = '';
+	});
+}

@@ -661,7 +661,7 @@ onMounted(() => {
  draggable itself, would not react where the field is, e.g. the preview in the form editor. So the pointer goes through
  the field there.
 */
-:is(a, button, .cursor-pointer, [style*='cursor: pointer'], [draggable='true'], .vue-flow__node) .input-field:disabled {
+:is(a, button, .cursor-pointer, [style*='cursor: pointer'], [data-draggable], .vue-flow__node) .input-field:disabled {
 	@apply pointer-events-none;
 }
 

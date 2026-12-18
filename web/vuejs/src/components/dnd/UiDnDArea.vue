@@ -8,9 +8,10 @@
 -->
 
 <script lang="ts" setup>
-import { computed, nextTick, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import UiGeneric from '@/components/UiGeneric.vue';
-import { useDndStore } from '@/components/dnd/useDndStore';
+import { type DnDArea as Area, dropTargetArea, pressArea, registerArea } from '@/components/dnd/dndAreas';
+import { onDragTouchMove } from '@/components/shared/drag/dragGesture';
 import { frameCSS } from '@/components/shared/frame';
 import { randomID } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
@@ -22,111 +23,65 @@ const props = defineProps<{
 	ui: DnDArea;
 }>();
 
-const emit = defineEmits<{
-	(e: 'drop-success', id: string): void;
-}>();
-
 const fallbackId = randomID();
 const id = computed(() => props.ui.id || fallbackId);
 
 const serviceAdapter = useServiceAdapter();
-const store = useDndStore();
-
-const isOver = ref(false);
-const isDropArea = ref(!!props.ui.dnD?.canDrop);
-const canDrop = ref(false);
+const root = useTemplateRef<HTMLElement>('root');
 
 const styles = computed<string>(() => {
 	const styles = frameCSS(props.ui.frame);
 	return styles.join(';');
 });
 
-function onDragStart(event: DragEvent) {
-	if (!event.dataTransfer) return;
+const area: Area = {
+	get id() {
+		return id.value;
+	},
+	get canDrag() {
+		return !!props.ui.dnD?.canDrag;
+	},
+	get canDrop() {
+		return !!props.ui.dnD?.canDrop;
+	},
+	get accepts() {
+		return props.ui.dnD?.droppableIDs?.value;
+	},
+	drop: (dragId) => serviceAdapter.sendEvent(new UpdateStateValueRequested(props.ui.droppedId, 0, nextRID(), dragId)),
+};
 
-	store.startDrag(id.value);
-	event.dataTransfer.setData('application/x-drag-id', id.value);
-	event.dataTransfer.effectAllowed = 'all';
-}
+// over tells, that a drag is above this area, and whether it accepts the drop
+const over = computed(() => (dropTargetArea.value?.area === area ? dropTargetArea.value : null));
 
-function onDragEnd(event: DragEvent) {
-	if (!event.dataTransfer) return;
+// without dragging, the area does not slow down the scrolling by a finger
+const listeners = computed(() =>
+	props.ui.dnD?.canDrag
+		? {
+				pointerdown: (e: PointerEvent) => pressArea(e, root.value!, area),
+				touchmove: onDragTouchMove,
+			}
+		: {}
+);
 
-	store.endDrag();
-}
-
-function onDragOver(event: DragEvent) {
-	isOver.value = true;
-	event.dataTransfer!.dropEffect = canDrop.value ? 'copy' : 'none';
-}
-
-function onDragEnter(event: DragEvent) {
-	// delay by a tick to allow 'drag leave' events to complete first
-	nextTick(() => {
-		if (!isDropArea.value || !event.dataTransfer) return;
-
-		const dragId = store.currentDragId;
-		if (props.ui.dnD?.canDrop && props.ui.dnD?.droppableIDs) {
-			canDrop.value = !!dragId && props.ui.dnD?.droppableIDs.value.includes(dragId);
-			store.enteredDropArea(canDrop.value);
-		} else {
-			canDrop.value = !!props.ui.dnD?.canDrop;
-			store.enteredDropArea(canDrop.value);
-		}
-	});
-}
-
-function onDragLeave() {
-	if (!isDropArea.value) return;
-	isOver.value = false;
-	canDrop.value = false;
-	store.leftDropArea();
-}
-
-function onDrop() {
-	const dragId = store.currentDragId;
-	isOver.value = false;
-	canDrop.value = false;
-	if (props.ui.dnD?.droppableIDs) {
-		if (dragId && props.ui.dnD?.droppableIDs?.value.includes(dragId)) {
-			emit('drop-success', dragId);
-			serviceAdapter.sendEvent(new UpdateStateValueRequested(props.ui.droppedId, 0, nextRID(), dragId));
-		}
-	} else if (dragId) {
-		emit('drop-success', dragId);
-		serviceAdapter.sendEvent(new UpdateStateValueRequested(props.ui.droppedId, 0, nextRID(), dragId));
-	}
-
-	store.endDrag();
-}
+let unregister = () => {};
+onMounted(() => (unregister = registerArea(root.value!, area)));
+onBeforeUnmount(() => unregister());
 </script>
 
 <template>
 	<!-- dnd area -->
 	<div
 		:id="id"
+		ref="root"
 		:class="{
-			'outline-solid outline-1 -outline-offset-1': isDropArea && isOver,
-			'outline-green-500 bg-green-50': isDropArea && isOver && canDrop,
-			'outline-red-600 bg-red-50': isDropArea && isOver && !canDrop,
+			'outline-solid outline-1 -outline-offset-1': over,
+			'outline-green-500 bg-green-50': over?.allowed,
+			'outline-red-600 bg-red-50': over && !over.allowed,
 		}"
 		:style="styles"
-		:draggable="ui.dnD?.canDrag"
-		@dragover.prevent="onDragOver"
-		@drop.prevent="onDrop"
-		@dragstart="onDragStart"
-		@dragend="onDragEnd"
-		@dragenter="onDragEnter"
-		@dragleave="onDragLeave"
+		:data-draggable="ui.dnD?.canDrag ? '' : undefined"
+		v-on="listeners"
 	>
-		<!--		<div v-if="isOver && !canDrop" class="absolute text-red-500 text-sm mt-2">
-			❌ Nicht erlaubt
-		</div>-->
-
-		<ui-generic
-			v-for="childUi in props.ui.children?.value"
-			:ui="childUi"
-			:class="store.dragging ? '!pointer-events-none' : ''"
-		/>
+		<ui-generic v-for="childUi in props.ui.children?.value" :ui="childUi" />
 	</div>
 </template>

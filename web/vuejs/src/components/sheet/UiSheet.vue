@@ -20,6 +20,7 @@
 		<div
 			ref="scroller"
 			class="scroller"
+			data-no-drag
 			tabindex="0"
 			role="grid"
 			:aria-rowcount="ui.rowCount ?? 0"

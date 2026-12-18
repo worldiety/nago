@@ -61,6 +61,7 @@
 					ref="body"
 					class="body"
 					:style="bodyStyle"
+					:data-no-drag="interactive ? '' : undefined"
 					@pointerdown="onPointerDown"
 					@pointermove="onPointerMove"
 					@pointerup="onPointerUp"
@@ -231,6 +232,8 @@ const bodyHeight = computed(() => ((range.value.to - range.value.from) / 60) * h
 const canClick = computed(() => !!props.ui.canClick && !!props.ui.input);
 const canSelect = computed(() => !!props.ui.canSelect && !!props.ui.input);
 const canMove = computed(() => !!props.ui.canMove && !!props.ui.input);
+// an enclosing drag and drop, e.g. a draggable tile, must not start from within the calendar then, see keepsPointer
+const interactive = computed(() => !props.ui.disabled && (canClick.value || canSelect.value || canMove.value));
 
 const events = computed(() =>
 	(props.ui.events?.value ?? []).map((e) => ({
@@ -633,8 +636,6 @@ function onPointerDown(e: PointerEvent) {
 		preview: null,
 		timer: null,
 	};
-	// an enclosing drag and drop, e.g. a draggable tile, must not start from within the calendar
-	document.addEventListener('dragstart', preventDragStart, true);
 	window.addEventListener('keydown', onGestureKeydown, true);
 	if (touch) {
 		gesture.value.timer = window.setTimeout(onHold, TOUCH_HOLD_MS);
@@ -740,10 +741,6 @@ function onGestureKeydown(e: KeyboardEvent) {
 	cancelGesture();
 }
 
-function preventDragStart(e: DragEvent) {
-	e.preventDefault();
-}
-
 function endGesture() {
 	const g = gesture.value;
 	if (g?.timer) window.clearTimeout(g.timer);
@@ -755,7 +752,6 @@ function endGesture() {
 		}
 	}
 	gesture.value = null;
-	document.removeEventListener('dragstart', preventDragStart, true);
 	window.removeEventListener('keydown', onGestureKeydown, true);
 }
 
