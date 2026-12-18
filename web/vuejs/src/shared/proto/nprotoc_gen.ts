@@ -27609,6 +27609,611 @@ export class AudioRecorder implements Writeable, Readable, Component {
 	isComponent(): void {}
 }
 
+// DragScope connects the lists within its content, so that the user can move their entries, also from one list to another: with the pointer, with the keyboard and with the menu of the grip. The client reports each move as json into Input, and the server checks it against the lists of its last render, before it invokes a callback. The client shows the moves, which are not acknowledged yet, on top of the tree.
+export class DragScope implements Writeable, Readable, Component {
+	// Id is the id of the scope, as the application wrote it. It is empty for a list on its own.
+	public id?: Str;
+
+	// Content contains the lists at any depth. A list within a further scope belongs to that one.
+	public content?: Component;
+
+	// Input is a state, into which the client writes each move as json {seq,seen,item,from,to,before}. Seen is the number, which the client saw acknowledged, when the user made the move, and Before is the entry, before which the item now stands, or empty at the end. It is zero, if nothing can be moved.
+	public input?: Ptr;
+
+	// Ack is the sequence number of the last move, which the server has processed, also if it rejected it.
+	public ack?: Int;
+
+	// Message tells, why the last move has been rejected.
+	public message?: Str;
+
+	// MessageList is the id of the list, to which the rejected move went and which shows the message.
+	public messageList?: Str;
+
+	constructor(
+		id: Str | undefined = undefined,
+		content: Component | undefined = undefined,
+		input: Ptr | undefined = undefined,
+		ack: Int | undefined = undefined,
+		message: Str | undefined = undefined,
+		messageList: Str | undefined = undefined
+	) {
+		this.id = id;
+		this.content = content;
+		this.input = input;
+		this.ack = ack;
+		this.message = message;
+		this.messageList = messageList;
+	}
+
+	read(reader: BinaryReader): void {
+		this.reset();
+		const fieldCount = reader.readByte();
+		for (let i = 0; i < fieldCount; i++) {
+			const fieldHeader = reader.readFieldHeader();
+			switch (fieldHeader.fieldId) {
+				case 1: {
+					this.id = readString(reader);
+					break;
+				}
+				case 2: {
+					// decode polymorphic field as 1 element array
+					const len = reader.readUvarint();
+					if (len != 1) {
+						throw new Error(`unexpected length: ` + len);
+					}
+					this.content = unmarshal(reader) as Component;
+					break;
+				}
+				case 3: {
+					this.input = readInt(reader);
+					break;
+				}
+				case 4: {
+					this.ack = readSint(reader);
+					break;
+				}
+				case 5: {
+					this.message = readString(reader);
+					break;
+				}
+				case 6: {
+					this.messageList = readString(reader);
+					break;
+				}
+				default:
+					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
+			}
+		}
+	}
+
+	write(writer: BinaryWriter): void {
+		const fields = [
+			false,
+			this.id !== undefined,
+			this.content !== undefined && !this.content.isZero(),
+			this.input !== undefined,
+			this.ack !== undefined,
+			this.message !== undefined,
+			this.messageList !== undefined,
+		];
+		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
+		writer.writeByte(fieldCount);
+		if (fields[1]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 1);
+			writeString(writer, this.id!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[2]) {
+			// encode polymorphic enum as 1 element slice
+			writer.writeFieldHeader(Shapes.ARRAY, 2);
+			writer.writeByte(1);
+			this.content.writeTypeHeader(writer);
+			this.content!.write(writer); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[3]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 3);
+			writeInt(writer, this.input!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[4]) {
+			writer.writeFieldHeader(Shapes.VARINT, 4);
+			writeSint(writer, this.ack!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[5]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 5);
+			writeString(writer, this.message!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[6]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 6);
+			writeString(writer, this.messageList!); // typescript linters cannot see, that we already checked this properly above
+		}
+	}
+
+	isZero(): boolean {
+		return (
+			this.id === undefined &&
+			(this.content === undefined || this.content.isZero()) &&
+			this.input === undefined &&
+			this.ack === undefined &&
+			this.message === undefined &&
+			this.messageList === undefined
+		);
+	}
+
+	reset(): void {
+		this.id = undefined;
+		this.content = undefined;
+		this.input = undefined;
+		this.ack = undefined;
+		this.message = undefined;
+		this.messageList = undefined;
+	}
+
+	writeTypeHeader(dst: BinaryWriter): void {
+		dst.writeTypeHeader(Shapes.RECORD, 348);
+		return;
+	}
+	isComponent(): void {}
+}
+
+// DragList is a column of entries. Each point of it is a place for a dragged entry, also if it is empty.
+export class DragList implements Writeable, Readable, Component {
+	// Id identifies the list within its scope. It is empty, if the list takes no part in it.
+	public id?: Str;
+
+	// Label is the name of the list for the menu and for a screen reader.
+	public label?: Str;
+
+	public items?: DragItems;
+
+	// Gap is the space between two entries.
+	public gap?: Length;
+
+	// Restricted tells, that only entries with a kind of Accepts can be moved here from another list.
+	public restricted?: Bool;
+
+	public accepts?: Strings;
+
+	// Empty is shown, while the list has no entries.
+	public empty?: Component;
+
+	public frame?: Frame;
+
+	// Slot fills the free place, at which the dragged entry will stand. By default, that has a dashed border.
+	public slot?: Component;
+
+	constructor(
+		id: Str | undefined = undefined,
+		label: Str | undefined = undefined,
+		items: DragItems | undefined = undefined,
+		gap: Length | undefined = undefined,
+		restricted: Bool | undefined = undefined,
+		accepts: Strings | undefined = undefined,
+		empty: Component | undefined = undefined,
+		frame: Frame | undefined = undefined,
+		slot: Component | undefined = undefined
+	) {
+		this.id = id;
+		this.label = label;
+		this.items = items;
+		this.gap = gap;
+		this.restricted = restricted;
+		this.accepts = accepts;
+		this.empty = empty;
+		this.frame = frame;
+		this.slot = slot;
+	}
+
+	read(reader: BinaryReader): void {
+		this.reset();
+		const fieldCount = reader.readByte();
+		for (let i = 0; i < fieldCount; i++) {
+			const fieldHeader = reader.readFieldHeader();
+			switch (fieldHeader.fieldId) {
+				case 1: {
+					this.id = readString(reader);
+					break;
+				}
+				case 2: {
+					this.label = readString(reader);
+					break;
+				}
+				case 3: {
+					this.items = new DragItems();
+					this.items.read(reader);
+					break;
+				}
+				case 4: {
+					this.gap = readString(reader);
+					break;
+				}
+				case 5: {
+					this.restricted = readBool(reader);
+					break;
+				}
+				case 6: {
+					this.accepts = new Strings();
+					this.accepts.read(reader);
+					break;
+				}
+				case 7: {
+					// decode polymorphic field as 1 element array
+					const len = reader.readUvarint();
+					if (len != 1) {
+						throw new Error(`unexpected length: ` + len);
+					}
+					this.empty = unmarshal(reader) as Component;
+					break;
+				}
+				case 8: {
+					this.frame = new Frame();
+					this.frame.read(reader);
+					break;
+				}
+				case 9: {
+					// decode polymorphic field as 1 element array
+					const len = reader.readUvarint();
+					if (len != 1) {
+						throw new Error(`unexpected length: ` + len);
+					}
+					this.slot = unmarshal(reader) as Component;
+					break;
+				}
+				default:
+					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
+			}
+		}
+	}
+
+	write(writer: BinaryWriter): void {
+		const fields = [
+			false,
+			this.id !== undefined,
+			this.label !== undefined,
+			this.items !== undefined && !this.items.isZero(),
+			this.gap !== undefined,
+			this.restricted !== undefined,
+			this.accepts !== undefined && !this.accepts.isZero(),
+			this.empty !== undefined && !this.empty.isZero(),
+			this.frame !== undefined && !this.frame.isZero(),
+			this.slot !== undefined && !this.slot.isZero(),
+		];
+		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
+		writer.writeByte(fieldCount);
+		if (fields[1]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 1);
+			writeString(writer, this.id!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[2]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 2);
+			writeString(writer, this.label!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[3]) {
+			writer.writeFieldHeader(Shapes.ARRAY, 3);
+			this.items!.write(writer); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[4]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 4);
+			writeString(writer, this.gap!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[5]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 5);
+			writeBool(writer, this.restricted!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[6]) {
+			writer.writeFieldHeader(Shapes.ARRAY, 6);
+			this.accepts!.write(writer); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[7]) {
+			// encode polymorphic enum as 1 element slice
+			writer.writeFieldHeader(Shapes.ARRAY, 7);
+			writer.writeByte(1);
+			this.empty.writeTypeHeader(writer);
+			this.empty!.write(writer); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[8]) {
+			writer.writeFieldHeader(Shapes.RECORD, 8);
+			this.frame!.write(writer); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[9]) {
+			// encode polymorphic enum as 1 element slice
+			writer.writeFieldHeader(Shapes.ARRAY, 9);
+			writer.writeByte(1);
+			this.slot.writeTypeHeader(writer);
+			this.slot!.write(writer); // typescript linters cannot see, that we already checked this properly above
+		}
+	}
+
+	isZero(): boolean {
+		return (
+			this.id === undefined &&
+			this.label === undefined &&
+			(this.items === undefined || this.items.isZero()) &&
+			this.gap === undefined &&
+			this.restricted === undefined &&
+			(this.accepts === undefined || this.accepts.isZero()) &&
+			(this.empty === undefined || this.empty.isZero()) &&
+			(this.frame === undefined || this.frame.isZero()) &&
+			(this.slot === undefined || this.slot.isZero())
+		);
+	}
+
+	reset(): void {
+		this.id = undefined;
+		this.label = undefined;
+		this.items = undefined;
+		this.gap = undefined;
+		this.restricted = undefined;
+		this.accepts = undefined;
+		this.empty = undefined;
+		this.frame = undefined;
+		this.slot = undefined;
+	}
+
+	writeTypeHeader(dst: BinaryWriter): void {
+		dst.writeTypeHeader(Shapes.RECORD, 349);
+		return;
+	}
+	isComponent(): void {}
+}
+
+// DragItems is just a bunch of DragItem records.
+export class DragItems implements Writeable, Readable {
+	public value: DragItem[];
+
+	constructor(value: DragItem[] = []) {
+		this.value = value;
+	}
+
+	isZero(): boolean {
+		return !this.value || this.value.length === 0;
+	}
+
+	reset(): void {
+		this.value = [];
+	}
+
+	write(writer: BinaryWriter): void {
+		writer.writeUvarint(this.value.length); // Write the length of the array
+		for (const c of this.value) {
+			c.writeTypeHeader(writer); // Write the type header for each component)
+			c.write(writer); // Write the component data
+
+			//c.writeTypeHeader(writer); // Write the type header for each component
+			//c.write(writer); // Write the component data
+		}
+	}
+
+	read(reader: BinaryReader): void {
+		const count = reader.readUvarint(); // Read the length of the array
+		const values: DragItem[] = [];
+
+		for (let i = 0; i < count; i++) {
+			const obj = unmarshal(reader); // Read and unmarshal each component
+			values.push(obj as any as DragItem); // Cast and add to the array
+		}
+
+		this.value = values;
+	}
+	writeTypeHeader(dst: BinaryWriter): void {
+		dst.writeTypeHeader(Shapes.ARRAY, 350);
+		return;
+	}
+}
+
+// DragItem is an entry of a DragList.
+export class DragItem implements Writeable, Readable {
+	// Id identifies the entry within its scope. It is empty, if the entry cannot take part in it.
+	public id?: Str;
+
+	// Label is the name of the entry for the menu and for a screen reader.
+	public label?: Str;
+
+	// Kind is compared with the kinds, which a list accepts.
+	public kind?: Str;
+
+	// Fixed entries cannot be dragged, but others can be moved before and behind them.
+	public fixed?: Bool;
+
+	// Content is the entry itself.
+	public content?: Component;
+
+	// OwnHandle tells, that the content contains a DragHandle. Otherwise, the grip stands before the content.
+	public ownHandle?: Bool;
+
+	constructor(
+		id: Str | undefined = undefined,
+		label: Str | undefined = undefined,
+		kind: Str | undefined = undefined,
+		fixed: Bool | undefined = undefined,
+		content: Component | undefined = undefined,
+		ownHandle: Bool | undefined = undefined
+	) {
+		this.id = id;
+		this.label = label;
+		this.kind = kind;
+		this.fixed = fixed;
+		this.content = content;
+		this.ownHandle = ownHandle;
+	}
+
+	read(reader: BinaryReader): void {
+		this.reset();
+		const fieldCount = reader.readByte();
+		for (let i = 0; i < fieldCount; i++) {
+			const fieldHeader = reader.readFieldHeader();
+			switch (fieldHeader.fieldId) {
+				case 1: {
+					this.id = readString(reader);
+					break;
+				}
+				case 2: {
+					this.label = readString(reader);
+					break;
+				}
+				case 3: {
+					this.kind = readString(reader);
+					break;
+				}
+				case 4: {
+					this.fixed = readBool(reader);
+					break;
+				}
+				case 5: {
+					// decode polymorphic field as 1 element array
+					const len = reader.readUvarint();
+					if (len != 1) {
+						throw new Error(`unexpected length: ` + len);
+					}
+					this.content = unmarshal(reader) as Component;
+					break;
+				}
+				case 6: {
+					this.ownHandle = readBool(reader);
+					break;
+				}
+				default:
+					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
+			}
+		}
+	}
+
+	write(writer: BinaryWriter): void {
+		const fields = [
+			false,
+			this.id !== undefined,
+			this.label !== undefined,
+			this.kind !== undefined,
+			this.fixed !== undefined,
+			this.content !== undefined && !this.content.isZero(),
+			this.ownHandle !== undefined,
+		];
+		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
+		writer.writeByte(fieldCount);
+		if (fields[1]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 1);
+			writeString(writer, this.id!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[2]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 2);
+			writeString(writer, this.label!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[3]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 3);
+			writeString(writer, this.kind!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[4]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 4);
+			writeBool(writer, this.fixed!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[5]) {
+			// encode polymorphic enum as 1 element slice
+			writer.writeFieldHeader(Shapes.ARRAY, 5);
+			writer.writeByte(1);
+			this.content.writeTypeHeader(writer);
+			this.content!.write(writer); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[6]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 6);
+			writeBool(writer, this.ownHandle!); // typescript linters cannot see, that we already checked this properly above
+		}
+	}
+
+	isZero(): boolean {
+		return (
+			this.id === undefined &&
+			this.label === undefined &&
+			this.kind === undefined &&
+			this.fixed === undefined &&
+			(this.content === undefined || this.content.isZero()) &&
+			this.ownHandle === undefined
+		);
+	}
+
+	reset(): void {
+		this.id = undefined;
+		this.label = undefined;
+		this.kind = undefined;
+		this.fixed = undefined;
+		this.content = undefined;
+		this.ownHandle = undefined;
+	}
+
+	writeTypeHeader(dst: BinaryWriter): void {
+		dst.writeTypeHeader(Shapes.RECORD, 351);
+		return;
+	}
+}
+
+// DragHandle is the place of the grip within the content of a DragItem.
+export class DragHandle implements Writeable, Readable, Component {
+	// Item is the id of the entry, which is moved by the grip. Without an entry, there is no grip.
+	public item?: Str;
+
+	// Content replaces the dots, which the grip shows by default.
+	public content?: Component;
+
+	constructor(item: Str | undefined = undefined, content: Component | undefined = undefined) {
+		this.item = item;
+		this.content = content;
+	}
+
+	read(reader: BinaryReader): void {
+		this.reset();
+		const fieldCount = reader.readByte();
+		for (let i = 0; i < fieldCount; i++) {
+			const fieldHeader = reader.readFieldHeader();
+			switch (fieldHeader.fieldId) {
+				case 1: {
+					this.item = readString(reader);
+					break;
+				}
+				case 2: {
+					// decode polymorphic field as 1 element array
+					const len = reader.readUvarint();
+					if (len != 1) {
+						throw new Error(`unexpected length: ` + len);
+					}
+					this.content = unmarshal(reader) as Component;
+					break;
+				}
+				default:
+					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
+			}
+		}
+	}
+
+	write(writer: BinaryWriter): void {
+		const fields = [false, this.item !== undefined, this.content !== undefined && !this.content.isZero()];
+		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
+		writer.writeByte(fieldCount);
+		if (fields[1]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 1);
+			writeString(writer, this.item!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[2]) {
+			// encode polymorphic enum as 1 element slice
+			writer.writeFieldHeader(Shapes.ARRAY, 2);
+			writer.writeByte(1);
+			this.content.writeTypeHeader(writer);
+			this.content!.write(writer); // typescript linters cannot see, that we already checked this properly above
+		}
+	}
+
+	isZero(): boolean {
+		return this.item === undefined && (this.content === undefined || this.content.isZero());
+	}
+
+	reset(): void {
+		this.item = undefined;
+		this.content = undefined;
+	}
+
+	writeTypeHeader(dst: BinaryWriter): void {
+		dst.writeTypeHeader(Shapes.RECORD, 352);
+		return;
+	}
+	isComponent(): void {}
+}
+
 // Function to marshal a Writeable object into a BinaryWriter
 export function marshal(dst: BinaryWriter, src: Writeable): void {
 	src.writeTypeHeader(dst);
@@ -29157,6 +29762,31 @@ export function unmarshal(src: BinaryReader): any {
 		}
 		case 347: {
 			const v = new AudioRecorder();
+			v.read(src);
+			return v;
+		}
+		case 348: {
+			const v = new DragScope();
+			v.read(src);
+			return v;
+		}
+		case 349: {
+			const v = new DragList();
+			v.read(src);
+			return v;
+		}
+		case 350: {
+			const v = new DragItems();
+			v.read(src);
+			return v;
+		}
+		case 351: {
+			const v = new DragItem();
+			v.read(src);
+			return v;
+		}
+		case 352: {
+			const v = new DragHandle();
 			v.read(src);
 			return v;
 		}

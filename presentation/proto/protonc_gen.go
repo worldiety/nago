@@ -395,6 +395,9 @@ func (ThreeJS) isComponent()            {}
 func (Canvas2) isComponent()            {}
 func (WeekCalendar) isComponent()       {}
 func (AudioRecorder) isComponent()      {}
+func (DragScope) isComponent()          {}
+func (DragList) isComponent()           {}
+func (DragHandle) isComponent()         {}
 
 // NagoEvent is the union type of all allowed NAGO protocol events. Everything which goes through a NAGO channel must be an Event at the root level.
 type NagoEvent interface {
@@ -26748,6 +26751,595 @@ func (v *AudioRecorder) read(r *BinaryReader) error {
 	return nil
 }
 
+// DragScope connects the lists within its content, so that the user can move their entries, also from one list to another: with the pointer, with the keyboard and with the menu of the grip. The client reports each move as json into Input, and the server checks it against the lists of its last render, before it invokes a callback. The client shows the moves, which are not acknowledged yet, on top of the tree.
+type DragScope struct {
+	// Id is the id of the scope, as the application wrote it. It is empty for a list on its own.
+	Id Str
+	// Content contains the lists at any depth. A list within a further scope belongs to that one.
+	Content Component
+	// Input is a state, into which the client writes each move as json {seq,seen,item,from,to,before}. Seen is the number, which the client saw acknowledged, when the user made the move, and Before is the entry, before which the item now stands, or empty at the end. It is zero, if nothing can be moved.
+	Input Ptr
+	// Ack is the sequence number of the last move, which the server has processed, also if it rejected it.
+	Ack Int
+	// Message tells, why the last move has been rejected.
+	Message Str
+	// MessageList is the id of the list, to which the rejected move went and which shows the message.
+	MessageList Str
+}
+
+func (v *DragScope) write(w *BinaryWriter) error {
+	var fields [7]bool
+	fields[1] = !v.Id.IsZero()
+	fields[2] = v.Content != nil && !v.Content.IsZero()
+	fields[3] = !v.Input.IsZero()
+	fields[4] = !v.Ack.IsZero()
+	fields[5] = !v.Message.IsZero()
+	fields[6] = !v.MessageList.IsZero()
+
+	fieldCount := byte(0)
+	for _, present := range fields {
+		if present {
+			fieldCount++
+		}
+	}
+	if err := w.writeByte(fieldCount); err != nil {
+		return err
+	}
+	if fields[1] {
+		if err := w.writeFieldHeader(byteSlice, 1); err != nil {
+			return err
+		}
+		if err := v.Id.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[2] {
+		// polymorphic field (enum) type encodes as polymorphic array
+		if err := w.writeFieldHeader(array, 2); err != nil {
+			return err
+		}
+		if err := w.writeUvarint(1); err != nil {
+			return err
+		}
+		if err := v.Content.writeTypeHeader(w); err != nil {
+			return err
+		}
+		if err := v.Content.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[3] {
+		if err := w.writeFieldHeader(uvarint, 3); err != nil {
+			return err
+		}
+		if err := v.Input.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[4] {
+		if err := w.writeFieldHeader(varint, 4); err != nil {
+			return err
+		}
+		if err := v.Ack.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[5] {
+		if err := w.writeFieldHeader(byteSlice, 5); err != nil {
+			return err
+		}
+		if err := v.Message.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[6] {
+		if err := w.writeFieldHeader(byteSlice, 6); err != nil {
+			return err
+		}
+		if err := v.MessageList.write(w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *DragScope) read(r *BinaryReader) error {
+	v.reset()
+	fieldCount, err := r.readByte()
+	if err != nil {
+		return err
+	}
+	for range fieldCount {
+		fh, err := r.readFieldHeader()
+		if err != nil {
+			return err
+		}
+		switch fh.fieldId {
+		case 1:
+			err := v.Id.read(r)
+			if err != nil {
+				return err
+			}
+		case 2:
+			// polymorphic field type (enum) decodes as polymorphic array
+			count, err := r.readUvarint()
+			if err != nil {
+				return err
+			}
+			if count != 1 {
+				return fmt.Errorf("expected exact 1 element in enum field")
+			}
+			obj, err := Unmarshal(r)
+			if err != nil {
+				return err
+			}
+			v.Content = obj.(Component)
+		case 3:
+			err := v.Input.read(r)
+			if err != nil {
+				return err
+			}
+		case 4:
+			err := v.Ack.read(r)
+			if err != nil {
+				return err
+			}
+		case 5:
+			err := v.Message.read(r)
+			if err != nil {
+				return err
+			}
+		case 6:
+			err := v.MessageList.read(r)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// DragList is a column of entries. Each point of it is a place for a dragged entry, also if it is empty.
+type DragList struct {
+	// Id identifies the list within its scope. It is empty, if the list takes no part in it.
+	Id Str
+	// Label is the name of the list for the menu and for a screen reader.
+	Label Str
+	Items DragItems
+	// Gap is the space between two entries.
+	Gap Length
+	// Restricted tells, that only entries with a kind of Accepts can be moved here from another list.
+	Restricted Bool
+	Accepts    Strings
+	// Empty is shown, while the list has no entries.
+	Empty Component
+	Frame Frame
+	// Slot fills the free place, at which the dragged entry will stand. By default, that has a dashed border.
+	Slot Component
+}
+
+func (v *DragList) write(w *BinaryWriter) error {
+	var fields [10]bool
+	fields[1] = !v.Id.IsZero()
+	fields[2] = !v.Label.IsZero()
+	fields[3] = !v.Items.IsZero()
+	fields[4] = !v.Gap.IsZero()
+	fields[5] = !v.Restricted.IsZero()
+	fields[6] = !v.Accepts.IsZero()
+	fields[7] = v.Empty != nil && !v.Empty.IsZero()
+	fields[8] = !v.Frame.IsZero()
+	fields[9] = v.Slot != nil && !v.Slot.IsZero()
+
+	fieldCount := byte(0)
+	for _, present := range fields {
+		if present {
+			fieldCount++
+		}
+	}
+	if err := w.writeByte(fieldCount); err != nil {
+		return err
+	}
+	if fields[1] {
+		if err := w.writeFieldHeader(byteSlice, 1); err != nil {
+			return err
+		}
+		if err := v.Id.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[2] {
+		if err := w.writeFieldHeader(byteSlice, 2); err != nil {
+			return err
+		}
+		if err := v.Label.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[3] {
+		if err := w.writeFieldHeader(array, 3); err != nil {
+			return err
+		}
+		if err := v.Items.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[4] {
+		if err := w.writeFieldHeader(byteSlice, 4); err != nil {
+			return err
+		}
+		if err := v.Gap.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[5] {
+		if err := w.writeFieldHeader(uvarint, 5); err != nil {
+			return err
+		}
+		if err := v.Restricted.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[6] {
+		if err := w.writeFieldHeader(array, 6); err != nil {
+			return err
+		}
+		if err := v.Accepts.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[7] {
+		// polymorphic field (enum) type encodes as polymorphic array
+		if err := w.writeFieldHeader(array, 7); err != nil {
+			return err
+		}
+		if err := w.writeUvarint(1); err != nil {
+			return err
+		}
+		if err := v.Empty.writeTypeHeader(w); err != nil {
+			return err
+		}
+		if err := v.Empty.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[8] {
+		if err := w.writeFieldHeader(record, 8); err != nil {
+			return err
+		}
+		if err := v.Frame.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[9] {
+		// polymorphic field (enum) type encodes as polymorphic array
+		if err := w.writeFieldHeader(array, 9); err != nil {
+			return err
+		}
+		if err := w.writeUvarint(1); err != nil {
+			return err
+		}
+		if err := v.Slot.writeTypeHeader(w); err != nil {
+			return err
+		}
+		if err := v.Slot.write(w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *DragList) read(r *BinaryReader) error {
+	v.reset()
+	fieldCount, err := r.readByte()
+	if err != nil {
+		return err
+	}
+	for range fieldCount {
+		fh, err := r.readFieldHeader()
+		if err != nil {
+			return err
+		}
+		switch fh.fieldId {
+		case 1:
+			err := v.Id.read(r)
+			if err != nil {
+				return err
+			}
+		case 2:
+			err := v.Label.read(r)
+			if err != nil {
+				return err
+			}
+		case 3:
+			err := v.Items.read(r)
+			if err != nil {
+				return err
+			}
+		case 4:
+			err := v.Gap.read(r)
+			if err != nil {
+				return err
+			}
+		case 5:
+			err := v.Restricted.read(r)
+			if err != nil {
+				return err
+			}
+		case 6:
+			err := v.Accepts.read(r)
+			if err != nil {
+				return err
+			}
+		case 7:
+			// polymorphic field type (enum) decodes as polymorphic array
+			count, err := r.readUvarint()
+			if err != nil {
+				return err
+			}
+			if count != 1 {
+				return fmt.Errorf("expected exact 1 element in enum field")
+			}
+			obj, err := Unmarshal(r)
+			if err != nil {
+				return err
+			}
+			v.Empty = obj.(Component)
+		case 8:
+			err := v.Frame.read(r)
+			if err != nil {
+				return err
+			}
+		case 9:
+			// polymorphic field type (enum) decodes as polymorphic array
+			count, err := r.readUvarint()
+			if err != nil {
+				return err
+			}
+			if count != 1 {
+				return fmt.Errorf("expected exact 1 element in enum field")
+			}
+			obj, err := Unmarshal(r)
+			if err != nil {
+				return err
+			}
+			v.Slot = obj.(Component)
+		}
+	}
+	return nil
+}
+
+// DragItem is an entry of a DragList.
+type DragItem struct {
+	// Id identifies the entry within its scope. It is empty, if the entry cannot take part in it.
+	Id Str
+	// Label is the name of the entry for the menu and for a screen reader.
+	Label Str
+	// Kind is compared with the kinds, which a list accepts.
+	Kind Str
+	// Fixed entries cannot be dragged, but others can be moved before and behind them.
+	Fixed Bool
+	// Content is the entry itself.
+	Content Component
+	// OwnHandle tells, that the content contains a DragHandle. Otherwise, the grip stands before the content.
+	OwnHandle Bool
+}
+
+func (v *DragItem) write(w *BinaryWriter) error {
+	var fields [7]bool
+	fields[1] = !v.Id.IsZero()
+	fields[2] = !v.Label.IsZero()
+	fields[3] = !v.Kind.IsZero()
+	fields[4] = !v.Fixed.IsZero()
+	fields[5] = v.Content != nil && !v.Content.IsZero()
+	fields[6] = !v.OwnHandle.IsZero()
+
+	fieldCount := byte(0)
+	for _, present := range fields {
+		if present {
+			fieldCount++
+		}
+	}
+	if err := w.writeByte(fieldCount); err != nil {
+		return err
+	}
+	if fields[1] {
+		if err := w.writeFieldHeader(byteSlice, 1); err != nil {
+			return err
+		}
+		if err := v.Id.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[2] {
+		if err := w.writeFieldHeader(byteSlice, 2); err != nil {
+			return err
+		}
+		if err := v.Label.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[3] {
+		if err := w.writeFieldHeader(byteSlice, 3); err != nil {
+			return err
+		}
+		if err := v.Kind.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[4] {
+		if err := w.writeFieldHeader(uvarint, 4); err != nil {
+			return err
+		}
+		if err := v.Fixed.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[5] {
+		// polymorphic field (enum) type encodes as polymorphic array
+		if err := w.writeFieldHeader(array, 5); err != nil {
+			return err
+		}
+		if err := w.writeUvarint(1); err != nil {
+			return err
+		}
+		if err := v.Content.writeTypeHeader(w); err != nil {
+			return err
+		}
+		if err := v.Content.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[6] {
+		if err := w.writeFieldHeader(uvarint, 6); err != nil {
+			return err
+		}
+		if err := v.OwnHandle.write(w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *DragItem) read(r *BinaryReader) error {
+	v.reset()
+	fieldCount, err := r.readByte()
+	if err != nil {
+		return err
+	}
+	for range fieldCount {
+		fh, err := r.readFieldHeader()
+		if err != nil {
+			return err
+		}
+		switch fh.fieldId {
+		case 1:
+			err := v.Id.read(r)
+			if err != nil {
+				return err
+			}
+		case 2:
+			err := v.Label.read(r)
+			if err != nil {
+				return err
+			}
+		case 3:
+			err := v.Kind.read(r)
+			if err != nil {
+				return err
+			}
+		case 4:
+			err := v.Fixed.read(r)
+			if err != nil {
+				return err
+			}
+		case 5:
+			// polymorphic field type (enum) decodes as polymorphic array
+			count, err := r.readUvarint()
+			if err != nil {
+				return err
+			}
+			if count != 1 {
+				return fmt.Errorf("expected exact 1 element in enum field")
+			}
+			obj, err := Unmarshal(r)
+			if err != nil {
+				return err
+			}
+			v.Content = obj.(Component)
+		case 6:
+			err := v.OwnHandle.read(r)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// DragHandle is the place of the grip within the content of a DragItem.
+type DragHandle struct {
+	// Item is the id of the entry, which is moved by the grip. Without an entry, there is no grip.
+	Item Str
+	// Content replaces the dots, which the grip shows by default.
+	Content Component
+}
+
+func (v *DragHandle) write(w *BinaryWriter) error {
+	var fields [3]bool
+	fields[1] = !v.Item.IsZero()
+	fields[2] = v.Content != nil && !v.Content.IsZero()
+
+	fieldCount := byte(0)
+	for _, present := range fields {
+		if present {
+			fieldCount++
+		}
+	}
+	if err := w.writeByte(fieldCount); err != nil {
+		return err
+	}
+	if fields[1] {
+		if err := w.writeFieldHeader(byteSlice, 1); err != nil {
+			return err
+		}
+		if err := v.Item.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[2] {
+		// polymorphic field (enum) type encodes as polymorphic array
+		if err := w.writeFieldHeader(array, 2); err != nil {
+			return err
+		}
+		if err := w.writeUvarint(1); err != nil {
+			return err
+		}
+		if err := v.Content.writeTypeHeader(w); err != nil {
+			return err
+		}
+		if err := v.Content.write(w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *DragHandle) read(r *BinaryReader) error {
+	v.reset()
+	fieldCount, err := r.readByte()
+	if err != nil {
+		return err
+	}
+	for range fieldCount {
+		fh, err := r.readFieldHeader()
+		if err != nil {
+			return err
+		}
+		switch fh.fieldId {
+		case 1:
+			err := v.Item.read(r)
+			if err != nil {
+				return err
+			}
+		case 2:
+			// polymorphic field type (enum) decodes as polymorphic array
+			count, err := r.readUvarint()
+			if err != nil {
+				return err
+			}
+			if count != 1 {
+				return fmt.Errorf("expected exact 1 element in enum field")
+			}
+			obj, err := Unmarshal(r)
+			if err != nil {
+				return err
+			}
+			v.Content = obj.(Component)
+		}
+	}
+	return nil
+}
+
 type Writeable interface {
 	write(*BinaryWriter) error
 	writeTypeHeader(*BinaryWriter) error
@@ -28701,6 +29293,36 @@ func Unmarshal(src *BinaryReader) (Readable, error) {
 		return &v, nil
 	case 347:
 		var v AudioRecorder
+		if err := v.read(src); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case 348:
+		var v DragScope
+		if err := v.read(src); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case 349:
+		var v DragList
+		if err := v.read(src); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case 350:
+		var v DragItems
+		if err := v.read(src); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case 351:
+		var v DragItem
+		if err := v.read(src); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case 352:
+		var v DragHandle
 		if err := v.read(src); err != nil {
 			return nil, err
 		}
@@ -34296,6 +34918,114 @@ func (v *AudioRecorder) IsZero() bool {
 	return v.Id.IsZero() && v.ScopeID.IsZero() && v.InputValue.IsZero() && v.Value.IsZero() && v.MaxDuration.IsZero() && v.Disabled.IsZero() && v.AccessibilityLabel.IsZero() && v.Frame.IsZero()
 }
 
+func (v *DragScope) reset() {
+	v.Id.reset()
+	v.Content = nil
+	v.Input.reset()
+	v.Ack.reset()
+	v.Message.reset()
+	v.MessageList.reset()
+}
+
+func (v *DragScope) IsZero() bool {
+	if v == nil {
+		return true
+	}
+	return v.Id.IsZero() && isZeroComponent(v.Content) && v.Input.IsZero() && v.Ack.IsZero() && v.Message.IsZero() && v.MessageList.IsZero()
+}
+
+func (v *DragList) reset() {
+	v.Id.reset()
+	v.Label.reset()
+	v.Items.reset()
+	v.Gap.reset()
+	v.Restricted.reset()
+	v.Accepts.reset()
+	v.Empty = nil
+	v.Frame.reset()
+	v.Slot = nil
+}
+
+func (v *DragList) IsZero() bool {
+	if v == nil {
+		return true
+	}
+	return v.Id.IsZero() && v.Label.IsZero() && v.Items.IsZero() && v.Gap.IsZero() && v.Restricted.IsZero() && v.Accepts.IsZero() && isZeroComponent(v.Empty) && v.Frame.IsZero() && isZeroComponent(v.Slot)
+}
+
+// DragItems is just a bunch of DragItem records.
+type DragItems []DragItem
+
+func (v *DragItems) write(w *BinaryWriter) error {
+	if err := w.writeUvarint(uint64(len(*v))); err != nil {
+		return err
+	}
+	for _, item := range *v {
+		if err := item.writeTypeHeader(w); err != nil {
+			return err
+		}
+		if err := item.write(w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *DragItems) read(r *BinaryReader) error {
+	count, err := r.readUvarint()
+	if err != nil {
+		return err
+	}
+
+	slice := make([]DragItem, count)
+	for i := uint64(0); i < count; i++ {
+		obj, err := Unmarshal(r)
+		if err != nil {
+			return err
+		}
+		slice[i] = *obj.(*DragItem)
+	}
+
+	*v = slice
+	return nil
+}
+
+func (v *DragItems) IsZero() bool {
+	return v == nil || *v == nil || len(*v) == 0
+}
+
+func (v *DragItems) reset() {
+	*v = nil
+}
+
+func (v *DragItem) reset() {
+	v.Id.reset()
+	v.Label.reset()
+	v.Kind.reset()
+	v.Fixed.reset()
+	v.Content = nil
+	v.OwnHandle.reset()
+}
+
+func (v *DragItem) IsZero() bool {
+	if v == nil {
+		return true
+	}
+	return v.Id.IsZero() && v.Label.IsZero() && v.Kind.IsZero() && v.Fixed.IsZero() && isZeroComponent(v.Content) && v.OwnHandle.IsZero()
+}
+
+func (v *DragHandle) reset() {
+	v.Item.reset()
+	v.Content = nil
+}
+
+func (v *DragHandle) IsZero() bool {
+	if v == nil {
+		return true
+	}
+	return v.Item.IsZero() && isZeroComponent(v.Content)
+}
+
 func (v *Box) writeTypeHeader(w *BinaryWriter) error {
 	if err := w.writeTypeHeader(record, 1); err != nil {
 		return err
@@ -36545,6 +37275,41 @@ func (v *OperateAction) writeTypeHeader(w *BinaryWriter) error {
 
 func (v *AudioRecorder) writeTypeHeader(w *BinaryWriter) error {
 	if err := w.writeTypeHeader(record, 347); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *DragScope) writeTypeHeader(w *BinaryWriter) error {
+	if err := w.writeTypeHeader(record, 348); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *DragList) writeTypeHeader(w *BinaryWriter) error {
+	if err := w.writeTypeHeader(record, 349); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *DragItems) writeTypeHeader(w *BinaryWriter) error {
+	if err := w.writeTypeHeader(array, 350); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *DragItem) writeTypeHeader(w *BinaryWriter) error {
+	if err := w.writeTypeHeader(record, 351); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *DragHandle) writeTypeHeader(w *BinaryWriter) error {
+	if err := w.writeTypeHeader(record, 352); err != nil {
 		return err
 	}
 	return nil

@@ -1,0 +1,37 @@
+{
+  "doc": "DragItem is an entry of a DragList.",
+  "kind": "Record",
+  "id": 351,
+  "fields": {
+    "1": {
+      "doc": "Id identifies the entry within its scope. It is empty, if the entry cannot take part in it.",
+      "name": "Id",
+      "type": "Str"
+    },
+    "2": {
+      "doc": "Label is the name of the entry for the menu and for a screen reader.",
+      "name": "Label",
+      "type": "Str"
+    },
+    "3": {
+      "doc": "Kind is compared with the kinds, which a list accepts.",
+      "name": "Kind",
+      "type": "Str"
+    },
+    "4": {
+      "doc": "Fixed entries cannot be dragged, but others can be moved before and behind them.",
+      "name": "Fixed",
+      "type": "Bool"
+    },
+    "5": {
+      "doc": "Content is the entry itself.",
+      "name": "Content",
+      "type": "Component"
+    },
+    "6": {
+      "doc": "OwnHandle tells, that the content contains a DragHandle. Otherwise, the grip stands before the content.",
+      "name": "OwnHandle",
+      "type": "Bool"
+    }
+  }
+}

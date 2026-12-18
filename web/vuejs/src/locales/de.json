@@ -231,6 +231,26 @@
 		"zoomRange": "Ausschnitt von {from} bis {to}",
 		"zoomAll": "Alle Werte sichtbar"
 	},
+	"drag": {
+		"entry": "Eintrag",
+		"list": "Liste {n}",
+		"move": "„{entry}“ verschieben",
+		"moveEntry": "Verschieben:",
+		"hint": "Klicken öffnet ein Menü. Alt mit einer Pfeiltaste verschiebt den Eintrag, Enter übernimmt die Stelle, Escape bricht ab.",
+		"up": "Nach oben",
+		"down": "Nach unten",
+		"first": "An den Anfang",
+		"last": "Ans Ende",
+		"toList": "Nach „{list}“",
+		"started": "„{entry}“ aufgenommen.",
+		"position": "„{entry}“, Stelle {n} von {count}.",
+		"positionInList": "„{entry}“, {list}, Stelle {n} von {count}.",
+		"unchanged": "„{entry}“ bleibt an seiner Stelle.",
+		"canceled": "Verschieben abgebrochen.",
+		"forbidden": "„{list}“ nimmt „{entry}“ nicht an.",
+		"gone": "„{entry}“ lässt sich nicht mehr verschieben.",
+		"noFurther": "Hier geht es nicht weiter."
+	},
 	"weekcal": {
 		"label": "Wochenkalender",
 		"to": "bis",

@@ -18,6 +18,8 @@ import { DragScroll } from '@/components/shared/drag/dragScroll';
 
 /** DragHandlers get the progress of a drag. It ends with exactly one call of drop or cancel. */
 export interface DragHandlers {
+	/** start is called, once the press has become a drag. */
+	start?(): void;
 	/**
 	 * move is called with each frame and once more right before the drop, also if the pointer rests: the page may have
 	 * been scrolled or rendered anew below it.
@@ -25,13 +27,34 @@ export interface DragHandlers {
 	move(x: number, y: number): void;
 	drop(): void;
 	cancel(): void;
+	/**
+	 * landing returns the element, to which the preview flies after the drop or the cancel, as it has been rendered then.
+	 * Without it, the preview disappears at once.
+	 */
+	landing?(): HTMLElement | null;
+	/** landed is called, when the preview has arrived and is gone. */
+	landed?(): void;
+}
+
+/** DragOptions differ by what the user presses. */
+export interface DragOptions {
+	/**
+	 * grip tells, that the press is on a grip, which is there only to drag, so that a finger drags at once. It must have the
+	 * style touch-action none, otherwise the browser scrolls instead.
+	 */
+	grip?: boolean;
+	/** lifted shows the whole source as if it has been lifted from its place, and not a smaller and paler copy of it. */
+	lifted?: boolean;
 }
 
 interface Gesture {
 	press: PointerEvent;
 	pointerId: number;
-	/** hold tells, that a finger or a pen has to rest first */
+	/** touch tells, that it is a finger or a pen */
+	touch: boolean;
+	/** hold tells, that it has to rest first */
 	hold: boolean;
+	lifted: boolean;
 	dragging: boolean;
 	startX: number;
 	startY: number;
@@ -50,9 +73,9 @@ let gesture: Gesture | null = null;
 
 /**
  * pressForDrag begins with the press of a pointer on the source. It becomes a drag, once a mouse has moved or a finger has
- * rested. Until then, it may still become a click or a swipe.
+ * rested. Until then, it may still become a click or a swipe. At a grip, the finger has to move like the mouse.
  */
-export function pressForDrag(e: PointerEvent, source: HTMLElement, handlers: DragHandlers) {
+export function pressForDrag(e: PointerEvent, source: HTMLElement, handlers: DragHandlers, options: DragOptions = {}) {
 	if (gesture) {
 		// the press belongs already to a source within this one, or it is a further finger
 		if (gesture.press === e || gesture.pointerId !== e.pointerId) return;
@@ -62,11 +85,14 @@ export function pressForDrag(e: PointerEvent, source: HTMLElement, handlers: Dra
 	// the control key with a click opens the context menu on a mac
 	if (e.button !== 0 || (e.pointerType === 'mouse' && e.ctrlKey) || isOnScrollbar(e)) return;
 
-	const hold = e.pointerType !== 'mouse';
+	const touch = e.pointerType !== 'mouse';
+	const hold = touch && !options.grip;
 	gesture = {
 		press: e,
 		pointerId: e.pointerId,
+		touch,
 		hold,
+		lifted: !!options.lifted,
 		dragging: false,
 		startX: e.clientX,
 		startY: e.clientY,
@@ -106,10 +132,26 @@ function isOnScrollbar(e: PointerEvent): boolean {
 	);
 }
 
-/** cancelDrag ends the gesture without a drop. */
-function cancelDrag() {
+/** cancelDrag ends the gesture without a drop, e.g. because the dragged entry does not exist any more. */
+export function cancelDrag() {
 	const g = end();
-	if (g?.dragging) g.handlers.cancel();
+	if (!g?.dragging) return;
+
+	g.handlers.cancel();
+	land(g);
+}
+
+/** land lets the preview fly to its place. */
+function land(g: Gesture) {
+	const { landing, landed } = g.handlers;
+	if (!landing) {
+		g.preview?.remove();
+		return;
+	}
+	g.preview?.flyTo(
+		() => landing.call(g.handlers),
+		() => landed?.call(g.handlers)
+	);
 }
 
 /**
@@ -117,7 +159,7 @@ function cancelDrag() {
  * there before the touch, so each element, which can be dragged, registers it.
  */
 export function onDragTouchMove(e: TouchEvent) {
-	if (gesture?.hold && gesture.dragging && e.cancelable) e.preventDefault();
+	if (gesture?.touch && (gesture.dragging || !gesture.hold) && e.cancelable) e.preventDefault();
 }
 
 function begin() {
@@ -134,10 +176,11 @@ function begin() {
 	}
 	document.getSelection()?.removeAllRanges();
 	document.documentElement.classList.add('drag-active');
-	g.preview = new DragPreview(g.source, g.startX, g.startY);
+	g.preview = new DragPreview(g.source, g.startX, g.startY, g.lifted);
 	g.scroll = new DragScroll(() => g);
-	if (g.hold) navigator.vibrate?.(10);
+	if (g.touch) navigator.vibrate?.(10);
 	g.frame = requestAnimationFrame(onFrame);
+	g.handlers.start?.();
 }
 
 function onFrame(now: number) {
@@ -155,7 +198,7 @@ function onPointerMove(e: PointerEvent) {
 
 	g.x = e.clientX;
 	g.y = e.clientY;
-	if (!g.hold && e.buttons === 0) {
+	if (!g.touch && e.buttons === 0) {
 		// the button has been released, where the browser did not see it
 		cancelDrag();
 		return;
@@ -165,7 +208,7 @@ function onPointerMove(e: PointerEvent) {
 	const distance = Math.hypot(g.x - g.startX, g.y - g.startY);
 	if (g.hold) {
 		if (distance > TOUCH_SLOP_PX) end();
-	} else if (distance >= MOUSE_DRAG_PX) {
+	} else if (distance >= (g.touch ? TOUCH_SLOP_PX : MOUSE_DRAG_PX)) {
 		begin();
 	}
 }
@@ -178,6 +221,7 @@ function onPointerUp(e: PointerEvent) {
 	ignoreClick();
 	g.handlers.move(e.clientX, e.clientY);
 	g.handlers.drop();
+	land(g);
 }
 
 function onPointerCancel(e: PointerEvent) {
@@ -213,7 +257,7 @@ function onVisibilityChange() {
 
 function onContextMenu(e: Event) {
 	// Android opens it by the long press, which begins the drag
-	if (gesture?.hold) e.preventDefault();
+	if (gesture?.touch) e.preventDefault();
 }
 
 function preventDefault(e: Event) {
@@ -230,7 +274,7 @@ function ignoreClick() {
 	window.setTimeout(() => window.removeEventListener('click', ignore, true), 0);
 }
 
-/** end removes everything of the gesture from the page and returns it. */
+/** end removes everything of the gesture from the page except of the preview and returns it. */
 function end(): Gesture | null {
 	const g = gesture;
 	if (!g) return null;
@@ -238,7 +282,6 @@ function end(): Gesture | null {
 	gesture = null;
 	window.clearTimeout(g.timer);
 	cancelAnimationFrame(g.frame);
-	g.preview?.remove();
 	document.documentElement.classList.remove('drag-active');
 	try {
 		document.documentElement.releasePointerCapture(g.pointerId);

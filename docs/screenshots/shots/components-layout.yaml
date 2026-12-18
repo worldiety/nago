@@ -80,6 +80,12 @@ shots:
     path: /dnd
     out: content/docs/components/layout/dnd/dnd.webp
   - example: example/gallery/layout
+    path: /drag-list
+    out: content/docs/components/layout/drag_list/drag-list.webp
+  - example: example/gallery/layout
+    path: /drag-scope
+    out: content/docs/components/layout/drag_list/drag-scope.webp
+  - example: example/gallery/layout
     path: /hover-group
     out: content/docs/components/layout/hover_group/hover-group.webp
     steps:

@@ -410,3 +410,7 @@ shots:
       - wait: 800ms
       - type: { selector: "input", text: "SCIM" }
       - wait: 800ms
+
+  - example: tutorial-125-kanban
+    out: content/docs/examples/tutorial-125-kanban/screenshot.webp
+    crop: viewport

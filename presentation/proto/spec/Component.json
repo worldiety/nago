@@ -55,6 +55,9 @@
     "ThreeJS",
     "Canvas2",
     "WeekCalendar",
-    "AudioRecorder"
+    "AudioRecorder",
+    "DragScope",
+    "DragList",
+    "DragHandle"
   ]
 }

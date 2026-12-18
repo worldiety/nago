@@ -125,6 +125,26 @@
 			"right": "right"
 		}
 	},
+	"drag": {
+		"entry": "Entry",
+		"list": "List {n}",
+		"move": "Move “{entry}”",
+		"moveEntry": "Move:",
+		"hint": "A click opens a menu. Alt with an arrow key moves the entry, enter keeps the place, escape cancels.",
+		"up": "Move up",
+		"down": "Move down",
+		"first": "To the top",
+		"last": "To the bottom",
+		"toList": "To “{list}”",
+		"started": "Picked up “{entry}”.",
+		"position": "“{entry}”, position {n} of {count}.",
+		"positionInList": "“{entry}”, {list}, position {n} of {count}.",
+		"unchanged": "“{entry}” stays at its position.",
+		"canceled": "Move canceled.",
+		"forbidden": "“{list}” does not accept “{entry}”.",
+		"gone": "“{entry}” can no longer be moved.",
+		"noFurther": "It goes no further here."
+	},
 	"weekcal": {
 		"label": "Week calendar",
 		"to": "to",

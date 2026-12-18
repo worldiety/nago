@@ -1,0 +1,37 @@
+{
+  "doc": "DragScope connects the lists within its content, so that the user can move their entries, also from one list to another: with the pointer, with the keyboard and with the menu of the grip. The client reports each move as json into Input, and the server checks it against the lists of its last render, before it invokes a callback. The client shows the moves, which are not acknowledged yet, on top of the tree.",
+  "kind": "Record",
+  "id": 348,
+  "fields": {
+    "1": {
+      "doc": "Id is the id of the scope, as the application wrote it. It is empty for a list on its own.",
+      "name": "Id",
+      "type": "Str"
+    },
+    "2": {
+      "doc": "Content contains the lists at any depth. A list within a further scope belongs to that one.",
+      "name": "Content",
+      "type": "Component"
+    },
+    "3": {
+      "doc": "Input is a state, into which the client writes each move as json {seq,seen,item,from,to,before}. Seen is the number, which the client saw acknowledged, when the user made the move, and Before is the entry, before which the item now stands, or empty at the end. It is zero, if nothing can be moved.",
+      "name": "Input",
+      "type": "Ptr"
+    },
+    "4": {
+      "doc": "Ack is the sequence number of the last move, which the server has processed, also if it rejected it.",
+      "name": "Ack",
+      "type": "Int"
+    },
+    "5": {
+      "doc": "Message tells, why the last move has been rejected.",
+      "name": "Message",
+      "type": "Str"
+    },
+    "6": {
+      "doc": "MessageList is the id of the list, to which the rejected move went and which shows the message.",
+      "name": "MessageList",
+      "type": "Str"
+    }
+  }
+}

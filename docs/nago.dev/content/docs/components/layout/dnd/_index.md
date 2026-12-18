@@ -6,7 +6,8 @@ linkTitle: DnD Area
 A drag and drop area wraps views which the user can drag, or onto which the user can drop other areas. Give
 every area an `ID`. A drop target lists the IDs it accepts with `Droppable`; when one of them is dropped, its ID
 is written into the state bound with `InputValue`. Moving the dropped view is up to you: change your model in
-an `Observe` of that state and render again.
+an `Observe` of that state and render again. To sort entries or to move them between columns, use a
+[Drag List](../drag_list/) instead, which needs no areas between the entries.
 
 The user drags with the mouse, or with a finger after holding it still for half a second. `Escape` cancels the drag,
 and a scroll view scrolls, while the pointer is close to its edge. Areas can be nested: the innermost one which
@@ -56,5 +57,5 @@ return HStack(
 
 ## Related
 
-- [VStack](../vstack/), [Box](../box/)
+- [Drag List](../drag_list/), [VStack](../vstack/), [Box](../box/)
 - Tutorials: [Drag and drop](/docs/examples/tutorial-80-drag-and-drop/)

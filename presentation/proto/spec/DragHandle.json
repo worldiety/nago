@@ -1,0 +1,17 @@
+{
+  "doc": "DragHandle is the place of the grip within the content of a DragItem.",
+  "kind": "Record",
+  "id": 352,
+  "fields": {
+    "1": {
+      "doc": "Item is the id of the entry, which is moved by the grip. Without an entry, there is no grip.",
+      "name": "Item",
+      "type": "Str"
+    },
+    "2": {
+      "doc": "Content replaces the dots, which the grip shows by default.",
+      "name": "Content",
+      "type": "Component"
+    }
+  }
+}

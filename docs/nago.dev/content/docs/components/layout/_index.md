@@ -13,7 +13,8 @@ for content larger than its frame. Sizes are set with a [Frame](frame/), positio
 For responsive layouts see [Stack](stack/), [View That Matches](../utility/view_that_matches/) and the
 navigation splits [TwoColumn](twocolumn/) and [ThreeColumn](threecolumn/).
 
-For interaction, a [Hover Group](hover_group/) swaps its content while the pointer is over it, and a
+For interaction, a [Hover Group](hover_group/) swaps its content while the pointer is over it, a
+[Drag List](drag_list/) lets the user sort entries and move them between the columns of a board, and a
 [Drag and Drop Area](dnd/) lets the user drag views onto each other.
 
 Styling values like [Padding](../utility/padding/), [Border](../utility/border/) and

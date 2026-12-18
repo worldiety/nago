@@ -52,3 +52,16 @@ html.drag-forbidden * {
 	opacity: 0.75;
 	pointer-events: none;
 }
+
+/* e.g. a disabled text field takes the pointer by a rule of its own and would hide the place below the preview */
+.drag-preview * {
+	pointer-events: none !important;
+}
+
+/* an entry, whose place stays visible as a free one, lies opaque above the others */
+.drag-preview.lifted {
+	overflow: visible;
+	border-radius: 0.5rem;
+	opacity: 1;
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}

@@ -1,0 +1,49 @@
+{
+  "doc": "DragList is a column of entries. Each point of it is a place for a dragged entry, also if it is empty.",
+  "kind": "Record",
+  "id": 349,
+  "fields": {
+    "1": {
+      "doc": "Id identifies the list within its scope. It is empty, if the list takes no part in it.",
+      "name": "Id",
+      "type": "Str"
+    },
+    "2": {
+      "doc": "Label is the name of the list for the menu and for a screen reader.",
+      "name": "Label",
+      "type": "Str"
+    },
+    "3": {
+      "name": "Items",
+      "type": "DragItems"
+    },
+    "4": {
+      "doc": "Gap is the space between two entries.",
+      "name": "Gap",
+      "type": "Length"
+    },
+    "5": {
+      "doc": "Restricted tells, that only entries with a kind of Accepts can be moved here from another list.",
+      "name": "Restricted",
+      "type": "Bool"
+    },
+    "6": {
+      "name": "Accepts",
+      "type": "Strings"
+    },
+    "7": {
+      "doc": "Empty is shown, while the list has no entries.",
+      "name": "Empty",
+      "type": "Component"
+    },
+    "8": {
+      "name": "Frame",
+      "type": "Frame"
+    },
+    "9": {
+      "doc": "Slot fills the free place, at which the dragged entry will stand. By default, that has a dashed border.",
+      "name": "Slot",
+      "type": "Component"
+    }
+  }
+}

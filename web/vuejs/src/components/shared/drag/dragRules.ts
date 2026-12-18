@@ -15,7 +15,7 @@
 export const MOUSE_DRAG_PX = 4;
 /** A finger or a pen drags, once it has rested this long, so that a swipe still scrolls the page. */
 export const TOUCH_HOLD_MS = 500;
-/** A finger, which moves further before that, does not drag. */
+/** A finger, which moves further before that, does not drag. At a grip, it drags from there on. */
 export const TOUCH_SLOP_PX = 10;
 
 /** SCROLL_EDGE_PX is the width of the zone at the edge of a scroller, within which a drag scrolls it. */

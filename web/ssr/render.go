@@ -82,6 +82,13 @@ func RenderComponent(c proto.Component) dom.FlowContent {
 		return renderSelect(v)
 	case *proto.DnDArea:
 		return renderDnDArea(v)
+	case *proto.DragScope:
+		return RenderComponent(v.Content)
+	case *proto.DragList:
+		return renderDragList(v)
+	case *proto.DragHandle:
+		// the entries cannot be moved without the client
+		return nil
 	case *proto.Accessible:
 		return renderAccessible(v)
 
@@ -1129,6 +1136,26 @@ func renderDnDArea(v *proto.DnDArea) dom.FlowContent {
 	d := dom.NewDiv()
 	d.SetAttr("data-ssr", "dnd-area")
 	renderChildren(d, v.Children)
+	return d
+}
+
+func renderDragList(v *proto.DragList) dom.FlowContent {
+	d := dom.NewDiv()
+	d.SetAttr("data-ssr", "drag-list")
+	styles := []string{"display:flex", "flex-direction:column"}
+	if v.Gap != "" {
+		styles = append(styles, "gap:"+LengthCSS(v.Gap))
+	}
+	d.SetAttr("style", JoinCSS(append(styles, FrameCSS(v.Frame)...)))
+
+	if len(v.Items) == 0 && v.Empty != nil {
+		renderChildren(d, proto.Components{v.Empty})
+	}
+	for _, item := range v.Items {
+		if item.Content != nil {
+			renderChildren(d, proto.Components{item.Content})
+		}
+	}
 	return d
 }
 

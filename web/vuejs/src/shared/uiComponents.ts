@@ -25,6 +25,9 @@ import {
 	DatePicker,
 	Divider,
 	DnDArea,
+	DragHandle,
+	DragList,
+	DragScope,
 	Fieldset,
 	FlowChart,
 	Form,
@@ -80,6 +83,9 @@ const LazyUiCountDown = defineAsyncComponent(() => import('@/components/countdow
 const LazyUiDatepicker = defineAsyncComponent(() => import('@/components/datepicker/UiDatepicker.vue'));
 const LazyUiDivider = defineAsyncComponent(() => import('@/components/UiDivider.vue'));
 const LazyUiDnDArea = defineAsyncComponent(() => import('@/components/dnd/UiDnDArea.vue'));
+const LazyUiDragHandle = defineAsyncComponent(() => import('@/components/dragdrop/UiDragHandle.vue'));
+const LazyUiDragList = defineAsyncComponent(() => import('@/components/dragdrop/UiDragList.vue'));
+const LazyUiDragScope = defineAsyncComponent(() => import('@/components/dragdrop/UiDragScope.vue'));
 const LazyUiPDF = defineAsyncComponent(() => import('@/components/pdf/UiPDF.vue'));
 const LazyUiFieldset = defineAsyncComponent(() => import('@/components/form/UiFieldset.vue'));
 const LazyUiFlowChart = defineAsyncComponent(() => import('@/components/flowchart/UiFlowChart.vue'));
@@ -183,6 +189,18 @@ export function vueComponentFor(ngc: NagoComponent): Component {
 
 	if (ngc instanceof DnDArea) {
 		return LazyUiDnDArea;
+	}
+
+	if (ngc instanceof DragHandle) {
+		return LazyUiDragHandle;
+	}
+
+	if (ngc instanceof DragList) {
+		return LazyUiDragList;
+	}
+
+	if (ngc instanceof DragScope) {
+		return LazyUiDragScope;
 	}
 
 	if (ngc instanceof PDF) {
