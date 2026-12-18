@@ -3,8 +3,9 @@ title: View That Matches
 ---
 
 View that matches renders one of several views depending on the window size class, e.g. a compact view for phones
-and a richer one for desktops. It picks the view of the largest size class which still fits the window. The views
-are created lazily, so only the chosen one is built.
+and a richer one for desktops. It picks the view of the largest size class which still fits the window, also if the
+window has a size class without a view of its own. If the window is smaller than all of them, it picks the view of the
+smallest size class. The views are created lazily, so only the chosen one is built.
 
 | Window 1200dp wide | Window 400dp wide |
 |--------------------|-------------------|

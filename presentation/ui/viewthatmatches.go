@@ -10,7 +10,6 @@ package ui
 import (
 	"fmt"
 	"log/slog"
-	"math"
 
 	"go.wdy.de/nago/presentation/core"
 )
@@ -45,7 +44,9 @@ func ViewThatMatches(wnd core.Window, matches ...ViewWithSizeClass) TViewThatMat
 	}
 }
 
-// Render selects and renders the most appropriate view based on the window's size class.
+// Render renders the branch of the largest size class, which still fits the window. If the window is smaller than all
+// branches, it renders the one of the smallest size class. If several branches have the same size class, the first one
+// wins.
 func (t TViewThatMatches) Render(ctx core.RenderContext) core.RenderNode {
 	if len(t.matches) == 0 {
 		panic("you must provide at least a single matcher")
@@ -57,30 +58,25 @@ func (t TViewThatMatches) Render(ctx core.RenderContext) core.RenderNode {
 		class = core.SizeClassSmall
 	}
 
-	var best ViewWithSizeClass
-	for _, match := range t.matches {
+	// The zero value of a size class is the small one, so only a pointer tells whether a branch has been found.
+	var best *ViewWithSizeClass
+	for i, match := range t.matches {
 		if match.View == nil {
 			panic(fmt.Errorf("match branch %v contains nil view, which is not allowed", match.SizeClass))
 		}
 
-		if match.SizeClass.Ordinal() > best.SizeClass.Ordinal() && match.SizeClass.Ordinal() <= class.Ordinal() {
-			best = match
+		if match.SizeClass.Ordinal() <= class.Ordinal() && (best == nil || match.SizeClass.Ordinal() > best.SizeClass.Ordinal()) {
+			best = &t.matches[i]
 		}
 	}
 
-	if best.SizeClass == 0 {
-		// obviously, we have an undefined size class which has no real match
-		// pick either the largest or smallest, whatever is nearer
-		best = t.matches[0]
-		for _, match := range t.matches {
-			if math.Abs(float64(class.Ordinal()-match.SizeClass.Ordinal())) < math.Abs(float64(match.SizeClass.Ordinal()-best.SizeClass.Ordinal())) {
-				best = match
+	if best == nil {
+		// the window is smaller than all branches, so the smallest one is the nearest
+		for i, match := range t.matches {
+			if best == nil || match.SizeClass.Ordinal() < best.SizeClass.Ordinal() {
+				best = &t.matches[i]
 			}
 		}
-	}
-
-	if best.View == nil {
-		panic("unreachable")
 	}
 
 	return best.View().Render(ctx)
