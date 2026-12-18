@@ -1,5 +1,5 @@
 {
-  "doc": "DragList is a column of entries. Each point of it is a place for a dragged entry, also if it is empty.",
+  "doc": "DragList contains entries, whose order the user can change. Each point of it is a place for a dragged entry, also if it is empty.",
   "kind": "Record",
   "id": 349,
   "fields": {
@@ -44,6 +44,21 @@
       "doc": "Slot fills the free place, at which the dragged entry will stand. By default, that has a dashed border.",
       "name": "Slot",
       "type": "Component"
+    },
+    "10": {
+      "doc": "Layout tells, how the entries are arranged, by default one below the other.",
+      "name": "Layout",
+      "type": "DragLayout"
+    },
+    "11": {
+      "doc": "Columns is the number of columns of the same width in a grid.",
+      "name": "Columns",
+      "type": "Uint"
+    },
+    "12": {
+      "doc": "ColumnWidth is the smallest width of a column in a grid without a number of Columns. It has as many of them as fit.",
+      "name": "ColumnWidth",
+      "type": "Length"
     }
   }
 }

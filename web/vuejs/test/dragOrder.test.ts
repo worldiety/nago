@@ -19,10 +19,11 @@ import {
 	type Order,
 	orderOf,
 	stays,
+	takes,
 } from '../src/components/dragdrop/dragOrder.ts';
 
 function entry(id: string, kind = ''): Entry {
-	return { id, kind, fixed: false };
+	return { id, kind, fixed: false, into: false };
 }
 
 function list(id: string, entries: string, accepts?: string[]): List<Entry> {
@@ -62,6 +63,16 @@ describe('orderOf', () => {
 		assert.equal(text(orderOf(lists, [{ item: 'a', to: 'two', before: 'x' }])), 'one:bc two:dea empty:');
 	});
 
+	test('an entry, which went into a closed one, is in no list', () => {
+		const folder = { ...entry('f'), into: true };
+		const lists = [{ id: 'one', entries: [folder, entry('a'), entry('b')] }];
+		const into = { item: 'a', to: 'f', before: '' };
+		assert.equal(text(orderOf(lists, [into])), 'one:fb');
+		assert.equal(text(orderOf(lists, [into, { item: 'a', to: 'one', before: '' }])), 'one:fb');
+		assert.equal(text(orderOf(lists, [{ item: 'a', to: 'b', before: '' }])), 'one:fab', 'b takes none');
+		assert.equal(text(orderOf([...lists, list('f', 'x')], [into])), 'one:fb f:xa', 'a list shows its content');
+	});
+
 	test('the lists of the server stay unchanged', () => {
 		orderOf(lists, [{ item: 'a', to: 'two', before: '' }]);
 		assert.equal(text(orderOf(lists, [])), 'one:abc two:de empty:');
@@ -97,6 +108,25 @@ describe('accepts', () => {
 	});
 
 	test('its own entries always', () => assert.ok(accepts({ ...from, accepts: [] }, other)));
+});
+
+describe('takes', () => {
+	const folder = { ...entry('f', 'ok'), into: true };
+	const order = orderOf([{ id: 'one', entries: [folder, entry('a', 'ok'), entry('b')] }, list('f', 'x')], []);
+	const of = (id: string) => find(order, id)!;
+
+	test('only an entry, which takes others, and never itself', () => {
+		assert.ok(takes(folder, of('a')));
+		assert.ok(!takes(entry('y'), of('a')));
+		assert.ok(!takes(folder, of('f')));
+	});
+
+	test('only its kinds, but always what is in there already', () => {
+		const limited = { ...folder, accepts: ['ok'] };
+		assert.ok(takes(limited, of('a')));
+		assert.ok(!takes(limited, of('b')));
+		assert.ok(takes(limited, of('x')));
+	});
 });
 
 describe('stays', () => {

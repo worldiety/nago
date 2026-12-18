@@ -33,6 +33,18 @@ func TestDrag(t *testing.T) {
 		t.Errorf("scope = %+v, want %+v", got, want)
 	}
 
+	// a callback is not comparable
+	DragItem("z", Text("Z")).OnOpen(func() {})
+	for layout, nlayout := range map[DragLayout]nui.DragLayout{
+		DragColumn(): nui.DragColumn(), DragRow(): nui.DragRow(), DragWrap(): nui.DragWrap(), DragGrid(3): nui.DragGrid(3), DragTiles(L160): nui.DragTiles(nui.L160),
+	} {
+		got := Core(DragList("files", DragItem("f", Text("F")).DropInto(true).Accepts("k")).Layout(layout))
+		want := nui.DragList("files", nui.DragItem("f", nui.Text("F")).DropInto(true).Accepts("k")).Layout(nlayout)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("list = %+v, want %+v", got, want)
+		}
+	}
+
 	failed := errors.New("failed")
 	var moved DragMove
 	if err := dragMoveOf(func(m DragMove) error { moved = m; return failed })(nui.DragMove{Item: "i", From: "f", To: "t", Before: "b"}); err != failed {

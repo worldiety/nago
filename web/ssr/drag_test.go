@@ -42,3 +42,24 @@ func TestRenderDragScope(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderDragLayout(t *testing.T) {
+	for _, tc := range []struct {
+		list proto.DragList
+		want string
+	}{
+		{proto.DragList{}, "flex-direction:column"},
+		{proto.DragList{Layout: proto.DragLayoutRow}, "display:flex"},
+		{proto.DragList{Layout: proto.DragLayoutWrap}, "flex-flow:row wrap"},
+		{proto.DragList{Layout: proto.DragLayoutGrid, Columns: 3}, "grid-template-columns:repeat(3,minmax(0,1fr))"},
+		{proto.DragList{Layout: proto.DragLayoutGrid, ColumnWidth: "10rem"}, "grid-template-columns:repeat(auto-fill,minmax(10rem,1fr))"},
+	} {
+		var sb strings.Builder
+		if err := RenderComponent(&tc.list).Render(&sb); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(sb.String(), tc.want) {
+			t.Errorf("%q is missing in %s", tc.want, sb.String())
+		}
+	}
+}

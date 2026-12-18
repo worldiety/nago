@@ -15,7 +15,7 @@ import (
 
 // DragMove is a move of an entry by the user, like ui.DragMove of nago: the entry Item of the list From shall stand in
 // the list To before the entry Before, or at the end of the list, if Before is empty. From and To are the same, if only
-// the order changes.
+// the order changes. If the user dropped the entry into another one, To is the id of that entry, see TDragItem.DropInto.
 type DragMove struct {
 	Item, From, To, Before string
 }
@@ -38,7 +38,7 @@ func (c TDragItem) Label(label string) TDragItem {
 	return TDragItem{ref: wrap(get[nui.TDragItem](c.ref).Label(label))}
 }
 
-// Kind sets the kind of the entry, see TDragList.Accepts.
+// Kind sets the kind of the entry, see TDragList.Accepts and TDragItem.Accepts.
 //
 //gostrict:host
 func (c TDragItem) Kind(kind string) TDragItem {
@@ -52,7 +52,68 @@ func (c TDragItem) Fixed(fixed bool) TDragItem {
 	return TDragItem{ref: wrap(get[nui.TDragItem](c.ref).Fixed(fixed))}
 }
 
-// TDragList is a column of entries, whose order the user changes by dragging, see DragList.
+// DropInto tells, that the entry takes others, e.g. because it is a folder. The user drops them onto its middle, and
+// DragMove.To is the id of the entry. To show what is in there, put a DragList with the same id into its content.
+//
+//gostrict:host
+func (c TDragItem) DropInto(into bool) TDragItem {
+	return TDragItem{ref: wrap(get[nui.TDragItem](c.ref).DropInto(into))}
+}
+
+// Accepts limits the entries, which can be dropped into this one, to those with one of the kinds.
+//
+//gostrict:host
+func (c TDragItem) Accepts(kinds ...string) TDragItem {
+	return TDragItem{ref: wrap(get[nui.TDragItem](c.ref).Accepts(kinds...))}
+}
+
+// OnOpen calls fn, once the user holds a dragged entry over this one for about a second, e.g. to expand a folder.
+//
+//gostrict:host
+//gostrict:calls later
+func (c TDragItem) OnOpen(fn func()) TDragItem {
+	return TDragItem{ref: wrap(get[nui.TDragItem](c.ref).OnOpen(fn))}
+}
+
+// DragLayout tells, how a drag list arranges its entries, see TDragList.Layout.
+type DragLayout struct{ ref js.Ref }
+
+// DragColumn arranges the entries one below the other, each with the width of the list. This is the default.
+//
+//gostrict:host
+func DragColumn() DragLayout {
+	return DragLayout{ref: wrap(nui.DragColumn())}
+}
+
+// DragRow arranges the entries side by side in a single row, each with its own width, e.g. the columns of a board.
+//
+//gostrict:host
+func DragRow() DragLayout {
+	return DragLayout{ref: wrap(nui.DragRow())}
+}
+
+// DragWrap arranges the entries side by side, each with its own size, and continues in the next row, e.g. for tags.
+//
+//gostrict:host
+func DragWrap() DragLayout {
+	return DragLayout{ref: wrap(nui.DragWrap())}
+}
+
+// DragGrid arranges the entries in a grid with the number of columns, which share the width of the list equally.
+//
+//gostrict:host
+func DragGrid(columns int32) DragLayout {
+	return DragLayout{ref: wrap(nui.DragGrid(int(columns)))}
+}
+
+// DragTiles arranges the entries in a grid with as many columns as fit, each at least as wide as the given width.
+//
+//gostrict:host
+func DragTiles(minWidth Length) DragLayout {
+	return DragLayout{ref: wrap(nui.DragTiles(nui.Length(minWidth)))}
+}
+
+// TDragList contains entries, whose order the user changes by dragging, see DragList.
 type TDragList struct{ ref js.Ref }
 
 func (TDragList) isView() {}
@@ -79,6 +140,14 @@ func (c TDragList) Append(items ...TDragItem) TDragList {
 //gostrict:host
 func (c TDragList) Label(label string) TDragList {
 	return TDragList{ref: wrap(get[nui.TDragList](c.ref).Label(label))}
+}
+
+// Layout sets, how the list arranges its entries: DragColumn, which is the default, DragRow, DragWrap, DragGrid or
+// DragTiles.
+//
+//gostrict:host
+func (c TDragList) Layout(layout DragLayout) TDragList {
+	return TDragList{ref: wrap(get[nui.TDragList](c.ref).Layout(get[nui.DragLayout](layout.ref)))}
 }
 
 // Gap sets the space between two entries.

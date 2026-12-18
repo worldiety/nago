@@ -1142,7 +1142,21 @@ func renderDnDArea(v *proto.DnDArea) dom.FlowContent {
 func renderDragList(v *proto.DragList) dom.FlowContent {
 	d := dom.NewDiv()
 	d.SetAttr("data-ssr", "drag-list")
-	styles := []string{"display:flex", "flex-direction:column"}
+	var styles []string
+	switch v.Layout {
+	case proto.DragLayoutRow:
+		styles = []string{"display:flex"}
+	case proto.DragLayoutWrap:
+		styles = []string{"display:flex", "flex-flow:row wrap"}
+	case proto.DragLayoutGrid:
+		columns := fmt.Sprintf("repeat(%d,minmax(0,1fr))", v.Columns)
+		if v.Columns == 0 {
+			columns = "repeat(auto-fill,minmax(" + LengthCSS(v.ColumnWidth) + ",1fr))"
+		}
+		styles = []string{"display:grid", "grid-template-columns:" + columns}
+	default:
+		styles = []string{"display:flex", "flex-direction:column"}
+	}
 	if v.Gap != "" {
 		styles = append(styles, "gap:"+LengthCSS(v.Gap))
 	}

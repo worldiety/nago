@@ -21,6 +21,8 @@ export interface ListEntry extends Entry {
 /** ScopeList is a list on the page. */
 export interface ScopeList extends List<ListEntry> {
 	readonly label: string;
+	/** layout tells, how the list arranges its entries: one below the other, in one row, in several ones or in a grid. */
+	readonly layout: 'column' | 'row' | 'wrap' | 'grid';
 	/** el contains the entries. It is null, until the list has been mounted. */
 	readonly el: HTMLElement | null;
 }
@@ -40,6 +42,8 @@ export interface DragScopeContext {
 	entriesOf(list: ScopeList): readonly ListEntry[];
 	/** space is the space, which the entries make for the dragged one, or null without a drag. */
 	readonly space: Space | null;
+	/** into is the id of the entry, into which the dragged one or the one moved by the keyboard would go, or empty. */
+	readonly into: string;
 	/** forbidden is the id of the list below the pointer, if that does not accept the dragged entry. */
 	readonly forbidden: string;
 	/** messageAt returns the message, which the list shows. */

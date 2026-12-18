@@ -14,7 +14,7 @@
       "type": "Component"
     },
     "3": {
-      "doc": "Input is a state, into which the client writes each move as json {seq,seen,item,from,to,before}. Seen is the number, which the client saw acknowledged, when the user made the move, and Before is the entry, before which the item now stands, or empty at the end. It is zero, if nothing can be moved.",
+      "doc": "Input is a state, into which the client writes each move as json {seq,seen,item,from,to,before}. Seen is the number, which the client saw acknowledged, when the user made the move, To is a list or an entry with Into, and Before is the entry, before which the item now stands, or empty at the end. It is zero, if nothing can be moved.",
       "name": "Input",
       "type": "Ptr"
     },

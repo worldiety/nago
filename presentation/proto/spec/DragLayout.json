@@ -1,0 +1,23 @@
+{
+  "doc": "DragLayout tells, how a DragList arranges its entries.",
+  "kind": "Uint",
+  "id": 353,
+  "const": {
+    "0": {
+      "doc": "DragLayoutColumn arranges them one below the other, each with the width of the list.",
+      "name": "DragLayoutColumn"
+    },
+    "1": {
+      "doc": "DragLayoutRow arranges them in a single row, each with its own width.",
+      "name": "DragLayoutRow"
+    },
+    "2": {
+      "doc": "DragLayoutWrap arranges them in rows, each with its own size.",
+      "name": "DragLayoutWrap"
+    },
+    "3": {
+      "doc": "DragLayoutGrid arranges them in columns of the same width.",
+      "name": "DragLayoutGrid"
+    }
+  }
+}

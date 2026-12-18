@@ -27617,7 +27617,7 @@ export class DragScope implements Writeable, Readable, Component {
 	// Content contains the lists at any depth. A list within a further scope belongs to that one.
 	public content?: Component;
 
-	// Input is a state, into which the client writes each move as json {seq,seen,item,from,to,before}. Seen is the number, which the client saw acknowledged, when the user made the move, and Before is the entry, before which the item now stands, or empty at the end. It is zero, if nothing can be moved.
+	// Input is a state, into which the client writes each move as json {seq,seen,item,from,to,before}. Seen is the number, which the client saw acknowledged, when the user made the move, To is a list or an entry with Into, and Before is the entry, before which the item now stands, or empty at the end. It is zero, if nothing can be moved.
 	public input?: Ptr;
 
 	// Ack is the sequence number of the last move, which the server has processed, also if it rejected it.
@@ -27754,7 +27754,7 @@ export class DragScope implements Writeable, Readable, Component {
 	isComponent(): void {}
 }
 
-// DragList is a column of entries. Each point of it is a place for a dragged entry, also if it is empty.
+// DragList contains entries, whose order the user can change. Each point of it is a place for a dragged entry, also if it is empty.
 export class DragList implements Writeable, Readable, Component {
 	// Id identifies the list within its scope. It is empty, if the list takes no part in it.
 	public id?: Str;
@@ -27780,6 +27780,15 @@ export class DragList implements Writeable, Readable, Component {
 	// Slot fills the free place, at which the dragged entry will stand. By default, that has a dashed border.
 	public slot?: Component;
 
+	// Layout tells, how the entries are arranged, by default one below the other.
+	public layout?: DragLayout;
+
+	// Columns is the number of columns of the same width in a grid.
+	public columns?: Uint;
+
+	// ColumnWidth is the smallest width of a column in a grid without a number of Columns. It has as many of them as fit.
+	public columnWidth?: Length;
+
 	constructor(
 		id: Str | undefined = undefined,
 		label: Str | undefined = undefined,
@@ -27789,7 +27798,10 @@ export class DragList implements Writeable, Readable, Component {
 		accepts: Strings | undefined = undefined,
 		empty: Component | undefined = undefined,
 		frame: Frame | undefined = undefined,
-		slot: Component | undefined = undefined
+		slot: Component | undefined = undefined,
+		layout: DragLayout | undefined = undefined,
+		columns: Uint | undefined = undefined,
+		columnWidth: Length | undefined = undefined
 	) {
 		this.id = id;
 		this.label = label;
@@ -27800,6 +27812,9 @@ export class DragList implements Writeable, Readable, Component {
 		this.empty = empty;
 		this.frame = frame;
 		this.slot = slot;
+		this.layout = layout;
+		this.columns = columns;
+		this.columnWidth = columnWidth;
 	}
 
 	read(reader: BinaryReader): void {
@@ -27857,6 +27872,18 @@ export class DragList implements Writeable, Readable, Component {
 					this.slot = unmarshal(reader) as Component;
 					break;
 				}
+				case 10: {
+					this.layout = readInt(reader);
+					break;
+				}
+				case 11: {
+					this.columns = readInt(reader);
+					break;
+				}
+				case 12: {
+					this.columnWidth = readString(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -27875,6 +27902,9 @@ export class DragList implements Writeable, Readable, Component {
 			this.empty !== undefined && !this.empty.isZero(),
 			this.frame !== undefined && !this.frame.isZero(),
 			this.slot !== undefined && !this.slot.isZero(),
+			this.layout !== undefined,
+			this.columns !== undefined,
+			this.columnWidth !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -27920,6 +27950,18 @@ export class DragList implements Writeable, Readable, Component {
 			this.slot.writeTypeHeader(writer);
 			this.slot!.write(writer); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[10]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 10);
+			writeInt(writer, this.layout!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[11]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 11);
+			writeInt(writer, this.columns!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[12]) {
+			writer.writeFieldHeader(Shapes.BYTESLICE, 12);
+			writeString(writer, this.columnWidth!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -27932,7 +27974,10 @@ export class DragList implements Writeable, Readable, Component {
 			(this.accepts === undefined || this.accepts.isZero()) &&
 			(this.empty === undefined || this.empty.isZero()) &&
 			(this.frame === undefined || this.frame.isZero()) &&
-			(this.slot === undefined || this.slot.isZero())
+			(this.slot === undefined || this.slot.isZero()) &&
+			this.layout === undefined &&
+			this.columns === undefined &&
+			this.columnWidth === undefined
 		);
 	}
 
@@ -27946,6 +27991,9 @@ export class DragList implements Writeable, Readable, Component {
 		this.empty = undefined;
 		this.frame = undefined;
 		this.slot = undefined;
+		this.layout = undefined;
+		this.columns = undefined;
+		this.columnWidth = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {
@@ -28019,13 +28067,28 @@ export class DragItem implements Writeable, Readable {
 	// OwnHandle tells, that the content contains a DragHandle. Otherwise, the grip stands before the content.
 	public ownHandle?: Bool;
 
+	// Into tells, that other entries can be dropped into this one, e.g. a folder. The move then goes to the id of the entry, which is also the one of the list with its content, while the application shows that.
+	public into?: Bool;
+
+	// Restricted tells, that only entries with a kind of Accepts can be dropped into this one.
+	public restricted?: Bool;
+
+	public accepts?: Strings;
+
+	// Open is called, once the user holds a dragged entry over this one for a while, e.g. to show the content of a folder.
+	public open?: Ptr;
+
 	constructor(
 		id: Str | undefined = undefined,
 		label: Str | undefined = undefined,
 		kind: Str | undefined = undefined,
 		fixed: Bool | undefined = undefined,
 		content: Component | undefined = undefined,
-		ownHandle: Bool | undefined = undefined
+		ownHandle: Bool | undefined = undefined,
+		into: Bool | undefined = undefined,
+		restricted: Bool | undefined = undefined,
+		accepts: Strings | undefined = undefined,
+		open: Ptr | undefined = undefined
 	) {
 		this.id = id;
 		this.label = label;
@@ -28033,6 +28096,10 @@ export class DragItem implements Writeable, Readable {
 		this.fixed = fixed;
 		this.content = content;
 		this.ownHandle = ownHandle;
+		this.into = into;
+		this.restricted = restricted;
+		this.accepts = accepts;
+		this.open = open;
 	}
 
 	read(reader: BinaryReader): void {
@@ -28070,6 +28137,23 @@ export class DragItem implements Writeable, Readable {
 					this.ownHandle = readBool(reader);
 					break;
 				}
+				case 7: {
+					this.into = readBool(reader);
+					break;
+				}
+				case 8: {
+					this.restricted = readBool(reader);
+					break;
+				}
+				case 9: {
+					this.accepts = new Strings();
+					this.accepts.read(reader);
+					break;
+				}
+				case 10: {
+					this.open = readInt(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -28085,6 +28169,10 @@ export class DragItem implements Writeable, Readable {
 			this.fixed !== undefined,
 			this.content !== undefined && !this.content.isZero(),
 			this.ownHandle !== undefined,
+			this.into !== undefined,
+			this.restricted !== undefined,
+			this.accepts !== undefined && !this.accepts.isZero(),
+			this.open !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -28115,6 +28203,22 @@ export class DragItem implements Writeable, Readable {
 			writer.writeFieldHeader(Shapes.UVARINT, 6);
 			writeBool(writer, this.ownHandle!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[7]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 7);
+			writeBool(writer, this.into!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[8]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 8);
+			writeBool(writer, this.restricted!); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[9]) {
+			writer.writeFieldHeader(Shapes.ARRAY, 9);
+			this.accepts!.write(writer); // typescript linters cannot see, that we already checked this properly above
+		}
+		if (fields[10]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 10);
+			writeInt(writer, this.open!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -28124,7 +28228,11 @@ export class DragItem implements Writeable, Readable {
 			this.kind === undefined &&
 			this.fixed === undefined &&
 			(this.content === undefined || this.content.isZero()) &&
-			this.ownHandle === undefined
+			this.ownHandle === undefined &&
+			this.into === undefined &&
+			this.restricted === undefined &&
+			(this.accepts === undefined || this.accepts.isZero()) &&
+			this.open === undefined
 		);
 	}
 
@@ -28135,6 +28243,10 @@ export class DragItem implements Writeable, Readable {
 		this.fixed = undefined;
 		this.content = undefined;
 		this.ownHandle = undefined;
+		this.into = undefined;
+		this.restricted = undefined;
+		this.accepts = undefined;
+		this.open = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {
@@ -28212,6 +28324,24 @@ export class DragHandle implements Writeable, Readable, Component {
 		return;
 	}
 	isComponent(): void {}
+}
+
+// DragLayout tells, how a DragList arranges its entries.
+export type DragLayout = number;
+function writeTypeHeaderDragLayout(dst: BinaryWriter): void {
+	dst.writeTypeHeader(Shapes.UVARINT, 353);
+	return;
+}
+// companion enum containing all defined constants for DragLayout
+export enum DragLayoutValues {
+	// DragLayoutColumn arranges them one below the other, each with the width of the list.
+	DragLayoutColumn = 0,
+	// DragLayoutRow arranges them in a single row, each with its own width.
+	DragLayoutRow = 1,
+	// DragLayoutWrap arranges them in rows, each with its own size.
+	DragLayoutWrap = 2,
+	// DragLayoutGrid arranges them in columns of the same width.
+	DragLayoutGrid = 3,
 }
 
 // Function to marshal a Writeable object into a BinaryWriter
@@ -29788,6 +29918,10 @@ export function unmarshal(src: BinaryReader): any {
 		case 352: {
 			const v = new DragHandle();
 			v.read(src);
+			return v;
+		}
+		case 353: {
+			const v = readInt(src) as DragLayout;
 			return v;
 		}
 	}

@@ -8,8 +8,11 @@
 package main
 
 import (
+	"fmt"
+
 	"go.wdy.de/nago/example/gallery/app"
 	"go.wdy.de/nago/presentation/core"
+	icons "go.wdy.de/nago/presentation/icons/hero/outline"
 	. "go.wdy.de/nago/presentation/ui"
 )
 
@@ -78,4 +81,78 @@ func init() {
 				return nil
 			})
 	})
+
+	app.Register("drag-tiles", func(wnd core.Window) core.View {
+		photos := core.AutoState[[]string](wnd).Init(func() []string {
+			return []string{"Lighthouse", "Harbor", "Dunes", "Ferry", "Market", "Bridge", "Garden"}
+		})
+
+		return DragList("photos", ForEach(photos.Get(), func(photo string) TDragItem {
+			return DragItem(photo, HStack(DragHandle(), Text(photo)).
+				BackgroundColor(ColorCardBody).
+				Border(Border{}.Radius(L8)).
+				Frame(Frame{Width: Full, Height: L80}),
+			)
+		})...).
+			Layout(DragTiles(L144)).
+			Gap(L12).
+			Frame(Frame{Width: L560}).
+			OnMove(func(m DragMove) error {
+				photos.Set(ApplyDragMove(photos.Get(), func(photo string) string { return photo }, m))
+				return nil
+			})
+	})
+
+	app.Register("drag-into", func(wnd core.Window) core.View {
+		type file struct {
+			name   string
+			folder string
+			isDir  bool
+		}
+		files := core.AutoState[[]file](wnd).Init(func() []file {
+			return []file{
+				{name: "Offers", isDir: true},
+				{name: "Invoices", isDir: true},
+				{name: "Floor plan.png"},
+				{name: "Notes.txt"},
+				{name: "Price list.csv"},
+				{name: "March.pdf", folder: "Invoices"},
+			}
+		})
+
+		list := DragList("desk").Gap(L4).Frame(Frame{Width: L400})
+		for _, f := range files.Get() {
+			if f.folder != "" {
+				continue
+			}
+			icon, label := icons.DocumentText, f.name
+			if f.isDir {
+				icon = icons.Folder
+				label = fmt.Sprintf("%s (%d)", f.name, countIf(files.Get(), func(o file) bool { return o.folder == f.name }))
+			}
+			row := HStack(ImageIcon(icon), Text(label)).Gap(L8).Alignment(Leading).FullWidth()
+			list = list.Append(DragItem(f.name, row).DropInto(f.isDir))
+		}
+
+		return list.OnMove(func(m DragMove) error {
+			moved := ApplyDragMove(files.Get(), func(f file) string { return f.name }, m)
+			for i := range moved {
+				if moved[i].name == m.Item && m.To != "desk" {
+					moved[i].folder = m.To
+				}
+			}
+			files.Set(moved)
+			return nil
+		})
+	})
+}
+
+func countIf[T any](items []T, fn func(T) bool) int {
+	count := 0
+	for _, item := range items {
+		if fn(item) {
+			count++
+		}
+	}
+	return count
 }

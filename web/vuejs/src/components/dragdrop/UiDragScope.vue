@@ -33,7 +33,9 @@ import {
 	orderOf,
 	type Place,
 	stays,
+	takes,
 } from '@/components/dragdrop/dragOrder';
+import { besideAbove } from '@/components/dragdrop/dragPlaces';
 import { type DragScopeContext, dragScopeKey, type ListEntry, type ScopeList } from '@/components/dragdrop/dragScope';
 import { type CancelReason, ListDrag } from '@/components/dragdrop/listDrag';
 import { keepsPointer } from '@/components/shared/drag/dragRules';
@@ -42,7 +44,7 @@ import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
 import ConnectionHandler from '@/shared/network/connectionHandler';
 import type { ConnectionState } from '@/shared/network/connectionState';
-import { type DragScope, UpdateStateValueRequested } from '@/shared/proto/nprotoc_gen';
+import { type DragScope, FunctionCallRequested, UpdateStateValueRequested } from '@/shared/proto/nprotoc_gen';
 
 const props = defineProps<{
 	ui: DragScope;
@@ -67,9 +69,11 @@ function register<T>(map: Map<string, T>, id: string, value: T): () => void {
 
 /** mounted returns the lists in the order of the page. */
 function mounted(): ScopeList[] {
-	return [...registered.values()]
-		.filter((l) => l.el)
-		.sort((a, b) => (a.el!.compareDocumentPosition(b.el!) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+	return [...registered.values()].filter((l) => l.el).sort((a, b) => comparePosition(a.el!, b.el!));
+}
+
+function comparePosition(a: HTMLElement, b: HTMLElement): number {
+	return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 }
 
 // --- order: the tree of the server and on top of it the moves, which it has not acknowledged yet ---
@@ -79,8 +83,10 @@ const pending = shallowRef<(Move & { seq: number })[]>([]);
 const moved = shallowRef<Move | null>(null);
 
 const settled = computed(() => orderOf(registered.values(), pending.value));
+// no list shows the content of the entry, into which the moved one would go, so that one stays visible, where it is
+const movedInto = computed(() => (moved.value && !registered.has(moved.value.to) ? moved.value.to : ''));
 const order = computed<Order<ListEntry>>(() =>
-	moved.value ? orderOf(registered.values(), [...pending.value, moved.value]) : settled.value
+	moved.value && !movedInto.value ? orderOf(registered.values(), [...pending.value, moved.value]) : settled.value
 );
 
 let seq = 0;
@@ -98,7 +104,8 @@ function commit(item: string, place: Place) {
 	pending.value = [...pending.value, { seq, item, ...place }];
 	const action = { seq, seen, item, from: found.list, ...place };
 	serviceAdapter.sendEvent(new UpdateStateValueRequested(props.ui.input, 0, nextRID(), JSON.stringify(action)));
-	announcePosition(item);
+	if (find(settled.value, item)) announcePosition(item);
+	else announceInto(found.entry, place.to);
 }
 
 // the tree with the number of a move contains it, or the server has rejected it and shows a message
@@ -141,14 +148,29 @@ function announce(text: string) {
 	announcement.value = announcement.value === text ? text + '\u00a0' : text;
 }
 
+/** rowText returns the text of an entry without the one of the lists within. */
+function rowText(el?: HTMLElement): string {
+	const copy = el?.cloneNode(true) as HTMLElement | undefined;
+	copy?.querySelectorAll('[data-drag-list]').forEach((list) => list.remove());
+	return copy?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+}
+
 function entryLabel(entry: ListEntry): string {
-	const text = entry.ui.label || itemElements.get(entry.id)?.textContent?.replace(/\s+/g, ' ').trim();
+	const text = entry.ui.label || rowText(itemElements.get(entry.id));
 	if (!text) return t('drag.entry');
 	return text.length > 80 ? text.slice(0, 80) + '…' : text;
 }
 
 function listLabel(list: ScopeList): string {
-	return list.label || t('drag.list', { n: mounted().indexOf(list) + 1 });
+	if (list.label) return list.label;
+	// a list with the content of an entry has the same id
+	const owner = find(order.value, list.id);
+	return owner?.entry.into ? entryLabel(owner.entry) : t('drag.list', { n: mounted().indexOf(list) + 1 });
+}
+
+function announceInto(entry: ListEntry, into: string) {
+	const found = find(order.value, into);
+	if (found) announce(t('drag.into', { entry: entryLabel(entry), list: entryLabel(found.entry) }));
 }
 
 function announcePosition(item: string) {
@@ -166,6 +188,9 @@ const drag = new ListDrag({
 	lists: mounted,
 	order: () => order.value,
 	itemElement: (item) => itemElements.get(item),
+	open(entry) {
+		if (entry.ui.open) serviceAdapter.sendEvent(new FunctionCallRequested(entry.ui.open, nextRID()));
+	},
 	started(found) {
 		menu.value = null;
 		moved.value = null;
@@ -209,7 +234,8 @@ function gripKeydown(e: KeyboardEvent, entry: ListEntry) {
 			return;
 		}
 		moved.value = { item: entry.id, ...place };
-		announcePosition(entry.id);
+		if (movedInto.value) announceInto(entry, movedInto.value);
+		else announcePosition(entry.id);
 		focusGrip(entry.id);
 		return;
 	}
@@ -219,8 +245,8 @@ function gripKeydown(e: KeyboardEvent, entry: ListEntry) {
 	if (e.key === 'Enter' || e.key === ' ') {
 		e.preventDefault();
 		moved.value = null;
-		commit(move.item, move);
-		focusGrip(entry.id);
+		commit(move.item, { to: move.to, before: move.before });
+		focusGrip(entry.id, move.to);
 	} else if (e.key === 'Escape') {
 		// a dialog around the list stays open
 		e.preventDefault();
@@ -231,39 +257,86 @@ function gripKeydown(e: KeyboardEvent, entry: ListEntry) {
 	}
 }
 
-/** nextPlace returns the place of the entry after an arrow key: up or down in its list or in the next list beside. */
+/**
+ * nextPlace returns the place of the entry after an arrow key. The keys along the list move it there, the others out of
+ * the entry, which contains the list, into the one before it or to another list. In a grid, all four move it within.
+ */
 function nextPlace(item: string, key: string): Place | null {
 	const found = find(order.value, item);
-	if (!found) return null;
+	const list = found && registered.get(found.list);
+	if (!found || !list?.el) return null;
 
-	if (key === 'ArrowUp' || key === 'ArrowDown') {
-		const index = found.index + (key === 'ArrowUp' ? -1 : 1);
-		if (index < 0 || index >= found.entries.length) return null;
-		return { to: found.list, before: beforeAt(found.entries, item, index) };
+	const rtl = getComputedStyle(list.el).direction === 'rtl';
+	const vertical = key === 'ArrowUp' || key === 'ArrowDown';
+	const back = key === 'ArrowUp' || key === (rtl ? 'ArrowRight' : 'ArrowLeft');
+	const column = list.layout === 'column';
+
+	if (vertical === column) {
+		const index = found.index + (back ? -1 : 1);
+		return index >= 0 && index < found.entries.length ? placeIn(found, index) : null;
 	}
+	if (column) return (back ? placeBehindOwner(found, list) : placeInPrevious(found)) ?? placeBeside(found, back);
 
+	const { boxes } = drag.measureArea(list);
+	const at = boxes.findIndex((b) => b.id === item);
+	const other = at < 0 ? -1 : besideAbove(boxes, at, back);
+	if (other < 0) return placeBeside(found, back);
+	return placeIn(
+		found,
+		found.entries.findIndex((e) => e.id === boxes[other].id)
+	);
+}
+
+function placeIn(found: Found<ListEntry>, index: number): Place {
+	return { to: found.list, before: beforeAt(found.entries, found.entry.id, index) };
+}
+
+/** placeBeside returns the place in the next or the last list of the page, which accepts the entry. */
+function placeBeside(found: Found<ListEntry>, back: boolean): Place | null {
 	const lists = mounted();
 	const at = lists.findIndex((l) => l.id === found.list);
-	const rtl = getComputedStyle(lists[at].el!).direction === 'rtl';
-	const beside = (key === 'ArrowRight') !== rtl ? lists.slice(at + 1) : lists.slice(0, at).reverse();
+	const beside = back ? lists.slice(0, at).reverse() : lists.slice(at + 1);
 	const list = beside.find((l) => canEnter(l, found));
-	return list ? { to: list.id, before: beforeAt(order.value.get(list.id)!, item, found.index) } : null;
+	return list ? { to: list.id, before: beforeAt(order.value.get(list.id)!, found.entry.id, found.index) } : null;
+}
+
+/** placeBehindOwner returns the place behind the entry, which contains the list, e.g. to leave a folder. */
+function placeBehindOwner(found: Found<ListEntry>, list: ScopeList): Place | null {
+	const el = list.el!.closest<HTMLElement>('[data-drag-item]');
+	const owner = movedInto.value ? find(order.value, movedInto.value) : find(order.value, el?.dataset.dragItem ?? '');
+	if (!owner || (!movedInto.value && itemElements.get(owner.entry.id) !== el)) return null;
+
+	const outer = registered.get(owner.list)!;
+	if (!canEnter(outer, found)) return null;
+	const before = owner.entries.slice(owner.index + 1).find((e) => e.id && e.id !== found.entry.id);
+	return { to: outer.id, before: before?.id ?? '' };
+}
+
+/** placeInPrevious returns the place in the entry before, if that takes the other one. */
+function placeInPrevious(found: Found<ListEntry>): Place | null {
+	const previous = found.entries[found.index - 1];
+	if (movedInto.value || !previous || !takes(previous, originOf(found))) return null;
+	return { to: previous.id, before: '' };
+}
+
+/** originOf returns, where the entry really is, because its place by the keyboard is only a preview. */
+function originOf(found: Found<ListEntry>): Found<ListEntry> {
+	return find(settled.value, found.entry.id) ?? found;
 }
 
 /** canEnter tells, whether the entry can be moved into the list, which must not be within the entry. */
 function canEnter(list: ScopeList, found: Found<ListEntry>): boolean {
-	// the place by the keyboard is a preview, so the list, in which the entry really is, counts
-	const origin = find(settled.value, found.entry.id) ?? found;
-	return accepts(list, origin) && !itemElements.get(found.entry.id)?.contains(list.el);
+	return accepts(list, originOf(found)) && !itemElements.get(found.entry.id)?.contains(list.el);
 }
 
 // focusing tells, that the grip loses the focus only, because its entry moves within the page
 let focusing = false;
 
-async function focusGrip(item: string) {
+/** focusGrip sets the focus to the entry or to the other one, into which it went, so that the keyboard does not start anew. */
+async function focusGrip(item: string, into = '') {
 	focusing = true;
 	await nextTick();
-	grips.get(item)?.focus();
+	(grips.get(item) ?? grips.get(into))?.focus();
 	focusing = false;
 }
 
@@ -284,18 +357,31 @@ const choices = computed<DragChoice[]>(() => {
 	const { entry, list, index, entries } = found;
 	const to = (index: number) => ({ to: list, before: beforeAt(entries, entry.id, index) });
 	const last = entries.length - 1;
+	const column = registered.get(list)?.layout === 'column';
 	const choices = [
-		{ text: t('drag.up'), disabled: index === 0, place: to(index - 1) },
-		{ text: t('drag.down'), disabled: index === last, place: to(index + 1) },
+		{ text: t(column ? 'drag.up' : 'drag.forward'), disabled: index === 0, place: to(index - 1) },
+		{ text: t(column ? 'drag.down' : 'drag.back'), disabled: index === last, place: to(index + 1) },
 		{ text: t('drag.first'), disabled: index === 0, place: to(0) },
 		{ text: t('drag.last'), disabled: index === last, place: { to: list, before: '' } },
 	];
-	for (const l of mounted()) {
-		if (l.id === list || itemElements.get(entry.id)?.contains(l.el)) continue;
+	const el = itemElements.get(entry.id);
+	const others = [];
+	for (const l of registered.values()) {
+		if (l.el && l.id !== list)
+			others.push({ el: l.el, id: l.id, label: listLabel(l), disabled: !accepts(l, found) });
+	}
+	// the entries, whose content is not shown
+	for (const e of [...settled.value.values()].flat()) {
+		const into = itemElements.get(e.id);
+		if (!e.into || !into || registered.has(e.id)) continue;
+		others.push({ el: into, id: e.id, label: entryLabel(e), disabled: !takes(e, found) });
+	}
+	for (const other of others.sort((a, b) => comparePosition(a.el, b.el))) {
+		if (el?.contains(other.el)) continue;
 		choices.push({
-			text: t('drag.toList', { list: listLabel(l) }),
-			disabled: !accepts(l, found),
-			place: { to: l.id, before: '' },
+			text: t('drag.toList', { list: other.label }),
+			disabled: other.disabled,
+			place: { to: other.id, before: '' },
 		});
 	}
 	return choices;
@@ -309,7 +395,7 @@ function choose(place: Place) {
 	const item = menu.value!.item;
 	menu.value = null;
 	commit(item, place);
-	focusGrip(item);
+	focusGrip(item, place.to);
 }
 
 function closeMenu(focus: boolean) {
@@ -330,6 +416,9 @@ const context: DragScopeContext = {
 	entriesOf: (list) => order.value.get(list.id) ?? list.entries,
 	get space() {
 		return drag.state.value.space;
+	},
+	get into() {
+		return drag.state.value.into || movedInto.value;
 	},
 	get forbidden() {
 		return drag.state.value.forbidden;

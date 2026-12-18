@@ -12,6 +12,7 @@ import { computed, inject, onBeforeUnmount, onMounted, provide, useTemplateRef }
 import UiGeneric from '@/components/UiGeneric.vue';
 import UiDragHandle from '@/components/dragdrop/UiDragHandle.vue';
 import { dragItemKey, dragScopeKey, type ListEntry } from '@/components/dragdrop/dragScope';
+import type { Shift } from '@/components/dragdrop/dragPlaces';
 import { randomID } from '@/components/shared/util';
 
 const props = defineProps<{
@@ -19,7 +20,9 @@ const props = defineProps<{
 	/** movable tells, that the list has entries with a grip, so that also a fixed one leaves space for it */
 	movable: boolean;
 	/** shift is, how far the entry gives way for the dragged one */
-	shift?: number;
+	shift?: Shift;
+	/** beside tells, that the entries stand side by side */
+	beside: boolean;
 }>();
 
 const scope = inject(dragScopeKey, null);
@@ -45,10 +48,22 @@ const listeners = computed(() =>
 	draggable.value ? { pointerdown: (e: PointerEvent) => scope?.press(e, props.entry, el.value!) } : {}
 );
 
+const style = computed(() => {
+	if (!props.shift) return undefined;
+	const { x, y, grows } = props.shift;
+	return {
+		transform: `translate(${x}px, ${y}px)`,
+		// the rows of the grid keep their height, because they ignore a percentage
+		height: grows ? `calc(100% + ${grows}px)` : undefined,
+	};
+});
+
 const classes = computed(() => {
 	const id = props.entry.id;
-	if (!scope || !id) return {};
+	if (!scope || !id) return { beside: props.beside };
 	return {
+		beside: props.beside,
+		into: scope.into === id,
 		dragged: scope.isDragged(id),
 		landing: scope.isLanding(id),
 		pending: scope.isPending(id),
@@ -62,7 +77,7 @@ const classes = computed(() => {
 		ref="el"
 		class="drag-item"
 		:class="classes"
-		:style="shift ? { transform: `translateY(${shift}px)` } : undefined"
+		:style="style"
 		role="listitem"
 		:aria-busy="classes.pending || undefined"
 		:data-drag-item="entry.id"
@@ -77,6 +92,8 @@ const classes = computed(() => {
 </template>
 
 <style scoped>
+@reference '@/assets/css/tailwind.css';
+
 .drag-item {
 	display: flex;
 	align-items: center;
@@ -93,6 +110,41 @@ const classes = computed(() => {
 	min-width: 0;
 }
 
+/* in a row, an entry has its own width and the height of the largest one */
+.beside {
+	align-items: stretch;
+	flex: none;
+	max-width: 100%;
+
+	& > .content {
+		flex-basis: auto;
+	}
+}
+
+/* the dragged entry goes into this one, or the keyboard has moved it, and the place is not confirmed yet */
+.into,
+.moved {
+	position: relative;
+
+	/* within the entry, because a stack around the list clips its content, and above the colors of the entry */
+	&::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		z-index: 1;
+		border: 2px solid var(--I0);
+		border-radius: 0.5rem;
+		pointer-events: none;
+	}
+}
+
+.into::after {
+	@apply bg-I0/10;
+}
+
 /* only during the drag, so that the entries stay, where they are, when it ends */
 .dragging > .drag-item {
 	transition: transform 160ms ease-out;
@@ -107,13 +159,7 @@ const classes = computed(() => {
 	visibility: hidden;
 }
 
-/* the place is not confirmed yet, by the user or by the server */
-.moved {
-	outline: 2px solid var(--I0);
-	outline-offset: 2px;
-}
-
-/* on a fast connection, nothing of it is seen */
+/* the server has not confirmed the place yet: on a fast connection, nothing of it is seen */
 .pending {
 	animation: drag-pending 700ms ease-in-out 300ms infinite alternate;
 }

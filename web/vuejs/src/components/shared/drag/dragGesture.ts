@@ -6,7 +6,7 @@
  *
  * SPDX-License-Identifier: Custom-License
  */
-import { DragPreview } from '@/components/shared/drag/dragPreview';
+import { DragPreview, type Landing } from '@/components/shared/drag/dragPreview';
 import { MOUSE_DRAG_PX, TOUCH_HOLD_MS, TOUCH_SLOP_PX } from '@/components/shared/drag/dragRules';
 import { DragScroll } from '@/components/shared/drag/dragScroll';
 
@@ -28,10 +28,10 @@ export interface DragHandlers {
 	drop(): void;
 	cancel(): void;
 	/**
-	 * landing returns the element, to which the preview flies after the drop or the cancel, as it has been rendered then.
-	 * Without it, the preview disappears at once.
+	 * landing returns, where the preview flies after the drop or the cancel, as it has been rendered then. Without it, the
+	 * preview disappears at once.
 	 */
-	landing?(): HTMLElement | null;
+	landing?(): Landing | null;
 	/** landed is called, when the preview has arrived and is gone. */
 	landed?(): void;
 }

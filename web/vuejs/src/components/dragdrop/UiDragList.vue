@@ -15,7 +15,7 @@ import { dragScopeKey, type ListEntry, type ScopeList } from '@/components/dragd
 import { onDragTouchMove } from '@/components/shared/drag/dragGesture';
 import { frameCSS } from '@/components/shared/frame';
 import { cssLengthValue } from '@/components/shared/length';
-import type { DragList } from '@/shared/proto/nprotoc_gen';
+import { type DragList, DragLayoutValues } from '@/shared/proto/nprotoc_gen';
 
 const props = defineProps<{
 	ui: DragList;
@@ -30,9 +30,19 @@ const entries = computed<ListEntry[]>(() =>
 		key: ui.id ? 'id:' + ui.id : 'index:' + i,
 		kind: ui.kind ?? '',
 		fixed: !!ui.fixed,
+		into: !!ui.into,
+		accepts: ui.restricted ? (ui.accepts?.value ?? []) : undefined,
 		ui,
 	}))
 );
+
+const LAYOUTS = {
+	[DragLayoutValues.DragLayoutColumn]: 'column',
+	[DragLayoutValues.DragLayoutRow]: 'row',
+	[DragLayoutValues.DragLayoutWrap]: 'wrap',
+	[DragLayoutValues.DragLayoutGrid]: 'grid',
+} as const;
+const layout = computed(() => LAYOUTS[(props.ui.layout ?? 0) as DragLayoutValues] ?? 'column');
 
 const list: ScopeList = {
 	get id() {
@@ -43,6 +53,9 @@ const list: ScopeList = {
 	},
 	get entries() {
 		return entries.value;
+	},
+	get layout() {
+		return layout.value;
 	},
 	get accepts() {
 		return props.ui.restricted ? (props.ui.accepts?.value ?? []) : undefined;
@@ -72,11 +85,29 @@ const forbidden = computed(() => !!list.id && scope?.forbidden === list.id);
 const message = computed(() => scope?.messageAt(list) ?? '');
 
 const frame = computed(() => frameCSS(props.ui.frame).join(';'));
-const entriesStyle = computed(() => ({
-	gap: cssLengthValue(props.ui.gap) || undefined,
+const columns = computed(() => {
+	if (layout.value !== 'grid') return undefined;
+	if (props.ui.columns) return `repeat(${props.ui.columns}, minmax(0, 1fr))`;
+	return `repeat(auto-fill, minmax(min(${cssLengthValue(props.ui.columnWidth) || '10rem'}, 100%), 1fr))`;
+});
+const entriesStyle = computed(() => {
+	const styles: Record<string, string | undefined> = {
+		gap: cssLengthValue(props.ui.gap) || undefined,
+		gridTemplateColumns: columns.value,
+	};
 	// a list, into which an entry comes from another one, grows
-	paddingBottom: slot.value && space.value?.extra ? space.value.extra + 'px' : undefined,
-}));
+	if (slot.value && space.value) {
+		const { width, height } = space.value.extra;
+		if (height) styles.paddingBottom = height + 'px';
+		if (width) styles[slot.value.rtl ? 'paddingLeft' : 'paddingRight'] = width + 'px';
+	}
+	return styles;
+});
+const slotStyle = computed(() => {
+	if (!slot.value) return undefined;
+	const { rtl, start, top, width, height } = slot.value;
+	return { [rtl ? 'right' : 'left']: start + 'px', top: top + 'px', width: width + 'px', height: height + 'px' };
+});
 
 // without dragging, the list does not slow down the scrolling by a finger
 const listeners = computed(() => (movable.value ? { touchmove: onDragTouchMove } : {}));
@@ -87,7 +118,7 @@ const listeners = computed(() => (movable.value ? { touchmove: onDragTouchMove }
 		<div
 			ref="el"
 			class="entries"
-			:class="{ dragging: space, forbidden }"
+			:class="[layout, { dragging: space, forbidden }]"
 			:style="entriesStyle"
 			role="list"
 			:aria-label="ui.label || undefined"
@@ -100,15 +131,17 @@ const listeners = computed(() => (movable.value ? { touchmove: onDragTouchMove }
 				:entry="entry"
 				:movable="movable"
 				:shift="space?.shifts.get(entry.id)"
+				:beside="layout !== 'column'"
 			/>
 			<ui-generic v-if="!shown.length && !slot && ui.empty" :ui="ui.empty" />
+			<!-- an entry, which goes into another one, will not stand here -->
 			<div
-				v-if="slot"
+				v-if="slot && !scope?.into"
 				class="slot"
 				:class="{ dashed: !ui.slot }"
 				aria-hidden="true"
 				data-drag-slot
-				:style="{ top: slot.top + 'px', height: slot.height + 'px' }"
+				:style="slotStyle"
 			>
 				<ui-generic v-if="ui.slot" :ui="ui.slot" />
 			</div>
@@ -136,6 +169,33 @@ const listeners = computed(() => (movable.value ? { touchmove: onDragTouchMove }
 	border-radius: 0.5rem;
 }
 
+/* it contains all entries, also if they are wider than the list */
+.entries.row {
+	flex-direction: row;
+	width: max-content;
+	min-width: 100%;
+}
+
+.entries.wrap {
+	flex-flow: row wrap;
+	align-items: flex-start;
+}
+
+.entries.grid {
+	display: grid;
+	align-content: start;
+
+	/* see measureArea */
+	&.measuring > .drag-item {
+		height: auto !important;
+	}
+
+	/* the view of an empty list */
+	& > :deep(:not(.drag-item, .slot)) {
+		grid-column: 1 / -1;
+	}
+}
+
 .forbidden {
 	@apply bg-CBEB outline outline-1 outline-CBET;
 }
@@ -143,8 +203,6 @@ const listeners = computed(() => (movable.value ? { touchmove: onDragTouchMove }
 /* the place, where the dragged entry will stand */
 .slot {
 	position: absolute;
-	left: 0;
-	right: 0;
 	display: flex;
 	flex-direction: column;
 	pointer-events: none;

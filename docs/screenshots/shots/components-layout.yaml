@@ -86,6 +86,12 @@ shots:
     path: /drag-scope
     out: content/docs/components/layout/drag_list/drag-scope.webp
   - example: example/gallery/layout
+    path: /drag-tiles
+    out: content/docs/components/layout/drag_list/drag-tiles.webp
+  - example: example/gallery/layout
+    path: /drag-into
+    out: content/docs/components/layout/drag_list/drag-into.webp
+  - example: example/gallery/layout
     path: /hover-group
     out: content/docs/components/layout/hover_group/hover-group.webp
     steps:

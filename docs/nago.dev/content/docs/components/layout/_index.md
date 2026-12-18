@@ -14,7 +14,7 @@ For responsive layouts see [Stack](stack/), [View That Matches](../utility/view_
 navigation splits [TwoColumn](twocolumn/) and [ThreeColumn](threecolumn/).
 
 For interaction, a [Hover Group](hover_group/) swaps its content while the pointer is over it, a
-[Drag List](drag_list/) lets the user sort entries and move them between the columns of a board, and a
+[Drag List](drag_list/) lets the user sort entries, also in a grid or between the columns of a board, and a
 [Drag and Drop Area](dnd/) lets the user drag views onto each other.
 
 Styling values like [Padding](../utility/padding/), [Border](../utility/border/) and

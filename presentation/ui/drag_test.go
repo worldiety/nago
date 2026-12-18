@@ -19,6 +19,7 @@ import (
 	"go.wdy.de/nago/presentation/core"
 	"go.wdy.de/nago/presentation/proto"
 	"go.wdy.de/nago/presentation/ui"
+	"go.wdy.de/nago/presentation/ui/treeview"
 )
 
 func TestApplyDragMove(t *testing.T) {
@@ -349,5 +350,246 @@ func TestDragScopeKeepsKeys(t *testing.T) {
 	w.Click(former)
 	if clicks != 1 {
 		t.Fatalf("got %d clicks", clicks)
+	}
+}
+
+func TestDragLayout(t *testing.T) {
+	for _, tc := range []struct {
+		layout  ui.DragLayout
+		want    proto.DragLayout
+		columns proto.Uint
+		width   proto.Length
+	}{
+		{ui.DragLayout{}, proto.DragLayoutColumn, 0, ""},
+		{ui.DragColumn(), proto.DragLayoutColumn, 0, ""},
+		{ui.DragRow(), proto.DragLayoutRow, 0, ""},
+		{ui.DragWrap(), proto.DragLayoutWrap, 0, ""},
+		{ui.DragGrid(3), proto.DragLayoutGrid, 3, ""},
+		{ui.DragGrid(0), proto.DragLayoutGrid, 1, ""},
+		{ui.DragTiles(ui.L160), proto.DragLayoutGrid, 0, "10rem"},
+	} {
+		w := openDragView(t, func(wnd core.Window) core.View { return ui.DragList("l").Layout(tc.layout) })
+		got := w.Find(nagotest.ID("l")).Node().Component.(*proto.DragList)
+		if got.Layout != tc.want || got.Columns != tc.columns || got.ColumnWidth != tc.width {
+			t.Errorf("%+v: got %v with %d columns of %q", tc.layout, got.Layout, got.Columns, got.ColumnWidth)
+		}
+	}
+}
+
+// dragTree is a tree of folders. The top contains the open folder x with the open folder y in it, the closed folder z,
+// the folder pics, which only takes the kind pic, and the files a and p, which is a pic. The folder x contains b, too.
+type dragTree struct {
+	dragBoard
+	opened []string
+}
+
+func newDragTree() *dragTree {
+	return &dragTree{dragBoard: dragBoard{cards: []card{
+		{id: "x", list: "top"}, {id: "z", list: "top"}, {id: "pics", list: "top"}, {id: "a", list: "top"}, {id: "p", list: "top", kind: "pic"},
+		{id: "y", list: "x"}, {id: "b", list: "x"}, {id: "c", list: "y"},
+	}}}
+}
+
+func (b *dragTree) list(id string) ui.TDragList {
+	var items []ui.TDragItem
+	for _, c := range b.cards {
+		if c.list != id {
+			continue
+		}
+		var content core.View = ui.Text(c.id)
+		if c.id == "x" || c.id == "y" {
+			content = ui.VStack(content, b.list(c.id))
+		}
+		item := ui.DragItem(c.id, content).Kind(c.kind).DropInto(slices.Contains([]string{"x", "y", "z", "pics"}, c.id))
+		if c.id == "pics" {
+			item = item.Accepts("pic")
+		}
+		if c.id == "z" {
+			item = item.OnOpen(func() { b.opened = append(b.opened, c.id) })
+		}
+		items = append(items, item)
+	}
+	return ui.DragList(id, items...)
+}
+
+func openDragTree(t *testing.T, b *dragTree) *nagotest.Window {
+	return openDragView(t, func(wnd core.Window) core.View {
+		return ui.DragScope("tree", b.list("top")).OnMove(b.onMove)
+	})
+}
+
+func TestDragInto(t *testing.T) {
+	b := newDragTree()
+	w := openDragTree(t, b)
+	tree := func() nagotest.Selection { return w.Find(nagotest.ID("tree")) }
+
+	items := w.Find(nagotest.ID("top")).Node().Component.(*proto.DragList).Items
+	if z := items[1]; !bool(z.Into) || bool(z.Restricted) || z.Open == 0 {
+		t.Fatalf("unexpected folder: %+v", z)
+	}
+	if pics := items[2]; !bool(pics.Restricted) || !slices.Equal(pics.Accepts, proto.Strings{"pic"}) || pics.Open != 0 {
+		t.Fatalf("unexpected folder: %+v", pics)
+	}
+	if a := items[3]; a.Into {
+		t.Fatalf("unexpected file: %+v", a)
+	}
+
+	w.DragOpen(tree(), "z")
+	if !slices.Equal(b.opened, []string{"z"}) {
+		t.Fatalf("opened %v", b.opened)
+	}
+
+	w.DragMove(tree(), "a", "z", "")
+	w.DragMove(tree(), "p", "pics", "")
+	w.DragMove(tree(), "c", "x", "y")
+	w.DragMove(tree(), "x", "z", "")
+	want := []ui.DragMove{
+		{Item: "a", From: "top", To: "z"},
+		{Item: "p", From: "top", To: "pics"},
+		{Item: "c", From: "y", To: "x", Before: "y"},
+		{Item: "x", From: "top", To: "z"},
+	}
+	if !slices.Equal(b.moves, want) {
+		t.Fatalf("got %v, want %v", b.moves, want)
+	}
+	if got := b.order("z"); got != "ax" {
+		t.Fatalf("z contains %s", got)
+	}
+}
+
+func TestDragIntoRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		item, from, to, before string
+		moves                  int
+		list                   string
+	}{
+		{"into a closed folder", "a", "top", "z", "", 1, ""},
+		{"into an open folder", "a", "top", "x", "", 1, ""},
+		{"between the content of an open folder", "a", "top", "x", "b", 1, ""},
+		{"out of a folder", "c", "y", "top", "z", 1, ""},
+		{"the last one into its own folder", "b", "x", "x", "", 0, ""},
+		{"to the end of its own folder", "y", "x", "x", "", 1, ""},
+		{"the kind is accepted", "p", "top", "pics", "", 1, ""},
+		{"the kind is not accepted", "a", "top", "pics", "", 0, "top"},
+		{"no folder", "a", "top", "b", "", 0, "x"},
+		{"a neighbour in a closed folder", "a", "top", "z", "b", 0, "top"},
+		{"into itself", "z", "top", "z", "", 0, "top"},
+		{"into its own list", "x", "top", "x", "", 0, "x"},
+		{"into a folder within", "x", "top", "y", "", 0, "y"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newDragTree()
+			w := openDragTree(t, b)
+			w.DragSend(dragScopeOf(w), dragJSON(1, 0, tc.item, tc.from, tc.to, tc.before))
+
+			scope := dragScopeOf(w)
+			if len(b.moves) != tc.moves || scope.Ack != 1 || string(scope.MessageList) != tc.list || (scope.Message != "") != (tc.list != "") {
+				t.Fatalf("moves %v, message %q at %q", b.moves, scope.Message, scope.MessageList)
+			}
+		})
+	}
+}
+
+// TestDragIntoSequence makes several moves before the next render, so that the lists of the last one are not enough.
+func TestDragIntoSequence(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		moves [][4]string
+		want  int
+	}{
+		{"a folder into one, which was in it", [][4]string{{"y", "x", "top", ""}, {"x", "top", "y", ""}}, 2},
+		{"two folders into each other", [][4]string{{"x", "top", "z", ""}, {"z", "top", "x", ""}}, 1},
+		{"two folders into each other at a depth", [][4]string{{"x", "top", "z", ""}, {"z", "top", "y", ""}}, 1},
+		{"twice into a closed folder", [][4]string{{"a", "top", "z", ""}, {"a", "z", "z", ""}}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newDragTree()
+			// without a change of any state, the window does not render in between
+			b.lazy = true
+			w := openDragView(t, func(wnd core.Window) core.View {
+				scope := ui.DragScope("tree", b.list("top")).OnMove(b.onMove)
+				return ui.VStack(scope, ui.PrimaryButton(func() {
+					input := core.StateOf[string](wnd, "nago.drag.tree.input")
+					for i, m := range tc.moves {
+						input.Set(dragJSON(i+1, 0, m[0], m[1], m[2], m[3]))
+						input.Notify()
+					}
+				}).Title("MOVES"))
+			})
+			w.Click(w.Find(nagotest.Label("MOVES")))
+			if len(b.moves) != tc.want {
+				t.Fatalf("got %v", b.moves)
+			}
+		})
+	}
+}
+
+func TestTreeViewOnMove(t *testing.T) {
+	type node = treeview.Node[string, int]
+	leaf := func(id int) *node { return &node{ID: id, Label: fmt.Sprint("n", id)} }
+	root := &node{Children: []*node{
+		{ID: 1, Label: "n1", Expandable: true, Children: []*node{leaf(11), leaf(12)}},
+		{ID: 2, Label: "n2", Children: []*node{leaf(21)}},
+		{ID: 3, Label: "n3", Expandable: true},
+		leaf(4),
+	}}
+	var text func(n *node) string
+	text = func(n *node) string {
+		var sb strings.Builder
+		for _, c := range n.Children {
+			fmt.Fprint(&sb, c.ID)
+			if len(c.Children) > 0 {
+				fmt.Fprintf(&sb, "(%s)", text(c))
+			}
+			sb.WriteString(" ")
+		}
+		return strings.TrimSpace(sb.String())
+	}
+
+	var expanded map[int]bool
+	var fail error
+	w := openDragView(t, func(wnd core.Window) core.View {
+		state := core.AutoState[treeview.TreeStateModel[int]](wnd).Init(func() treeview.TreeStateModel[int] {
+			return treeview.TreeStateModel[int]{Expanded: map[int]bool{1: true, 3: true}}
+		})
+		expanded = state.Get().Expanded
+		return ui.VStack(treeview.TreeView(root, state).OnMove(func(m treeview.Move[string, int]) error {
+			if fail == nil {
+				m.Apply()
+			}
+			return fail
+		})).ID("tree")
+	})
+	tree := func() nagotest.Selection { return w.Find(nagotest.Type[*proto.DragScope]()) }
+	const top = "nago.treeview.root"
+
+	for _, tc := range []struct{ item, to, before, want string }{
+		{"4", top, "1", "4 1(11 12) 2(21) 3"},
+		{"12", top, "", "4 1(11) 2(21) 3 12"},
+		{"4", "1", "11", "1(4 11) 2(21) 3 12"},
+		{"12", "3", "", "1(4 11) 2(21) 3(12)"},
+		{"1", "2", "", "2(21 1(4 11)) 3(12)"},
+	} {
+		w.DragMove(tree(), tc.item, tc.to, tc.before)
+		if got := text(root); got != tc.want {
+			t.Fatalf("%s to %s before %q: got %s, want %s", tc.item, tc.to, tc.before, got, tc.want)
+		}
+	}
+
+	// holding a node over a collapsed one shows its children, from where they can be moved
+	if expanded[2] {
+		t.Fatal("the node 2 must be collapsed")
+	}
+	w.DragOpen(tree(), "2")
+	w.DragMove(tree(), "11", "2", "21")
+	if got, want := text(root), "2(11 21 1(4)) 3(12)"; got != want || !expanded[2] {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+
+	fail = errors.New("no")
+	w.DragMove(tree(), "11", "3", "")
+	if got := tree().Node().Component.(*proto.DragScope); got.Message != "no" {
+		t.Fatalf("got the message %q", got.Message)
 	}
 }

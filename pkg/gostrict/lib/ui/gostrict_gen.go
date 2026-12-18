@@ -391,6 +391,14 @@ func Host() gostrict.Funcs {
 			r0 := DocumentPage(gostrictFrom11(args[0].([]any))...)
 			return []any{r0.ref}
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.DragColumn": func(args []any) []any {
+			r0 := DragColumn()
+			return []any{r0.ref}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.DragGrid": func(args []any) []any {
+			r0 := DragGrid(args[0].(int32))
+			return []any{r0.ref}
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.DragHandle": func(args []any) []any {
 			r0 := DragHandle()
 			return []any{r0.ref}
@@ -403,8 +411,20 @@ func Host() gostrict.Funcs {
 			r0 := DragList(args[0].(string), gostrictFrom25(args[1].([]any))...)
 			return []any{r0.ref}
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.DragRow": func(args []any) []any {
+			r0 := DragRow()
+			return []any{r0.ref}
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.DragScope": func(args []any) []any {
 			r0 := DragScope(args[0].(string), gostrictFrom1(args[1].(gostrict.Variant)))
+			return []any{r0.ref}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.DragTiles": func(args []any) []any {
+			r0 := DragTiles(Length(args[0].(string)))
+			return []any{r0.ref}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.DragWrap": func(args []any) []any {
+			r0 := DragWrap()
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Dropdown": func(args []any) []any {
@@ -1903,12 +1923,28 @@ func Host() gostrict.Funcs {
 			r0 := TDragItem{ref: args[0].(js.Ref)}.Fixed(args[1].(bool))
 			return []any{r0.ref}
 		},
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDragItem.DropInto": func(args []any) []any {
+			r0 := TDragItem{ref: args[0].(js.Ref)}.DropInto(args[1].(bool))
+			return []any{r0.ref}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDragItem.Accepts": func(args []any) []any {
+			r0 := TDragItem{ref: args[0].(js.Ref)}.Accepts(gostrictFrom8(args[1].([]any))...)
+			return []any{r0.ref}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDragItem.OnOpen": func(args []any) []any {
+			r0 := TDragItem{ref: args[0].(js.Ref)}.OnOpen(gostrictFunc3(args[1].(gostrict.Callback)))
+			return []any{r0.ref}
+		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDragList.Append": func(args []any) []any {
 			r0 := TDragList{ref: args[0].(js.Ref)}.Append(gostrictFrom25(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDragList.Label": func(args []any) []any {
 			r0 := TDragList{ref: args[0].(js.Ref)}.Label(args[1].(string))
+			return []any{r0.ref}
+		},
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDragList.Layout": func(args []any) []any {
+			r0 := TDragList{ref: args[0].(js.Ref)}.Layout(DragLayout{ref: args[1].(js.Ref)})
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDragList.Gap": func(args []any) []any {
@@ -4734,6 +4770,16 @@ func (h DateState) HostRef() js.Ref {
 // HostFromRef returns the handle of a reference.
 func (DateState) HostFromRef(ref js.Ref) any {
 	return DateState{ref: ref}
+}
+
+// HostRef returns the reference of the handle.
+func (h DragLayout) HostRef() js.Ref {
+	return h.ref
+}
+
+// HostFromRef returns the handle of a reference.
+func (DragLayout) HostFromRef(ref js.Ref) any {
+	return DragLayout{ref: ref}
 }
 
 // HostRef returns the reference of the handle.

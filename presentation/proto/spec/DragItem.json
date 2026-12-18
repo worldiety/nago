@@ -32,6 +32,25 @@
       "doc": "OwnHandle tells, that the content contains a DragHandle. Otherwise, the grip stands before the content.",
       "name": "OwnHandle",
       "type": "Bool"
+    },
+    "7": {
+      "doc": "Into tells, that other entries can be dropped into this one, e.g. a folder. The move then goes to the id of the entry, which is also the one of the list with its content, while the application shows that.",
+      "name": "Into",
+      "type": "Bool"
+    },
+    "8": {
+      "doc": "Restricted tells, that only entries with a kind of Accepts can be dropped into this one.",
+      "name": "Restricted",
+      "type": "Bool"
+    },
+    "9": {
+      "name": "Accepts",
+      "type": "Strings"
+    },
+    "10": {
+      "doc": "Open is called, once the user holds a dragged entry over this one for a while, e.g. to show the content of a folder.",
+      "name": "Open",
+      "type": "Ptr"
     }
   }
 }

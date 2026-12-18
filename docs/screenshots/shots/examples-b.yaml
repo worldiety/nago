@@ -414,3 +414,7 @@ shots:
   - example: tutorial-125-kanban
     out: content/docs/examples/tutorial-125-kanban/screenshot.webp
     crop: viewport
+
+  - example: tutorial-126-file-manager
+    out: content/docs/examples/tutorial-126-file-manager/screenshot.webp
+    crop: viewport

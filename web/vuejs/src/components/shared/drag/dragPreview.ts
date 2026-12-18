@@ -14,6 +14,13 @@ const MAX_HEIGHT = 240;
 /** LANDING_MS is the duration, in which the preview flies to its place. */
 const LANDING_MS = 160;
 
+/** Landing is the place, to which the preview flies. */
+export interface Landing {
+	el: HTMLElement;
+	/** into tells, that the dragged element disappears in the other one, instead of standing there. */
+	into?: boolean;
+}
+
 /**
  * DragPreview is the copy of the dragged element, which follows the pointer. It belongs to no component, so it stays,
  * while the server renders anew, and a clone does not react to anything.
@@ -69,10 +76,10 @@ export class DragPreview {
 	}
 
 	/**
-	 * flyTo moves the preview to the element, which is asked for after the page has been rendered, removes the preview and
+	 * flyTo moves the preview to the place, which is asked for after the page has been rendered, removes the preview and
 	 * calls done.
 	 */
-	flyTo(target: () => HTMLElement | null, done: () => void) {
+	flyTo(target: () => Landing | null, done: () => void) {
 		let landed = false;
 		const land = () => {
 			if (landed) return;
@@ -81,12 +88,19 @@ export class DragPreview {
 			done();
 		};
 		window.setTimeout(() => {
-			const rect = target()?.getBoundingClientRect();
+			const place = target();
+			const rect = place?.el.getBoundingClientRect();
 			if (!rect || !this.el.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 				return land();
 
-			const to = `translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)`;
-			const flight = this.el.animate([{ transform: this.el.style.transform }, { transform: to }], {
+			const to: Keyframe = { transform: `translate(${Math.round(rect.left)}px, ${Math.round(rect.top)}px)` };
+			if (place!.into) {
+				const left = rect.left + (rect.width - this.el.offsetWidth) / 2;
+				const top = rect.top + (rect.height - this.el.offsetHeight) / 2;
+				to.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px) scale(0.2)`;
+				to.opacity = 0;
+			}
+			const flight = this.el.animate([{ transform: this.el.style.transform }, to], {
 				duration: LANDING_MS,
 				easing: 'ease-out',
 				fill: 'forwards',

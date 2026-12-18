@@ -125,6 +125,9 @@ shots:
     path: /tree-view
     out: content/docs/components/composite/tree_view/tree_view.webp
   - example: example/gallery/composite
+    path: /tree-view-move
+    out: content/docs/components/composite/tree_view/tree_view_move.webp
+  - example: example/gallery/composite
     path: /screen
     out: content/docs/components/composite/screen/screen.webp
     crop: viewport

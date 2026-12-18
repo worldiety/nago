@@ -26757,7 +26757,7 @@ type DragScope struct {
 	Id Str
 	// Content contains the lists at any depth. A list within a further scope belongs to that one.
 	Content Component
-	// Input is a state, into which the client writes each move as json {seq,seen,item,from,to,before}. Seen is the number, which the client saw acknowledged, when the user made the move, and Before is the entry, before which the item now stands, or empty at the end. It is zero, if nothing can be moved.
+	// Input is a state, into which the client writes each move as json {seq,seen,item,from,to,before}. Seen is the number, which the client saw acknowledged, when the user made the move, To is a list or an entry with Into, and Before is the entry, before which the item now stands, or empty at the end. It is zero, if nothing can be moved.
 	Input Ptr
 	// Ack is the sequence number of the last move, which the server has processed, also if it rejected it.
 	Ack Int
@@ -26899,7 +26899,7 @@ func (v *DragScope) read(r *BinaryReader) error {
 	return nil
 }
 
-// DragList is a column of entries. Each point of it is a place for a dragged entry, also if it is empty.
+// DragList contains entries, whose order the user can change. Each point of it is a place for a dragged entry, also if it is empty.
 type DragList struct {
 	// Id identifies the list within its scope. It is empty, if the list takes no part in it.
 	Id Str
@@ -26916,10 +26916,16 @@ type DragList struct {
 	Frame Frame
 	// Slot fills the free place, at which the dragged entry will stand. By default, that has a dashed border.
 	Slot Component
+	// Layout tells, how the entries are arranged, by default one below the other.
+	Layout DragLayout
+	// Columns is the number of columns of the same width in a grid.
+	Columns Uint
+	// ColumnWidth is the smallest width of a column in a grid without a number of Columns. It has as many of them as fit.
+	ColumnWidth Length
 }
 
 func (v *DragList) write(w *BinaryWriter) error {
-	var fields [10]bool
+	var fields [13]bool
 	fields[1] = !v.Id.IsZero()
 	fields[2] = !v.Label.IsZero()
 	fields[3] = !v.Items.IsZero()
@@ -26929,6 +26935,9 @@ func (v *DragList) write(w *BinaryWriter) error {
 	fields[7] = v.Empty != nil && !v.Empty.IsZero()
 	fields[8] = !v.Frame.IsZero()
 	fields[9] = v.Slot != nil && !v.Slot.IsZero()
+	fields[10] = !v.Layout.IsZero()
+	fields[11] = !v.Columns.IsZero()
+	fields[12] = !v.ColumnWidth.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -27025,6 +27034,30 @@ func (v *DragList) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[10] {
+		if err := w.writeFieldHeader(uvarint, 10); err != nil {
+			return err
+		}
+		if err := v.Layout.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[11] {
+		if err := w.writeFieldHeader(uvarint, 11); err != nil {
+			return err
+		}
+		if err := v.Columns.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[12] {
+		if err := w.writeFieldHeader(byteSlice, 12); err != nil {
+			return err
+		}
+		if err := v.ColumnWidth.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -27103,6 +27136,21 @@ func (v *DragList) read(r *BinaryReader) error {
 				return err
 			}
 			v.Slot = obj.(Component)
+		case 10:
+			err := v.Layout.read(r)
+			if err != nil {
+				return err
+			}
+		case 11:
+			err := v.Columns.read(r)
+			if err != nil {
+				return err
+			}
+		case 12:
+			err := v.ColumnWidth.read(r)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -27122,16 +27170,27 @@ type DragItem struct {
 	Content Component
 	// OwnHandle tells, that the content contains a DragHandle. Otherwise, the grip stands before the content.
 	OwnHandle Bool
+	// Into tells, that other entries can be dropped into this one, e.g. a folder. The move then goes to the id of the entry, which is also the one of the list with its content, while the application shows that.
+	Into Bool
+	// Restricted tells, that only entries with a kind of Accepts can be dropped into this one.
+	Restricted Bool
+	Accepts    Strings
+	// Open is called, once the user holds a dragged entry over this one for a while, e.g. to show the content of a folder.
+	Open Ptr
 }
 
 func (v *DragItem) write(w *BinaryWriter) error {
-	var fields [7]bool
+	var fields [11]bool
 	fields[1] = !v.Id.IsZero()
 	fields[2] = !v.Label.IsZero()
 	fields[3] = !v.Kind.IsZero()
 	fields[4] = !v.Fixed.IsZero()
 	fields[5] = v.Content != nil && !v.Content.IsZero()
 	fields[6] = !v.OwnHandle.IsZero()
+	fields[7] = !v.Into.IsZero()
+	fields[8] = !v.Restricted.IsZero()
+	fields[9] = !v.Accepts.IsZero()
+	fields[10] = !v.Open.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -27197,6 +27256,38 @@ func (v *DragItem) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[7] {
+		if err := w.writeFieldHeader(uvarint, 7); err != nil {
+			return err
+		}
+		if err := v.Into.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[8] {
+		if err := w.writeFieldHeader(uvarint, 8); err != nil {
+			return err
+		}
+		if err := v.Restricted.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[9] {
+		if err := w.writeFieldHeader(array, 9); err != nil {
+			return err
+		}
+		if err := v.Accepts.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[10] {
+		if err := w.writeFieldHeader(uvarint, 10); err != nil {
+			return err
+		}
+		if err := v.Open.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -27248,6 +27339,26 @@ func (v *DragItem) read(r *BinaryReader) error {
 			v.Content = obj.(Component)
 		case 6:
 			err := v.OwnHandle.read(r)
+			if err != nil {
+				return err
+			}
+		case 7:
+			err := v.Into.read(r)
+			if err != nil {
+				return err
+			}
+		case 8:
+			err := v.Restricted.read(r)
+			if err != nil {
+				return err
+			}
+		case 9:
+			err := v.Accepts.read(r)
+			if err != nil {
+				return err
+			}
+		case 10:
+			err := v.Open.read(r)
 			if err != nil {
 				return err
 			}
@@ -27338,6 +27449,40 @@ func (v *DragHandle) read(r *BinaryReader) error {
 		}
 	}
 	return nil
+}
+
+// DragLayout tells, how a DragList arranges its entries.
+type DragLayout uint64
+
+const (
+	// DragLayoutColumn arranges them one below the other, each with the width of the list.
+	DragLayoutColumn DragLayout = 0
+	// DragLayoutRow arranges them in a single row, each with its own width.
+	DragLayoutRow DragLayout = 1
+	// DragLayoutWrap arranges them in rows, each with its own size.
+	DragLayoutWrap DragLayout = 2
+	// DragLayoutGrid arranges them in columns of the same width.
+	DragLayoutGrid DragLayout = 3
+)
+
+func (v *DragLayout) write(r *BinaryWriter) error {
+	return r.writeUvarint(uint64(*v))
+}
+
+func (v *DragLayout) read(r *BinaryReader) error {
+	tmp, err := r.readUvarint()
+	if err != nil {
+		return err
+	}
+	*v = DragLayout(tmp)
+	return nil
+}
+
+func (v *DragLayout) reset() {
+	*v = DragLayout(0)
+}
+func (v *DragLayout) IsZero() bool {
+	return *v == 0
 }
 
 type Writeable interface {
@@ -29323,6 +29468,12 @@ func Unmarshal(src *BinaryReader) (Readable, error) {
 		return &v, nil
 	case 352:
 		var v DragHandle
+		if err := v.read(src); err != nil {
+			return nil, err
+		}
+		return &v, nil
+	case 353:
+		var v DragLayout
 		if err := v.read(src); err != nil {
 			return nil, err
 		}
@@ -34944,13 +35095,16 @@ func (v *DragList) reset() {
 	v.Empty = nil
 	v.Frame.reset()
 	v.Slot = nil
+	v.Layout.reset()
+	v.Columns.reset()
+	v.ColumnWidth.reset()
 }
 
 func (v *DragList) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.Id.IsZero() && v.Label.IsZero() && v.Items.IsZero() && v.Gap.IsZero() && v.Restricted.IsZero() && v.Accepts.IsZero() && isZeroComponent(v.Empty) && v.Frame.IsZero() && isZeroComponent(v.Slot)
+	return v.Id.IsZero() && v.Label.IsZero() && v.Items.IsZero() && v.Gap.IsZero() && v.Restricted.IsZero() && v.Accepts.IsZero() && isZeroComponent(v.Empty) && v.Frame.IsZero() && isZeroComponent(v.Slot) && v.Layout.IsZero() && v.Columns.IsZero() && v.ColumnWidth.IsZero()
 }
 
 // DragItems is just a bunch of DragItem records.
@@ -35005,13 +35159,17 @@ func (v *DragItem) reset() {
 	v.Fixed.reset()
 	v.Content = nil
 	v.OwnHandle.reset()
+	v.Into.reset()
+	v.Restricted.reset()
+	v.Accepts.reset()
+	v.Open.reset()
 }
 
 func (v *DragItem) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.Id.IsZero() && v.Label.IsZero() && v.Kind.IsZero() && v.Fixed.IsZero() && isZeroComponent(v.Content) && v.OwnHandle.IsZero()
+	return v.Id.IsZero() && v.Label.IsZero() && v.Kind.IsZero() && v.Fixed.IsZero() && isZeroComponent(v.Content) && v.OwnHandle.IsZero() && v.Into.IsZero() && v.Restricted.IsZero() && v.Accepts.IsZero() && v.Open.IsZero()
 }
 
 func (v *DragHandle) reset() {
@@ -37310,6 +37468,13 @@ func (v *DragItem) writeTypeHeader(w *BinaryWriter) error {
 
 func (v *DragHandle) writeTypeHeader(w *BinaryWriter) error {
 	if err := w.writeTypeHeader(record, 352); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *DragLayout) writeTypeHeader(w *BinaryWriter) error {
+	if err := w.writeTypeHeader(uvarint, 353); err != nil {
 		return err
 	}
 	return nil
