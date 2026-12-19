@@ -83,6 +83,7 @@ type fakeClock struct {
 	now     time.Time
 	pending []*fakeTimer
 	hook    *nowHook
+	onFired func() // called by Stop of a timer which has fired, without the mutex
 }
 
 // nowHook moves the clock within the n-th call of Now after it has been armed: that call still returns the time
@@ -127,6 +128,23 @@ func (c *fakeClock) armNow(n int, to time.Time) {
 	c.hook = &nowHook{n: n, to: to}
 }
 
+// holdFired holds the next goroutine, which has received from a fired timer, in its Stop, i.e. the loop between its
+// due and what it does with it. held is closed, when it is held, and release lets it continue.
+func (c *fakeClock) holdFired() (held <-chan struct{}, release func()) {
+	h, r := make(chan struct{}), make(chan struct{})
+	var once atomic.Bool
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.onFired = func() {
+		if once.CompareAndSwap(false, true) {
+			close(h)
+			<-r
+		}
+	}
+
+	return h, sync.OnceFunc(func() { close(r) })
+}
+
 // disarm removes the hook and reports, whether it has moved the clock.
 func (c *fakeClock) disarm() bool {
 	c.mu.Lock()
@@ -158,12 +176,17 @@ func (tm *fakeTimer) C() <-chan time.Time {
 func (tm *fakeTimer) Stop() bool {
 	c := tm.clock
 	c.mu.Lock()
-	defer c.mu.Unlock()
-
 	if tm.done {
+		fn := c.onFired
+		c.mu.Unlock()
+		if fn != nil {
+			fn()
+		}
+
 		return false
 	}
 
+	defer c.mu.Unlock()
 	tm.done = true
 	c.pending = slices.DeleteFunc(c.pending, func(p *fakeTimer) bool { return p == tm })
 	return true

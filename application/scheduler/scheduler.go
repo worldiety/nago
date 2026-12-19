@@ -62,8 +62,9 @@ type Scheduler struct {
 	runMutex       sync.Mutex
 	runChanged     *sync.Cond
 	active         *activeRun
-	activeReturned bool   // the runner of the active run has returned, the run only persists its end
-	runGen         uint64 // incremented by each run, so that the end of a run changes the state only if no run followed
+	activeReturned bool      // the runner of the active run has returned, the run only persists its end
+	asyncEnd       time.Time // the end of the latest run begun by StartNow or StartByMessage
+	runGen         uint64    // incremented by each run, so that the end of a run changes the state only if no run followed
 
 	// planMutex protects the plan state, which a durable scheduler persists.
 	planMutex sync.Mutex
@@ -618,7 +619,7 @@ func (s *Scheduler) nextDue(opts Options, settings Settings, from, startBase tim
 }
 
 // fire starts a run at the given due, unless the scheduler has been paused meanwhile. A due while a run is in
-// progress, e.g. a manual one, is omitted.
+// progress, e.g. a manual one, is omitted, also if the loop deals with it only after the end of that run.
 func (s *Scheduler) fire(ctx context.Context, due time.Time, trigger Trigger) {
 	if ctx.Err() != nil {
 		return
@@ -642,6 +643,8 @@ func (s *Scheduler) fire(ctx context.Context, due time.Time, trigger Trigger) {
 		return
 	}
 
+	omitted := s.elapsedDuringRunLocked(due, trigger)
+
 	// the due is handled from now on, also if a restart cancels its run
 	if due.After(s.plan.LastDue) {
 		s.plan.LastDue = due
@@ -649,8 +652,25 @@ func (s *Scheduler) fire(ctx context.Context, due time.Time, trigger Trigger) {
 	}
 	s.planMutex.Unlock()
 
+	if omitted {
+		s.unlockWithoutRun()
+		return
+	}
+
 	a, runCtx := s.beginRun(ctx, RunInfo{Due: due, Trigger: trigger}, false)
 	_ = s.execRun(a, runCtx)
+}
+
+// elapsedDuringRunLocked reports, whether a run has ended since the loop decided on the due and the due elapsed before
+// that end. It requires the planMutex. Each due is decided after LastDue, which the end of a run moves for a Cron (see
+// planEnd), and each due of the plan and of a Schedule after LastEnd. Only the catch up of a Cron may lie before
+// LastEnd, if its plan has changed while the manager was not running.
+func (s *Scheduler) elapsedDuringRunLocked(due time.Time, trigger Trigger) bool {
+	if !due.After(s.plan.LastDue) {
+		return true
+	}
+
+	return !due.After(s.plan.LastEnd) && (trigger == TriggerPlan || s.options().Kind == Schedule)
 }
 
 // lockUnlessRunning acquires the singleRunMutex for a due or StartNow and returns true, or returns false while the
@@ -839,7 +859,18 @@ func (s *Scheduler) executePlanned(ctx context.Context, info RunInfo) error {
 		return nil
 	}
 
-	return s.execute(ctx, info)
+	s.singleRunMutex.Lock()
+	s.runMutex.Lock()
+	omitted := !info.Due.After(s.asyncEnd)
+	s.runMutex.Unlock()
+	if omitted {
+		// the due elapsed during a manual run, which has ended meanwhile
+		s.unlockWithoutRun()
+		return nil
+	}
+
+	a, runCtx := s.beginRun(ctx, info, false)
+	return s.execRun(a, runCtx)
 }
 
 // execute runs the runner once with the given context and blocks until it completes. It waits for a run in
@@ -1113,6 +1144,9 @@ func (s *Scheduler) endRun(a *activeRun, err error, interrupted, canceled bool, 
 
 	s.runMutex.Lock()
 	s.active = nil
+	if a.async {
+		s.asyncEnd = now
+	}
 	s.runMutex.Unlock()
 
 	s.singleRunMutex.Unlock()
