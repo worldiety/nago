@@ -65,6 +65,7 @@ import {
 	RootViewParameters,
 	RootViewRenderingRequested,
 	ScopeConfigurationChanged,
+	ScopeDestructionRequested,
 	SendMultipleRequested,
 	Str,
 	ThemeRequested,
@@ -242,6 +243,17 @@ function addEventListeners(): void {
 
 		console.log('pop state', event);
 		applyRootViewState(serviceAdapter, history.state);
+	});
+
+	// the page instance ends without the page cache, e.g. a closed tab or a navigation to another site: the backend may
+	// free the scope at once instead of keeping it for a reconnect, which can never come, because a page, which comes
+	// back, has a scope of its own
+	window.addEventListener('pagehide', (event: PageTransitionEvent) => {
+		if (event.persisted) {
+			return;
+		}
+
+		serviceAdapter.sendEvent(new ScopeDestructionRequested(nextRID()));
 	});
 
 	window.addEventListener('resize', () => {
