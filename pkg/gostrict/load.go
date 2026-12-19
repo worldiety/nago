@@ -92,6 +92,15 @@ type Program struct {
 	importNames map[string]string
 	// Coverage counts the statements of the program, if it is set before [Emit] or [EmitEntries].
 	Coverage *Coverage
+	// NoEntry tells of an exported function of a root, that it is no entry point of the whole program, if it is set
+	// before [Check], [CompileWhole], [Emit] or [EmitEntries]. Only the host decides it, never a source, see the section
+	// on whole programs of the package documentation.
+	NoEntry func(fn *types.Func) bool
+}
+
+// noEntry tells, whether the host excludes the exported function fn of a root from the entry points (NoEntry).
+func (p *Program) noEntry(fn *types.Func) bool {
+	return p.NoEntry != nil && p.NoEntry(fn)
 }
 
 // Package returns the loaded package or nil.

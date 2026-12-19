@@ -199,7 +199,7 @@ func entryPoints(prog *Program) map[*types.Func]string {
 	res := map[*types.Func]string{}
 	for _, p := range prog.Roots {
 		for _, name := range p.Types.Scope().Names() {
-			if fn, ok := p.Types.Scope().Lookup(name).(*types.Func); ok && fn.Exported() {
+			if fn, ok := p.Types.Scope().Lookup(name).(*types.Func); ok && fn.Exported() && !prog.noEntry(fn) {
 				res[fn] = p.Path + "." + name
 			}
 		}
