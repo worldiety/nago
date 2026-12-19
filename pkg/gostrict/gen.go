@@ -90,11 +90,6 @@ func (g *generator) header() ([]byte, error) {
 	fmt.Fprintf(&body, "// %s implements the functions of this header package natively, e.g. for an engine like goja.\nfunc %s() gostrict.Funcs {\n\treturn gostrict.Funcs{\n", g.name("Host"), g.name("Host"))
 
 	for _, fn := range headerFuncs(p) {
-		if g.decls[fn].calls == CallsConcurrent {
-			// the adapter of a callback calls the instance, which the call runs in, so only the host, which knows the
-			// instance of the end, implements the function, see [Detached]; without it an engine refuses the bundle
-			continue
-		}
 		name := fn.Name()
 		instances, ok := instantiations(fn)
 		if !ok {
@@ -267,16 +262,21 @@ func (g *generator) toBoundary(expr string, t types.Type) (string, error) {
 	return res, g.err
 }
 
-// handle returns the field of a handle of the package or nil, if t is no handle.
+// handle returns the field of a handle of the package or nil, if t is no handle. A handle of another package has no
+// field, which the generated code may set: see [generator.foreignHandle].
 func (g *generator) handle(t types.Type) *types.Var {
 	f := handleField(t)
-	if f == nil || isValueHandle(t) {
+	if f == nil || isValueHandle(t) || f.Pkg() != g.pkg.Types {
 		return nil
 	}
-	if f.Pkg() != g.pkg.Types && g.err == nil {
-		g.err = fmt.Errorf("the handle %s belongs to another package", t)
-	}
 	return f
+}
+
+// foreignHandle tells, whether t is a handle of another package, e.g. the context of std/context, which the generated
+// code converts with the methods, which the generator writes for each handle, see [generator.writeHandles].
+func (g *generator) foreignHandle(t types.Type) bool {
+	f := handleField(t)
+	return f != nil && !isValueHandle(t) && f.Pkg() != g.pkg.Types
 }
 
 func writeAdapter(buf *bytes.Buffer, key, call string, args, results, values []string) {
@@ -306,6 +306,11 @@ func (g *generator) fromNeutral(expr string, t types.Type) string {
 	if f := g.handle(t); f != nil {
 		g.imports[jsPath] = "js"
 		return fmt.Sprintf("%s{%s: %s.(js.Ref)}", g.typeString(t), f.Name(), expr)
+	}
+	if g.foreignHandle(t) {
+		g.imports[jsPath] = "js"
+		ts := g.typeString(t)
+		return fmt.Sprintf("%s{}.HostFromRef(%s.(js.Ref)).(%s)", ts, expr, ts)
 	}
 	if _, _, ok := typedListElem(t); ok {
 		// a []any or a typed list, see ValueList
@@ -349,6 +354,9 @@ func (g *generator) fromNeutral(expr string, t types.Type) string {
 func (g *generator) toNeutral(expr string, t types.Type) string {
 	if f := g.handle(t); f != nil {
 		return expr + "." + f.Name()
+	}
+	if g.foreignHandle(t) {
+		return expr + ".HostRef()"
 	}
 	if isBig(t) {
 		return expr + ".HostString()"
@@ -469,6 +477,10 @@ func (g *generator) readValue(r string, t types.Type) string {
 	if f := g.handle(t); f != nil {
 		return fmt.Sprintf("%s{%s: %s.Handle()}", g.typeString(t), f.Name(), r)
 	}
+	if g.foreignHandle(t) {
+		ts := g.typeString(t)
+		return fmt.Sprintf("%s{}.HostFromRef(%s.Handle()).(%s)", ts, r, ts)
+	}
 	if _, ok := t.Underlying().(*types.Signature); ok {
 		return fmt.Sprintf("gostrictFunc%d(%s.Func())", g.helper(t), r)
 	}
@@ -501,6 +513,9 @@ func (g *generator) readValue(r string, t types.Type) string {
 func (g *generator) writeValue(w, expr string, t types.Type) string {
 	if f := g.handle(t); f != nil {
 		return fmt.Sprintf("%s.Handle(%s.%s)", w, expr, f.Name())
+	}
+	if g.foreignHandle(t) {
+		return fmt.Sprintf("%s.Handle(%s.HostRef())", w, expr)
 	}
 	if _, ok := t.Underlying().(*types.Signature); ok {
 		return `panic("gostrict: a function of the host can not be passed to the program")`

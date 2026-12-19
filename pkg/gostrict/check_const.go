@@ -27,6 +27,10 @@ func (c *checker) checkConstArgs(n *ast.CallExpr) {
 		return
 	}
 	params := fn.Signature().Params()
+	if len(n.Args) != params.Len() && len(n.Args) != 1 {
+		// the type checker reports the wrong number of arguments, e.g. a missing context
+		return
+	}
 	for i := range params.Len() {
 		p := params.At(i)
 		if !slices.Contains(src.consts, p.Name()) || !constType(p.Type()) {

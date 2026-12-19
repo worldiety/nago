@@ -23,8 +23,7 @@
 //     the bits are gone, like in Go. A negative count would panic in Go, so a signed count is rejected.
 //   - named struct types, pointers to them, created only by &T{...}, functions and interfaces with methods.
 //   - bin.Bytes and bin.Buffer of go.wdy.de/nago/pkg/gostrict/std/bin for binary data, see there. Bytes never change, may
-//     be shared without copying and enter concurrent functions and package variables, a Buffer collects bytes and is
-//     rejected there. A Buffer has no limit, unless the host sets one, e.g. vm.Engine.MaxBuffer. bin.Decode reads a
+//     be shared without copying and enter package variables, a Buffer collects bytes and is rejected there. A Buffer has no limit, unless the host sets one, e.g. vm.Engine.MaxBuffer. bin.Decode reads a
 //     binary format field by field and reports a read beyond the end as its error.
 //   - json.Decode[T](data) of go.wdy.de/nago/pkg/gostrict/std/json reads JSON from a bin.Bytes, e.g. the body of a
 //     response, directly into T: bool, string, the integers, float64, big.Int, decimal.Dec, bin.Bytes as Base64,
@@ -223,11 +222,9 @@
 // //gostrict:calls now or //gostrict:calls later tells the check of recursion of the terminating profile, which of both
 // it does: now during the call, e.g. the function of ui.TBox.WithFrame, or later only after the call returned, e.g. the
 // action of a button. A function without the directive counts as now, and [HeaderCallbacks] lists them, so that a test
-// of a host finds one, which misses the directive. The directive //gostrict:calls concurrent declares a function, which
-// calls them after it returned on another goroutine, e.g. the end of a request of lib/net. Its function argument
-// is a function literal, whose captured variables never change and hold only values, which can not change, or a function
-// of a package (GS046). The host detaches it with [Detach] and runs it as a call of its own in an instance, which no
-// other call uses, see [Detached]. The directive //gostrict:zero declares, that a function, whose last
+// of a host finds one, which misses the directive. A function, which waits for another system, e.g. a request of
+// lib/net, does not take a function, but the context of package std/context as its first parameter, and returns its
+// result and an error, when the wait has ended; it is no method. The directive //gostrict:zero declares, that a function, whose last
 // result is a bool or an error, returns the zero value of each other result, if the bool is false or the error is not
 // nil, e.g. text.ParseInt; the fix of GS033 then replaces x, _ := f() by x := opt.OrZero(f()) or opt.OrZeroErr(f()),
 // which returns the same value. A function with the directive //gostrict:host instead of a binding

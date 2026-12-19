@@ -16,21 +16,21 @@
 // chooses, e.g. "https://example.com/sitemap.xml", and it only reads: GET and HEAD without content, while
 // [Request.Sink] stays allowed. Its redirects may lead to another server.
 //
-// Send returns at once, and the function of its last parameter runs later as a call of its own with its own
-// transaction, e.g. to save the result. It runs on another goroutine, so it can only use what can not change:
-// the compiler rejects anything else (GS046).
+// Send waits for the end of the request and returns its result with a nil error, if the server answered with a status of
+// 2xx, and otherwise a zero result and an error with the reason, e.g. "404 Not Found". [LastFailure] tells then, how it
+// ended. It takes the context of the call, which waits, see package std/context: the request ends, when the context
+// ends, and a context, which has already ended, sends nothing.
 //
-//	func invoke(in Input) (Output, error) {
-//		id := net.Send("crm", net.NewRequest("GET", "/customers/"+in.ID, bin.Empty()), func(r net.Result) error {
-//			if r.Outcome != net.OK {
-//				return errors.New(r.Reason)
+//	func invoke(ctx context.Context, in Input) (Output, error) {
+//		r, err := net.Send(ctx, "crm", net.NewRequest("GET", "/customers/"+in.ID, bin.Empty()))
+//		if err != nil {
+//			if net.LastFailure("crm").Outcome == net.OutcomeRejected {
+//				return Output{}, errors.New("unknown customer")
 //			}
-//			return save(r.Body.Text())
-//		})
-//		return Output{Job: id}, nil
+//			return Output{}, err
+//		}
+//		return Output{Name: r.Body.Text()}, nil
 //	}
-//
-// A view waits for the end with ui.OnDone(wnd, out.Job, func(failure string) { ... }).
 //
 // Large content does not enter the program. A host may name it: [Request.Source] sends what a name stands for,
 // [Request.Parts] sends a form with such files and [Request.Sink] writes an answer with a status of 2xx there, so that
@@ -42,25 +42,25 @@ package net
 
 import (
 	"go.wdy.de/nago/pkg/gostrict/std/bin"
+	"go.wdy.de/nago/pkg/gostrict/std/context"
 	"go.wdy.de/nago/pkg/gostrict/std/dict"
 	"go.wdy.de/nago/pkg/gostrict/std/list"
-	"go.wdy.de/nago/pkg/gostrict/std/task"
 )
 
-// Outcome tells, how a request ended.
+// Outcome tells, how a request failed, see [Failure].
 type Outcome string
 
 const (
-	// OK means, that the server answered with a status of 2xx.
-	OK Outcome = "ok"
-	// Rejected means, that the server answered with another status, see [Result.Status] and [Result.Reason].
-	Rejected Outcome = "rejected"
-	// Failed means, that the request never reached the server, so it may safely be repeated, e.g. an unknown
-	// connection, an invalid path, no connection to the server or too many open requests.
-	Failed Outcome = "failed"
-	// Unknown means, that the request ended after it was sent, e.g. by the timeout, so the server may have executed it.
-	// Do not simply repeat a request, which changes something.
-	Unknown Outcome = "unknown"
+	// OutcomeFailed means, that the request never reached the server, so it may safely be repeated, e.g. an unknown
+	// connection, an invalid path, no connection to the server, too many open requests or a context, which had already
+	// ended.
+	OutcomeFailed Outcome = "failed"
+	// OutcomeRejected means, that the server answered with a status other than 2xx, see [Failure.Status].
+	OutcomeRejected Outcome = "rejected"
+	// OutcomeUnknown means, that the request ended after it was sent without a complete answer, e.g. by the timeout or
+	// the end of its context, so the server may have executed it. Do not simply repeat a request, which changes
+	// something.
+	OutcomeUnknown Outcome = "unknown"
 )
 
 // Request is a request of a connection, see [NewRequest].
@@ -81,7 +81,8 @@ type Request struct {
 	// Body is the content of the request, which may be binary. Use bin.FromText for a text and json.Encode(v) for
 	// JSON.
 	Body bin.Bytes
-	// Timeout is the limit in milliseconds, 30 seconds if 0, and the host limits it. A transfer ignores it.
+	// Timeout is the limit in milliseconds, 30 seconds if 0, and the host limits it. A transfer ignores it. The end of
+	// the context of [Send] ends each request earlier.
 	Timeout int32
 	// Source names the content, which the host sends instead of Body. The name comes from the host, e.g. from a
 	// function of a file store. A Body and a Source together are [Failed].
@@ -107,21 +108,26 @@ type Part struct {
 	Mime string
 }
 
-// Result is the end of a request.
+// Result is the answer of a request with a status of 2xx.
 type Result struct {
-	Outcome Outcome
-	// Reason explains any other outcome than [OK] and is empty otherwise.
-	Reason string
-	// Status is the HTTP status or 0, if the server did not answer.
+	// Status is the HTTP status.
 	Status int32
 	// Header are the headers of the answer.
 	Header dict.Map[string, string]
-	// Body is the content of the answer, which may be binary, but only with [OK], so that a forgotten check never parses
-	// an error page. Body.Text() returns it as text, json.Decode[T](r.Body) reads JSON into T and a program reads a
-	// binary format with bin.Decode(r.Body, ...).
+	// Body is the content of the answer, which may be binary. Body.Text() returns it as text, json.Decode[T](r.Body)
+	// reads JSON into T and a program reads a binary format with bin.Decode(r.Body, ...).
 	Body bin.Bytes
-	// Stored is what the host reports about the answer, which it wrote to [Request.Sink], but only with [OK].
+	// Stored is what the host reports about the answer, which it wrote to [Request.Sink].
 	Stored string
+}
+
+// Failure tells, how the last request of a connection failed, see [LastFailure]. Its zero value has the outcome "".
+type Failure struct {
+	Outcome Outcome
+	// Status is the HTTP status of [OutcomeRejected] and otherwise 0.
+	Status int32
+	// Reason explains the outcome, e.g. "404 Not Found".
+	Reason string
 }
 
 // NewRequest returns a request with empty query parameters, headers and parts, which the program may set.
@@ -138,15 +144,24 @@ func NewTextRequest(method, path, text string) Request {
 	return NewRequest(method, path, bin.FromText(text))
 }
 
-// Send sends the request over the connection and returns at once. The function done runs later as a call of its own,
-// exactly once, also if the request fails, and its error rolls back its transaction and is the failure of ui.OnDone.
-// The name of the connection is a constant, so that a host knows the connections of a program at compile time.
+// Send sends the request over the connection and waits for its end, see the documentation of the package. The name of
+// the connection is a constant, so that a host knows the connections of a program at compile time.
 //
 //gostrict:host
 //gostrict:const connection
-//gostrict:calls concurrent
-func Send(connection string, req Request, done func(r Result) error) task.ID {
+//gostrict:zero
+func Send(ctx context.Context, connection string, req Request) (Result, error) {
 	panic("net.Send needs a host, see package nethost")
+}
+
+// LastFailure returns the failure of the last request, which [Send] sent over the connection in the same call, or a zero
+// Failure, if it succeeded or there was none. The host defines the call, e.g. a call of a use case without the calls of
+// other use cases, which it makes.
+//
+//gostrict:host
+//gostrict:const connection
+func LastFailure(connection string) Failure {
+	panic("net.LastFailure needs a host, see package nethost")
 }
 
 // Value returns the value of the key of the connection and true, or "" and false, if the connection does not exist or

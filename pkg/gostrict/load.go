@@ -379,7 +379,8 @@ func (l *loader) load(importPath string) (*Package, error) {
 		GoVersion: "go1.27",
 		Error: func(err error) {
 			if te, ok := err.(types.Error); ok && !l.isFollowUp(te) {
-				l.diag.report(te.Pos, token.NoPos, CodeTypeError, te.Msg, "the code is not valid Go", "")
+				msg, why, fix := contextHint(te.Msg)
+				l.diag.report(te.Pos, token.NoPos, CodeTypeError, msg, why, fix)
 			}
 		},
 	}
@@ -504,4 +505,26 @@ func findModule(dir string) (modDir, modPath string, err error) {
 		}
 		d = parent
 	}
+}
+
+// contextHint explains a type error about the context of package std/context, which a program misses or uses like the
+// context of the standard library, e.g. a call of a function, which waits, without ctx: instead of "not enough
+// arguments" it says, that the function takes ctx. Any other error stays as it is.
+func contextHint(msg string) (string, string, string) {
+	const (
+		why    = "a function, which waits for another system, takes the context of its call as its first argument, so that the host can end the wait"
+		fix    = `pass ctx as the first argument; a function without it takes ctx context.Context of "go.wdy.de/nago/pkg/gostrict/std/context" as its first parameter, and so does each caller`
+		prefix = "not enough arguments in call to "
+	)
+	first, _, _ := strings.Cut(msg, "\n")
+	switch {
+	case strings.Contains(msg, "context.Context has no field or method"):
+		return msg, "a context of std/context has the only method Err()", `ask ctx.Err() of "go.wdy.de/nago/pkg/gostrict/std/context", which is not nil, after the host has ended the call; only the host ends a context`
+	case strings.HasPrefix(first, prefix) && strings.Contains(msg, "want (context.Context"):
+		return strings.TrimPrefix(first, prefix) + " waits for another system and takes the context ctx as its first argument", why, fix
+	case strings.Contains(first, "as context.Context value in argument to "):
+		_, callee, _ := strings.Cut(first, "as context.Context value in argument to ")
+		return callee + " waits for another system and takes the context ctx as its first argument: " + first, why, fix
+	}
+	return msg, "the code is not valid Go", ""
 }

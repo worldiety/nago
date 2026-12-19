@@ -51,8 +51,7 @@ const (
 	reasonOpenAddress = "the address is not valid"
 	reasonOpenContent = "an open connection sends no content"
 
-	// the failures of a job, which ended without its function done
-	reasonDropped   = "the request was not sent"
+	// the reason of a request, which its connection has ended, see [Connection.Context]
 	reasonCancelled = "the request was cancelled"
 )
 
@@ -69,7 +68,7 @@ type prepared struct {
 	route  string
 
 	refused bool
-	failed  net.Result
+	failed  net.Failure
 
 	// streaming tells, that the request is a transfer, see [Options.StreamStall]
 	streaming bool
@@ -79,7 +78,7 @@ type prepared struct {
 }
 
 func (r *prepared) refuse(reason string) {
-	r.refused, r.failed = true, net.Result{Outcome: net.Failed, Reason: reason}
+	r.refused, r.failed = true, net.Failure{Outcome: net.OutcomeFailed, Reason: reason}
 }
 
 func (r *prepared) cancelled() bool {
@@ -359,9 +358,11 @@ func forbiddenHeader(m dict.Map[string, string]) (string, bool) {
 	return "", false
 }
 
-// ending is what a request leaves behind for its observation and its function.
+// ending is what a request leaves behind for its observation and its caller: the result of an answer with a status of
+// 2xx or a failure.
 type ending struct {
 	result   net.Result
+	failure  net.Failure
 	class    Class
 	status   int32
 	end      time.Time
@@ -370,8 +371,10 @@ type ending struct {
 
 // exchange is the state of a request on the network.
 type exchange struct {
-	host  *Host
-	r     *prepared
+	host *Host
+	r    *prepared
+	// call is the context of the call of the program and ctx the context of the request, which ends with it
+	call  context.Context
 	ctx   context.Context
 	dog   *watchdog // nil for a request, which is no transfer
 	begin time.Time
@@ -395,25 +398,41 @@ func (x *exchange) finish(res net.Result, class Class) ending {
 	return x.finishAt(time.Now(), res, class)
 }
 
-// do sends the request and classifies its end.
-func (h *Host) do(r *prepared) (e ending) {
-	x := &exchange{host: h, r: r, begin: time.Now()}
+// failAt ends the request with a failure; status is the status of an answer or 0.
+func (x *exchange) failAt(last time.Time, outcome net.Outcome, reason string, status int32, class Class) ending {
+	e := x.finishAt(last, net.Result{Status: status}, class)
+	e.result = net.Result{}
+	e.failure = net.Failure{Outcome: outcome, Reason: reason}
+	if outcome == net.OutcomeRejected {
+		e.failure.Status = status
+	}
+	return e
+}
+
+func (x *exchange) fail(outcome net.Outcome, reason string, status int32, class Class) ending {
+	return x.failAt(time.Now(), outcome, reason, status, class)
+}
+
+// do sends the request and classifies its end. It ends with the context of the call.
+func (h *Host) do(call context.Context, r *prepared) (e ending) {
+	x := &exchange{host: h, r: r, call: call, begin: time.Now()}
 	defer r.discardSink()
 	defer x.closeBody()
-	// this goroutine has no caller, which could recover a panic of a decorator or a source
+	// a panic of a decorator or a source must not abort the program, which only waits
 	defer func() {
 		if v := recover(); v != nil {
 			slog.Error("a request of a program has failed", "panic", v)
-			class := Network
+			outcome, class := net.OutcomeUnknown, Network
 			if !x.sent.Load() {
-				class = NotSent
+				outcome, class = net.OutcomeFailed, NotSent
 			}
-			e = x.finish(net.Result{Outcome: net.Unknown, Reason: "the request has failed"}, class)
+			e = x.fail(outcome, "the request has failed", 0, class)
 		}
 	}()
 
-	ctx, cancel := context.WithCancelCause(h.ctx)
+	ctx, cancel := context.WithCancelCause(call)
 	defer cancel(nil)
+	defer context.AfterFunc(h.ctx, func() { cancel(context.Canceled) })()
 	if r.conn.Context != nil {
 		stop := context.AfterFunc(r.conn.Context, func() { cancel(context.Canceled) })
 		defer stop()
@@ -435,14 +454,14 @@ func (h *Host) do(r *prepared) (e ending) {
 	}
 	req, err := http.NewRequestWithContext(ctx, r.req.Method, r.target.String(), body)
 	if err != nil {
-		return x.finish(net.Result{Outcome: net.Failed, Reason: reasonInvalid}, NotSent)
+		return x.fail(net.OutcomeFailed, reasonInvalid, 0, NotSent)
 	}
 	for k, v := range r.req.Header.All() {
 		req.Header.Set(k, v)
 	}
 	if r.upload != nil {
 		if err := x.attachUpload(req); err != nil {
-			return x.finish(net.Result{Outcome: net.Failed, Reason: reasonOf(err, reasonSource)}, NotSent)
+			return x.fail(net.OutcomeFailed, reasonOf(err, reasonSource), 0, NotSent)
 		}
 		defer context.AfterFunc(ctx, x.closeBody)()
 	}
@@ -520,9 +539,12 @@ func (x *exchange) closeBody() {
 
 // failed classifies an error without an answer.
 func (x *exchange) failed(err error) ending {
-	outcome, reason := net.Unknown, x.lostReason()
+	outcome, reason := net.OutcomeUnknown, x.lostReason()
 	if !x.sent.Load() {
-		outcome, reason = net.Failed, reasonUnreachable
+		outcome, reason = net.OutcomeFailed, reasonUnreachable
+		if x.call.Err() != nil {
+			reason = causeText(x.call)
+		}
 	}
 	class := Network
 	if errors.Is(err, errForbiddenAddress) {
@@ -531,7 +553,7 @@ func (x *exchange) failed(err error) ending {
 	if fault := x.fault.Load(); fault != nil {
 		class, reason = NotSent, reasonOf(*fault, reasonSource)
 	}
-	return x.finish(net.Result{Outcome: outcome, Reason: reason}, class)
+	return x.fail(outcome, reason, 0, class)
 }
 
 // lostReason tells, why the connection has ended without an error of the server.
@@ -540,6 +562,8 @@ func (x *exchange) lostReason() string {
 	switch {
 	case errors.Is(cause, errStalled):
 		return reasonStalled
+	case x.call.Err() != nil:
+		return causeText(x.call)
 	case errors.Is(cause, context.DeadlineExceeded):
 		return reasonTimeout
 	}
@@ -561,25 +585,27 @@ func (x *exchange) answer(resp *http.Response) ending {
 
 	text, err := io.ReadAll(io.LimitReader(body, x.host.opts.MaxBody+1))
 	if err != nil {
-		res.Outcome, res.Reason = net.Unknown, x.lostReason()
-		return x.finish(res, Network)
+		return x.fail(net.OutcomeUnknown, x.lostReason(), 0, Network)
 	}
 	if int64(len(text)) > x.host.opts.MaxBody {
-		res.Outcome, res.Reason = net.Unknown, reasonTooLarge
-		return x.finish(res, Answered)
+		return x.fail(net.OutcomeUnknown, reasonTooLarge, res.Status, Answered)
 	}
-	res.Outcome, res.Body = net.OK, bin.OfSlice(text)
+	res.Body = bin.OfSlice(text)
 	return x.finish(res, Answered)
 }
 
-// rejected reads a part of the text of an error, which helps to understand it.
+// rejected reads a part of the text of an error, which helps to understand it, e.g. "404 Not Found: no such customer".
 func (x *exchange) rejected(res net.Result, body io.Reader) ending {
 	text, err := io.ReadAll(io.LimitReader(body, maxReason))
-	res.Outcome, res.Reason = net.Rejected, fmt.Sprintf("HTTP %d: %s", res.Status, strings.ToValidUTF8(string(text), "�"))
-	if err != nil {
-		return x.finish(res, Network)
+	reason := fmt.Sprintf("%d %s", res.Status, http.StatusText(int(res.Status)))
+	if t := strings.TrimSpace(strings.ToValidUTF8(string(text), "�")); t != "" {
+		reason += ": " + t
 	}
-	return x.finish(res, Answered)
+	class := Answered
+	if err != nil {
+		class = Network
+	}
+	return x.fail(net.OutcomeRejected, strings.TrimSpace(reason), res.Status, class)
 }
 
 // store copies the answer to the sink.
@@ -588,20 +614,17 @@ func (x *exchange) store(res net.Result, resp *http.Response, body io.Reader) en
 	_, err := io.CopyBuffer(w, body, make([]byte, 32<<10))
 	last := time.Now()
 	if w.err != nil {
-		res.Outcome, res.Reason = net.Unknown, reasonOf(w.err, reasonStore)
-		return x.finishAt(last, res, Answered)
+		return x.failAt(last, net.OutcomeUnknown, reasonOf(w.err, reasonStore), res.Status, Answered)
 	}
 	if err != nil || x.ctx.Err() != nil {
-		res.Outcome, res.Reason = net.Unknown, x.lostReason()
-		return x.finishAt(last, res, Network)
+		return x.failAt(last, net.OutcomeUnknown, x.lostReason(), 0, Network)
 	}
 	stored, err := x.r.sink.Commit(resp.Header.Get("Content-Type"))
 	if err != nil {
-		res.Outcome, res.Reason = net.Unknown, reasonStore
-		return x.finishAt(last, res, Answered)
+		return x.failAt(last, net.OutcomeUnknown, reasonStore, res.Status, Answered)
 	}
 	x.r.settled = true
-	res.Outcome, res.Stored = net.OK, stored
+	res.Stored = stored
 	return x.finishAt(last, res, Answered)
 }
 
@@ -621,7 +644,7 @@ func scrubResult(r net.Result, secrets []string) net.Result {
 	if len(secrets) == 0 {
 		return r
 	}
-	r.Reason, r.Body, r.Stored = scrub(r.Reason, secrets), scrubBytes(r.Body, secrets), scrub(r.Stored, secrets)
+	r.Body, r.Stored = scrubBytes(r.Body, secrets), scrub(r.Stored, secrets)
 	for k, v := range r.Header.All() {
 		r.Header.Set(k, scrub(v, secrets))
 	}

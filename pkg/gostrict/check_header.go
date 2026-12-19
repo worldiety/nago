@@ -57,6 +57,7 @@ func checkHeaderFunc(p *Package, d *diagnoser, decls map[*types.Func]funcSrc, de
 	checkConstDirective(d, decls[fn], fn)
 	checkCallsDirective(d, decls[fn], fn)
 	checkZeroDirective(d, decls[fn], fn)
+	checkContextParam(d, decl, fn)
 
 	const why = "only bool, int32, uint32, int64, uint64, float64, string, big.Int, bin.Bytes, handles, records without handles and lists and maps of them cross the boundary, error only as a result, and functions of such values as parameters"
 	if decl.Recv != nil {
@@ -120,6 +121,46 @@ func checkHeaderFunc(p *Package, d *diagnoser, decls map[*types.Func]funcSrc, de
 	}
 }
 
+// checkContextParam checks a function of a header package, which takes a context of package std/context: it waits for
+// another system, so it takes the context as its first parameter, returns an error as its last result, takes no
+// function, which could run after the wait, and is no method, because a method may also be called through an interface,
+// where the caller would not see, that it waits.
+func checkContextParam(d *diagnoser, decl *ast.FuncDecl, fn *types.Func) {
+	sig := fn.Signature()
+	at := -1
+	for i := range sig.Params().Len() {
+		if IsContext(sig.Params().At(i).Type()) {
+			at = i
+			break
+		}
+	}
+	if at < 0 {
+		return
+	}
+	const why = "a function, which takes a context of std/context, waits for another system and returns, when the wait has ended: the caller passes its own context, so that the host can end the wait, and learns from the error, whether it succeeded"
+	report := func(msg, fix string) {
+		d.report(decl.Name.Pos(), decl.Name.End(), CodeHeader, msg, why, fix)
+	}
+	results := sig.Results()
+	switch {
+	case sig.Recv() != nil:
+		report("the method "+fn.Name()+" takes a context, which only a function may take", "declare a function, which takes the context as its first parameter ctx and the receiver as the next one")
+	case at != 0:
+		report(fn.Name()+" takes a context, which is not its first parameter", "declare the context as the first parameter ctx context.Context")
+	case len(funcParams(sig)) > 0:
+		report(fn.Name()+" takes a context and a function", "return the result of the wait instead of calling a function with it")
+	case results.Len() == 0 || !isError(results.At(results.Len()-1).Type()):
+		report(fn.Name()+" takes a context, but its last result is no error", "return an error as the last result, which is not nil, if the wait did not succeed")
+	}
+}
+
+// IsContext tells, whether t is the Context of package std/context: a function of a header package, whose first
+// parameter it is, waits for another system.
+func IsContext(t types.Type) bool {
+	n, ok := types.Unalias(t).(*types.Named)
+	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == contextPath && n.Obj().Name() == "Context"
+}
+
 // checkConstDirective checks, that the constDirective of a function names parameters, which take constants.
 func checkConstDirective(d *diagnoser, src funcSrc, fn *types.Func) {
 	if src.constPos == token.NoPos {
@@ -150,26 +191,23 @@ func checkConstDirective(d *diagnoser, src funcSrc, fn *types.Func) {
 	}
 }
 
-// checkCallsDirective checks the callsDirective of a function of a header package: now, later or concurrent on a
-// function, which takes a function, earlier on one, which takes none, and concurrent not on a method, because a method
-// may also be called through an interface, which bypasses the check of its arguments.
+// checkCallsDirective checks the callsDirective of a function of a header package: now or later on a function, which
+// takes a function, earlier on one, which takes none.
 func checkCallsDirective(d *diagnoser, src funcSrc, fn *types.Func) {
 	if src.callsPos == token.NoPos {
 		return
 	}
 	report := func(msg string) {
-		d.report(src.callsPos, token.NoPos, CodeHeader, msg, callsDirective+" tells the checks, whether the function calls its function arguments during the call, only after it returned or on another goroutine, or whether it calls functions, which it got earlier", "write "+callsDirective+" now, later or concurrent on a function, which takes a function, and "+callsDirective+" earlier on one, which takes none, but calls functions, which another call got")
+		d.report(src.callsPos, token.NoPos, CodeHeader, msg, callsDirective+" tells the checks, whether the function calls its function arguments during the call or only after it returned, or whether it calls functions, which it got earlier", "write "+callsDirective+" now or later on a function, which takes a function, and "+callsDirective+" earlier on one, which takes none, but calls functions, which another call got")
 	}
 	takes := len(funcParams(fn.Signature())) > 0
 	switch {
-	case src.calls != CallsNow && src.calls != CallsLater && src.calls != CallsEarlier && src.calls != CallsConcurrent:
-		report(callsDirective + " takes now, later, earlier or concurrent, not " + strconv.Quote(string(src.calls)))
+	case src.calls != CallsNow && src.calls != CallsLater && src.calls != CallsEarlier:
+		report(callsDirective + " takes now, later or earlier, not " + strconv.Quote(string(src.calls)))
 	case src.calls == CallsEarlier && takes:
 		report(fn.Name() + " takes a function, so it calls it now or later, not earlier")
 	case src.calls != CallsEarlier && !takes:
 		report(fn.Name() + " takes no function, so " + callsDirective + " " + string(src.calls) + " has nothing to tell")
-	case src.calls == CallsConcurrent && fn.Signature().Recv() != nil:
-		report(callsDirective + " concurrent is only allowed on functions, because a method may also be called through an interface")
 	}
 }
 
@@ -196,8 +234,7 @@ type HeaderCallback struct {
 
 // HeaderCallbacks returns the exported functions and methods of the header packages of the program, which take a
 // function, with the time, at which they call it, sorted by name. The check of recursion follows a call of such a
-// function to its function arguments, unless its directive is //gostrict:calls later or concurrent, e.g. the action of a
-// button.
+// function to its function arguments, unless its directive is //gostrict:calls later, e.g. the action of a button.
 // A function without the directive counts as now, so a test of a host checks, that each of its header functions
 // has one.
 func HeaderCallbacks(prog *Program) []HeaderCallback {

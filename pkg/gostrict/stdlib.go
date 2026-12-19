@@ -20,6 +20,7 @@ const (
 	binPath     = stdPrefix + "bin"
 	jsonPath    = stdPrefix + "json"
 	decimalPath = stdPrefix + "decimal"
+	contextPath = stdPrefix + "context"
 )
 
 // stdAllowed contains the packages of the standard library, which the subset allows, with the functions, which
@@ -100,6 +101,10 @@ var importHints = map[string]hint{
 	"sync": {
 		"the subset runs single threaded and has no goroutines",
 		"remove the locks",
+	},
+	"context": {
+		"only the host creates and ends the context of a call, which waits for another system; a program only asks it with Err()",
+		`take ctx context.Context from "go.wdy.de/nago/pkg/gostrict/std/context" as the first parameter, pass it on and ask ctx.Err()`,
 	},
 }
 

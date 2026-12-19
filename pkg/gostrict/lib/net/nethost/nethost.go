@@ -19,19 +19,22 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"runtime"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"go.wdy.de/nago/pkg/gostrict"
 	"go.wdy.de/nago/pkg/gostrict/lib/net"
-	"go.wdy.de/nago/pkg/gostrict/std/task"
-	"go.wdy.de/nago/pkg/gostrict/std/task/taskhost"
+	gscontext "go.wdy.de/nago/pkg/gostrict/std/context"
+	"go.wdy.de/nago/pkg/gostrict/std/js"
 )
 
 // SendFunc is the full name of the function net.Send.
 const SendFunc = "go.wdy.de/nago/pkg/gostrict/lib/net.Send"
+
+// LastFailureFunc is the full name of the function net.LastFailure.
+const LastFailureFunc = "go.wdy.de/nago/pkg/gostrict/lib/net.LastFailure"
 
 // The full names of the functions, which read the values of a connection.
 const (
@@ -68,8 +71,8 @@ type Connection struct {
 	// Values are the keys and values, which the program may read with net.Value. They must not contain a secret.
 	Values map[string]string
 	// Context stops all requests of the connection, when it ends, e.g. when the data, which they belong to, is removed.
-	// Such a request ends without its function done and without an [Observation], and its job fails. Nil means, that only
-	// the context of the [Host] stops the request.
+	// Such a request ends without an [Observation] like after the end of the context of its call. Nil means, that only
+	// the contexts of the call and of the [Host] stop the request.
 	Context context.Context
 }
 
@@ -80,12 +83,12 @@ type Refused string
 func (r Refused) Error() string { return string(r) }
 
 // Resolver returns the connection with the exact name or an error, if the running program may not use it. It runs
-// synchronously during the call of net.Send, thus in the frame of the program. The program only reads an error of type
+// during the call of net.Send, thus in the frame of the program. The program only reads an error of type
 // [Refused].
 type Resolver func(name string) (Connection, error)
 
 // Streams finds what the names of [net.Request.Source], [net.Request.Sink] and [net.Part.Source] stand for. Both run
-// synchronously during the call of net.Send, thus in the frame of the program, so they may check the rights of the
+// during the call of net.Send, thus in the frame of the program, so they may check the rights of the
 // caller. The program only reads an error of type [Refused].
 type Streams interface {
 	Source(name string) (Source, error)
@@ -94,7 +97,7 @@ type Streams interface {
 
 // Source is the content, which a request sends.
 type Source struct {
-	// Open returns the content from its beginning. It runs on another goroutine than the program and may run several
+	// Open returns the content from its beginning. It may run on another goroutine than the program and may run several
 	// times, e.g. for a redirect, which needs the content again. Close must end a Read, which is blocked, because the
 	// limits of a transfer can only end the request this way.
 	Open func() (io.ReadCloser, error)
@@ -149,28 +152,10 @@ type Observation struct {
 	Duration time.Duration
 }
 
-// Completer runs the function done with the arguments as a call of its own, which owns its frame and its transaction,
-// and returns the error of the function or of the commit. A nil error means, that its work is committed. The context
-// ends with the application and after [Options.CompleteTimeout].
-type Completer func(ctx context.Context, done gostrict.Detached, args []any) error
-
-// PoolCompleter runs the function in a free instance of the pool, without a frame or a transaction of its own.
-func PoolCompleter(p *gostrict.Pool) Completer {
-	return func(ctx context.Context, done gostrict.Detached, args []any) error {
-		res, err := p.CallDetached(ctx, done, args...)
-		if err != nil {
-			return err
-		}
-		return gostrict.ErrorOf(res[0])
-	}
-}
-
 // Options are the limits of a [Host]. A zero value means its default.
 type Options struct {
 	// MaxOpen limits the open requests of all programs, 256 by default.
 	MaxOpen int
-	// MaxOpenPerWindow limits the open requests of a window, 16 by default.
-	MaxOpenPerWindow int
 	// MaxBody limits the size of an answer, which reaches the program as text, in bytes, 16 MiB by default. Only a [Sink]
 	// limits what it receives.
 	MaxBody int64
@@ -178,8 +163,6 @@ type Options struct {
 	DefaultTimeout time.Duration
 	// MaxTimeout is the largest limit of a request, 60 seconds by default.
 	MaxTimeout time.Duration
-	// CompleteTimeout limits the function, which handles the end of a request, 30 seconds by default.
-	CompleteTimeout time.Duration
 	// StreamStall ends a transfer, which has moved no byte in any direction for this time, 5 minutes by default. A
 	// transfer is a request with a source, a sink or a source in its parts, and only other requests have a timeout.
 	StreamStall time.Duration
@@ -199,15 +182,11 @@ func (o Options) withDefaults() Options {
 	if o.MaxOpen <= 0 {
 		o.MaxOpen = 256
 	}
-	if o.MaxOpenPerWindow <= 0 {
-		o.MaxOpenPerWindow = 16
-	}
 	if o.MaxBody <= 0 {
 		o.MaxBody = 16 << 20
 	}
 	set(&o.DefaultTimeout, 30*time.Second)
 	set(&o.MaxTimeout, 60*time.Second)
-	set(&o.CompleteTimeout, 30*time.Second)
 	set(&o.StreamStall, 5*time.Minute)
 	set(&o.MaxStream, 24*time.Hour)
 	return o
@@ -217,24 +196,43 @@ func (o Options) withDefaults() Options {
 type Binding struct {
 	// Resolve finds the connections of the instance.
 	Resolve Resolver
-	// Complete runs the end of a request.
-	Complete Completer
-	// Jobs returns the jobs of the window, which runs the instance now, so that the window can wait for the end. Nil or
-	// a nil result means, that no window is involved.
-	Jobs func() *taskhost.Jobs
 	// Streams finds the content and the targets of a transfer. Nil refuses each request, which names one of them.
 	Streams Streams
-	// Defer postpones a request, e.g. until the transaction of the caller is committed. The host calls it during
-	// net.Send exactly once, also for a request which is already refused. The binding must call exactly one of its
-	// functions: start sends the request or delivers its refusal and returns at once, and drop ends it without a request,
-	// without its function done and without an [Observation], frees its place among the open requests, aborts its sink
-	// and lets its job fail. Calling both or calling one twice is a defect of the binding, only the first call has an
-	// effect, and if a binding forgets both, the garbage collector finds it and the request ends like with drop. Nil
-	// starts a request at once.
-	Defer func(start, drop func())
-	// Observe gets exactly one [Observation] for each request before its function done runs, unless the request was
-	// dropped, ended with [Connection.Context] or by the end of the context of the [Host].
+	// Observe gets exactly one [Observation] for each request before net.Send returns, unless the request ended with
+	// [Connection.Context] or by the end of the context of the [Host].
 	Observe func(Observation)
+	// Failures keeps the failures of net.LastFailure, e.g. in the frame of the call of the program, which runs now. Nil
+	// keeps them in the functions, which [Host.Funcs] returned.
+	Failures Failures
+}
+
+// Failures keeps how the last request of each connection ended, see net.LastFailure.
+type Failures interface {
+	// SetFailure notes how the last request of the connection ended: a zero Failure for a success.
+	SetFailure(connection string, f net.Failure)
+	// Failure returns what SetFailure noted last for the connection or a zero Failure.
+	Failure(connection string) net.Failure
+}
+
+// failureMap is the [Failures] of a binding without its own.
+type failureMap struct {
+	mu sync.Mutex
+	m  map[string]net.Failure
+}
+
+func (f *failureMap) SetFailure(connection string, failure net.Failure) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.m == nil {
+		f.m = map[string]net.Failure{}
+	}
+	f.m[connection] = failure
+}
+
+func (f *failureMap) Failure(connection string) net.Failure {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.m[connection]
 }
 
 // Host sends the requests of the programs of an application.
@@ -246,12 +244,12 @@ type Host struct {
 	// a request of the other rule.
 	base     http.RoundTripper
 	internal http.RoundTripper
-	// open counts the requests and the ends of refused requests, which are not delivered yet
+	// open counts the requests, which are not finished yet
 	open atomic.Int64
 }
 
-// New returns a host. A request ends with the context, which belongs to the application, never to a window, because
-// closing a window does not stop its work.
+// New returns a host. A request ends with the context of its call, which the program passes to net.Send, and with
+// the context of the host, which belongs to the application.
 func New(ctx context.Context, opts Options) *Host {
 	opts = opts.withDefaults()
 	base := newTransport(func(ip netip.Addr) bool { return forbiddenAddress(ip, opts.AllowPrivateNetworks) })
@@ -265,11 +263,21 @@ func New(ctx context.Context, opts Options) *Host {
 
 // Funcs returns the functions of package lib/net for an instance.
 func (h *Host) Funcs(b Binding) gostrict.Funcs {
-	if b.Resolve == nil || b.Complete == nil {
-		panic("nethost: a binding needs Resolve and Complete")
+	if b.Resolve == nil {
+		panic("nethost: a binding needs Resolve")
+	}
+	if b.Failures == nil {
+		b.Failures = &failureMap{}
 	}
 	funcs := net.Host()
 	funcs[SendFunc] = func(args []any) []any { return h.send(b, args) }
+	funcs[LastFailureFunc] = func(args []any) []any {
+		f, err := gostrict.ToNeutral(b.Failures.Failure(args[0].(string)))
+		if err != nil {
+			gostrict.Abort(fmt.Errorf("net.LastFailure: %w", err))
+		}
+		return []any{f}
+	}
 	funcs[ValueFunc] = func(args []any) []any {
 		v, ok := h.values(b, args[0].(string))[args[1].(string)]
 		return []any{v, ok}
@@ -299,191 +307,96 @@ func (h *Host) values(b Binding, name string) map[string]string {
 	return conn.Values
 }
 
-// call is a single net.Send from its acceptance until its end.
-type call struct {
-	host    *Host
-	binding Binding
-	name    string
-	done    gostrict.Detached
-	jobs    *taskhost.Jobs
-	id      task.ID
-	plan    prepared
-	// claimed is set by the first of start, drop and the end of the call of net.Send.
-	claimed atomic.Bool
+// ContextOf returns the context of the host, which the neutral value of a context of package std/context refers to,
+// e.g. the first argument of a function, which waits.
+func ContextOf(v any) context.Context {
+	ref, _ := v.(js.Ref)
+	return gscontext.Unwrap(gscontext.Context{}.HostFromRef(ref).(gscontext.Context))
 }
 
-// send never starts more than [Options.MaxOpen] requests. A refused request ends like any other, but its end needs a
-// goroutine, too, so a program, which refuses to stop, is aborted at twice the limit.
+// send is net.Send: it sends the request on the goroutine of the program and returns its result, when it has ended.
 func (h *Host) send(b Binding, args []any) []any {
-	name := args[0].(string)
+	ctx := ContextOf(args[0])
+	name := args[1].(string)
 	var req net.Request
-	if err := gostrict.FromNeutral(args[1], &req); err != nil {
+	if err := gostrict.FromNeutral(args[2], &req); err != nil {
 		gostrict.Abort(fmt.Errorf("net.Send: %w", err))
 	}
-	done, err := gostrict.Detach(args[2].(gostrict.Callback))
+	res, failure := h.Send(ctx, b, name, req)
+	b.Failures.SetFailure(name, failure)
+	if failure.Outcome != "" {
+		res = net.Result{}
+	}
+	v, err := gostrict.ToNeutral(res)
 	if err != nil {
 		gostrict.Abort(fmt.Errorf("net.Send: %w", err))
 	}
-	if int(h.open.Add(1)) > 2*h.opts.MaxOpen {
-		h.open.Add(-1)
-		gostrict.Abort(errors.New("net.Send: too many open requests"))
+	if failure.Outcome != "" {
+		return []any{v, errors.New(failure.Reason)}
 	}
+	return []any{v, nil}
+}
 
-	c := &call{host: h, binding: b, name: name, done: done}
-	defer func() {
-		// the program is aborted, so its request is the same as dropped
-		if v := recover(); v != nil {
-			if c.claimed.CompareAndSwap(false, true) {
-				c.abandon(reasonDropped)
-			}
-			panic(v)
-		}
-	}()
-
-	started := true
-	if b.Jobs != nil {
-		c.jobs = b.Jobs()
-	}
-	if c.jobs != nil {
-		c.id, started = c.jobs.Start(h.opts.MaxOpenPerWindow)
-		if !started {
-			c.jobs = nil
-		}
-	}
+// Send sends the request over the connection of the binding and waits for its end, which comes at the latest with the
+// end of ctx: a request, which was not sent then, fails with [net.OutcomeFailed], one, which was sent, with
+// [net.OutcomeUnknown], and the reason is the text of the cause of ctx, see [context.Cause]. A context, which has
+// already ended, sends nothing. The failure is zero, if the server answered with a status of 2xx. Send never starts more
+// than [Options.MaxOpen] requests.
+func (h *Host) Send(ctx context.Context, b Binding, name string, req net.Request) (net.Result, net.Failure) {
+	h.open.Add(1)
+	defer h.open.Add(-1)
 
 	// the limits come after the connection, so that a refused request is still counted at its endpoint
-	c.plan = h.prepare(b, name, req)
+	plan := h.prepare(b, name, req)
 	switch {
-	case c.plan.refused:
-	case !started, int(h.open.Load()) > h.opts.MaxOpen:
-		c.plan.refuse(reasonTooMany)
+	case plan.refused:
+	case ctx.Err() != nil:
+		plan.refuse(causeText(ctx))
+	case int(h.open.Load()) > h.opts.MaxOpen:
+		plan.refuse(reasonTooMany)
 	default:
-		h.attach(b, &c.plan)
+		h.attach(b, &plan)
 	}
 
-	if b.Defer == nil {
-		c.start()
-	} else {
-		c.deferTo(b.Defer)
-	}
-	return []any{string(c.id)}
-}
-
-// deferToken is only reachable through the functions of a deferred call, so the garbage collector finds a binding,
-// which has lost them. It holds a pointer, because a cleanup is unreliable for the tiny allocations of pointer free
-// objects.
-type deferToken struct {
-	call *call
-}
-
-func (c *call) deferTo(fn func(start, drop func())) {
-	token := &deferToken{call: c}
-	runtime.AddCleanup(token, (*call).forgotten, c)
-	fn(func() { token.call.start() }, func() { token.call.drop() })
-}
-
-func (c *call) forgotten() {
-	if c.claimed.CompareAndSwap(false, true) {
-		slog.Error("a deferred request was neither started nor dropped", "connection", c.name)
-		c.abandon(reasonDropped)
-	}
-}
-
-// claim tells, whether this is the first decision about the deferred call. A second one is a defect of the binding,
-// which must not end a request twice.
-func (c *call) claim(action string) bool {
-	if c.claimed.CompareAndSwap(false, true) {
-		return true
-	}
-	slog.Error("a deferred request was decided twice", "connection", c.name, "action", action)
-	return false
-}
-
-// start runs the request on a goroutine of its own, because the caller may hold a transaction or a window.
-func (c *call) start() {
-	if c.claim("start") {
-		go c.run()
-	}
-}
-
-func (c *call) drop() {
-	if c.claim("drop") {
-		c.abandon(reasonDropped)
-	}
-}
-
-// abandon ends the request without its function done and without an observation.
-func (c *call) abandon(failure string) {
-	c.plan.discardSink()
-	c.finish(failure)
-}
-
-// finish frees the place of the request before its window hears about the end, so that a window, which reacts with the
-// next request, never finds its own place still taken.
-func (c *call) finish(failure string) {
-	c.host.open.Add(-1)
-	if c.jobs != nil {
-		c.jobs.Finish(c.id, failure)
-	}
-}
-
-// run sends the request or delivers its refusal and runs the end of the request.
-func (c *call) run() {
-	e := c.exchange()
-	// also after a complete answer, because what done would write belongs to something, which is gone now
-	if c.plan.cancelled() {
-		c.abandon(reasonCancelled)
-		return
-	}
-	// a request, which the end of the server has cut off, says nothing about the network
-	if c.host.ctx.Err() == nil {
-		c.observe(e)
-	}
-	secrets := c.plan.conn.Secrets
-	failure := c.host.complete(c.binding, c.done, scrubResult(e.result, secrets))
-	c.finish(scrub(failure, secrets))
-}
-
-func (c *call) exchange() ending {
+	var e ending
 	switch {
-	case c.plan.refused:
-		return ending{result: c.plan.failed, class: NotSent, end: time.Now()}
-	case c.plan.cancelled():
-		return ending{}
+	case plan.refused:
+		e = ending{failure: plan.failed, class: NotSent, end: time.Now()}
+	case plan.cancelled():
+		plan.discardSink()
+		return net.Result{}, net.Failure{Outcome: net.OutcomeFailed, Reason: reasonCancelled}
+	default:
+		e = h.do(ctx, &plan)
 	}
-	return c.host.do(&c.plan)
+	// a request, which the end of the server or of its connection has cut off, says nothing about the network
+	if h.ctx.Err() == nil && !plan.cancelled() {
+		observe(b, name, &plan, e)
+	}
+	secrets := plan.conn.Secrets
+	f := e.failure
+	f.Reason = scrub(f.Reason, secrets)
+	return scrubResult(e.result, secrets), f
 }
 
-func (c *call) observe(e ending) {
-	if c.binding.Observe == nil {
+// causeText is the reason of a request, which the end of the context of its call has ended.
+func causeText(ctx context.Context) string {
+	if cause := context.Cause(ctx); cause != nil {
+		return cause.Error()
+	}
+	return "the call has ended"
+}
+
+func observe(b Binding, name string, plan *prepared, e ending) {
+	if b.Observe == nil {
 		return
 	}
 	defer func() {
 		if v := recover(); v != nil {
-			slog.Error("the observation of a request has failed", "connection", c.name, "panic", v)
+			slog.Error("the observation of a request has failed", "connection", name, "panic", v)
 		}
 	}()
-	c.binding.Observe(Observation{
-		Connection: c.name, Method: c.plan.method, Route: c.plan.route,
+	b.Observe(Observation{
+		Connection: name, Method: plan.method, Route: plan.route,
 		Class: e.class, Status: e.status, End: e.end, Duration: e.duration,
 	})
-}
-
-func (h *Host) complete(b Binding, done gostrict.Detached, res net.Result) (failure string) {
-	defer func() {
-		if v := recover(); v != nil {
-			slog.Error("the end of a request of a program has failed", "panic", v)
-			failure = "the job has failed"
-		}
-	}()
-	arg, err := gostrict.ToNeutral(res)
-	if err != nil {
-		return err.Error()
-	}
-	ctx, cancel := context.WithTimeout(h.ctx, h.opts.CompleteTimeout)
-	defer cancel()
-	if err := b.Complete(ctx, done, []any{arg}); err != nil {
-		return err.Error()
-	}
-	return ""
 }

@@ -9,7 +9,6 @@ import (
 	"go.wdy.de/nago/pkg/gostrict/lib/ui/sheet"
 	"go.wdy.de/nago/pkg/gostrict/std/js"
 	"go.wdy.de/nago/pkg/gostrict/std/list"
-	"go.wdy.de/nago/pkg/gostrict/std/task"
 )
 
 // Host implements the functions of this header package natively, e.g. for an engine like goja.
@@ -839,10 +838,6 @@ func Host() gostrict.Funcs {
 			r0 := Now()
 			return []any{float64(r0)}
 		},
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.OnDone": func(args []any) []any {
-			OnDone(Window{ref: args[0].(js.Ref)}, task.ID(args[1].(string)), gostrictFunc50(args[2].(gostrict.Callback)))
-			return nil
-		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Overlay": func(args []any) []any {
 			r0 := Overlay(gostrictFrom1(args[0].(gostrict.Variant)))
 			return []any{r0.ref}
@@ -868,7 +863,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.ParentScaffoldMenuEntry": func(args []any) []any {
-			r0 := ParentScaffoldMenuEntry(Window{ref: args[0].(js.Ref)}, SVG(args[1].(string)), args[2].(string), gostrictFrom51(args[3].([]any))...)
+			r0 := ParentScaffoldMenuEntry(Window{ref: args[0].(js.Ref)}, SVG(args[1].(string)), args[2].(string), gostrictFrom50(args[3].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.PasswordField": func(args []any) []any {
@@ -912,7 +907,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.RadioStateGroup.Observe": func(args []any) []any {
-			RadioStateGroup{ref: args[0].(js.Ref)}.Observe(gostrictFunc52(args[1].(gostrict.Callback)))
+			RadioStateGroup{ref: args[0].(js.Ref)}.Observe(gostrictFunc51(args[1].(gostrict.Callback)))
 			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.RadioStateGroup.SetSelectedIndex": func(args []any) []any {
@@ -960,11 +955,11 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.SegmentedControl": func(args []any) []any {
-			r0 := SegmentedControl(args[0].(string), StringState{ref: args[1].(js.Ref)}, gostrictFrom53(args[2].([]any))...)
+			r0 := SegmentedControl(args[0].(string), StringState{ref: args[1].(js.Ref)}, gostrictFrom52(args[2].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Sheet": func(args []any) []any {
-			r0 := Sheet(args[0].(string), args[1].(int32), args[2].(int32), gostrictFunc54(args[3].(gostrict.Callback)))
+			r0 := Sheet(args[0].(string), args[1].(int32), args[2].(int32), gostrictFunc53(args[3].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.SingleDatePicker": func(args []any) []any {
@@ -1000,7 +995,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Stepper": func(args []any) []any {
-			r0 := Stepper(gostrictFrom55(args[0].([]any))...)
+			r0 := Stepper(gostrictFrom54(args[0].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.StepperStep": func(args []any) []any {
@@ -1016,11 +1011,11 @@ func Host() gostrict.Funcs {
 			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.StringState.Init": func(args []any) []any {
-			r0 := StringState{ref: args[0].(js.Ref)}.Init(gostrictFunc56(args[1].(gostrict.Callback)))
+			r0 := StringState{ref: args[0].(js.Ref)}.Init(gostrictFunc55(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.StringState.Observe": func(args []any) []any {
-			r0 := StringState{ref: args[0].(js.Ref)}.Observe(gostrictFunc57(args[1].(gostrict.Callback)))
+			r0 := StringState{ref: args[0].(js.Ref)}.Observe(gostrictFunc56(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.StringStateOf": func(args []any) []any {
@@ -1108,7 +1103,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBackground.AppendLinearGradient": func(args []any) []any {
-			r0 := TBackground{ref: args[0].(js.Ref)}.AppendLinearGradient(gostrictFrom58(args[1].([]any))...)
+			r0 := TBackground{ref: args[0].(js.Ref)}.AppendLinearGradient(gostrictFrom57(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBackground.BackdropBlur": func(args []any) []any {
@@ -1124,15 +1119,15 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBarChart.Markers": func(args []any) []any {
-			r0 := TBarChart{ref: args[0].(js.Ref)}.Markers(gostrictFrom59(args[1].([]any))...)
+			r0 := TBarChart{ref: args[0].(js.Ref)}.Markers(gostrictFrom58(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBarChart.Series": func(args []any) []any {
-			r0 := TBarChart{ref: args[0].(js.Ref)}.Series(gostrictFrom60(args[1].([]any))...)
+			r0 := TBarChart{ref: args[0].(js.Ref)}.Series(gostrictFrom59(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBarChart.Colors": func(args []any) []any {
-			r0 := TBarChart{ref: args[0].(js.Ref)}.Colors(gostrictFrom58(args[1].([]any))...)
+			r0 := TBarChart{ref: args[0].(js.Ref)}.Colors(gostrictFrom57(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBox.Padding": func(args []any) []any {
@@ -1148,7 +1143,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBox.WithFrame": func(args []any) []any {
-			r0 := TBox{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TBox{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBox.FullWidth": func(args []any) []any {
@@ -1156,7 +1151,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBox.Font": func(args []any) []any {
-			r0 := TBox{ref: args[0].(js.Ref)}.Font(gostrictFrom62(args[1].([]any)))
+			r0 := TBox{ref: args[0].(js.Ref)}.Font(gostrictFrom61(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TBox.Border": func(args []any) []any {
@@ -1224,7 +1219,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TButton.Font": func(args []any) []any {
-			r0 := TButton{ref: args[0].(js.Ref)}.Font(gostrictFrom62(args[1].([]any)))
+			r0 := TButton{ref: args[0].(js.Ref)}.Font(gostrictFrom61(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TButton.AccessibilityLabel": func(args []any) []any {
@@ -1300,27 +1295,27 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarEvent.FromOffset": func(args []any) []any {
-			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.FromOffset(gostrictFrom63(args[1].([]any)))
+			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.FromOffset(gostrictFrom62(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarEvent.ToOffset": func(args []any) []any {
-			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.ToOffset(gostrictFrom63(args[1].([]any)))
+			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.ToOffset(gostrictFrom62(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarEvent.Categories": func(args []any) []any {
-			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.Categories(gostrictFrom64(args[1].([]any))...)
+			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.Categories(gostrictFrom63(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarEvent.Pillar": func(args []any) []any {
-			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.Pillar(gostrictFrom65(args[1].([]any)))
+			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.Pillar(gostrictFrom64(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarEvent.Lane": func(args []any) []any {
-			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.Lane(gostrictFrom66(args[1].([]any)))
+			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.Lane(gostrictFrom65(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarEvent.Chips": func(args []any) []any {
-			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.Chips(gostrictFrom67(args[1].([]any))...)
+			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.Chips(gostrictFrom66(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarEvent.Organiser": func(args []any) []any {
@@ -1336,7 +1331,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarEvent.Render": func(args []any) []any {
-			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.Render(gostrictFunc68(args[1].(gostrict.Callback)))
+			r0 := TCalendarEvent{ref: args[0].(js.Ref)}.Render(gostrictFunc67(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarViewPort.From": func(args []any) []any {
@@ -1348,7 +1343,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarViewPort.Columns": func(args []any) []any {
-			r0 := TCalendarViewPort{ref: args[0].(js.Ref)}.Columns(gostrictFrom69(args[1].([]any))...)
+			r0 := TCalendarViewPort{ref: args[0].(js.Ref)}.Columns(gostrictFrom68(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCalendarViewPort.LaneWidth": func(args []any) []any {
@@ -1440,7 +1435,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCheckboxField.WithFrame": func(args []any) []any {
-			r0 := TCheckboxField{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TCheckboxField{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TCheckboxField.Border": func(args []any) []any {
@@ -1624,7 +1619,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataView.Action": func(args []any) []any {
-			r0 := TDataView{ref: args[0].(js.Ref)}.Action(gostrictFunc70(args[1].(gostrict.Callback)))
+			r0 := TDataView{ref: args[0].(js.Ref)}.Action(gostrictFunc69(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataView.NextActionIndicator": func(args []any) []any {
@@ -1636,7 +1631,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataView.CreateOptions": func(args []any) []any {
-			r0 := TDataView{ref: args[0].(js.Ref)}.CreateOptions(gostrictFrom71(args[1].([]any))...)
+			r0 := TDataView{ref: args[0].(js.Ref)}.CreateOptions(gostrictFrom70(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataView.CreateActionView": func(args []any) []any {
@@ -1648,11 +1643,11 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataView.SelectOptions": func(args []any) []any {
-			r0 := TDataView{ref: args[0].(js.Ref)}.SelectOptions(gostrictFrom72(args[1].([]any))...)
+			r0 := TDataView{ref: args[0].(js.Ref)}.SelectOptions(gostrictFrom71(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataView.SelectionChanged": func(args []any) []any {
-			r0 := TDataView{ref: args[0].(js.Ref)}.SelectionChanged(gostrictFunc73(args[1].(gostrict.Callback)))
+			r0 := TDataView{ref: args[0].(js.Ref)}.SelectionChanged(gostrictFunc72(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataView.Style": func(args []any) []any {
@@ -1700,7 +1695,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataViewField.Comparator": func(args []any) []any {
-			r0 := TDataViewField{ref: args[0].(js.Ref)}.Comparator(gostrictFunc74(args[1].(gostrict.Callback)))
+			r0 := TDataViewField{ref: args[0].(js.Ref)}.Comparator(gostrictFunc73(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataViewField.MinSize": func(args []any) []any {
@@ -1708,7 +1703,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataViewSelectOption.Visible": func(args []any) []any {
-			r0 := TDataViewSelectOption{ref: args[0].(js.Ref)}.Visible(gostrictFunc75(args[1].(gostrict.Callback)))
+			r0 := TDataViewSelectOption{ref: args[0].(js.Ref)}.Visible(gostrictFunc74(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDataViewSelectOption.ConfirmDialog": func(args []any) []any {
@@ -1724,7 +1719,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDatePicker.WithFrame": func(args []any) []any {
-			r0 := TDatePicker{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TDatePicker{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDatePicker.Border": func(args []any) []any {
@@ -1788,7 +1783,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDialog.WithFrame": func(args []any) []any {
-			r0 := TDialog{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TDialog{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDialog.DisableBoxLayout": func(args []any) []any {
@@ -1880,7 +1875,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDocumentPage.Size": func(args []any) []any {
-			r0 := TDocumentPage{ref: args[0].(js.Ref)}.Size(gostrictFrom76(args[1].([]any)))
+			r0 := TDocumentPage{ref: args[0].(js.Ref)}.Size(gostrictFrom75(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDocumentPage.Alignment": func(args []any) []any {
@@ -1900,7 +1895,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDocumentPage.Comment": func(args []any) []any {
-			r0 := TDocumentPage{ref: args[0].(js.Ref)}.Comment(gostrictFrom77(args[1].([]any))...)
+			r0 := TDocumentPage{ref: args[0].(js.Ref)}.Comment(gostrictFrom76(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDocumentPage.Append": func(args []any) []any {
@@ -1968,11 +1963,11 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDragList.OnMove": func(args []any) []any {
-			r0 := TDragList{ref: args[0].(js.Ref)}.OnMove(gostrictFunc78(args[1].(gostrict.Callback)))
+			r0 := TDragList{ref: args[0].(js.Ref)}.OnMove(gostrictFunc77(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDragScope.OnMove": func(args []any) []any {
-			r0 := TDragScope{ref: args[0].(js.Ref)}.OnMove(gostrictFunc78(args[1].(gostrict.Callback)))
+			r0 := TDragScope{ref: args[0].(js.Ref)}.OnMove(gostrictFunc77(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TDropdown.Options": func(args []any) []any {
@@ -2092,7 +2087,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TEditorScreen.LeadingToolWindows": func(args []any) []any {
-			r0 := TEditorScreen{ref: args[0].(js.Ref)}.LeadingToolWindows(gostrictFrom79(args[1].([]any))...)
+			r0 := TEditorScreen{ref: args[0].(js.Ref)}.LeadingToolWindows(gostrictFrom78(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TEditorScreen.TrailingToolWindow": func(args []any) []any {
@@ -2176,7 +2171,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.WithFrame": func(args []any) []any {
-			r0 := TFlowChart{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TFlowChart{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.FullWidth": func(args []any) []any {
@@ -2184,7 +2179,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.Background": func(args []any) []any {
-			r0 := TFlowChart{ref: args[0].(js.Ref)}.Background(gostrictFrom80(args[1].([]any)))
+			r0 := TFlowChart{ref: args[0].(js.Ref)}.Background(gostrictFrom79(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.NodesDraggable": func(args []any) []any {
@@ -2208,7 +2203,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.CustomContents": func(args []any) []any {
-			r0 := TFlowChart{ref: args[0].(js.Ref)}.CustomContents(gostrictFrom81(args[1].([]any))...)
+			r0 := TFlowChart{ref: args[0].(js.Ref)}.CustomContents(gostrictFrom80(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.AppendCustomContent": func(args []any) []any {
@@ -2224,7 +2219,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.Toolbar": func(args []any) []any {
-			r0 := TFlowChart{ref: args[0].(js.Ref)}.Toolbar(gostrictFrom82(args[1].([]any)))
+			r0 := TFlowChart{ref: args[0].(js.Ref)}.Toolbar(gostrictFrom81(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TFlowChart.Menu": func(args []any) []any {
@@ -2308,7 +2303,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TGrid.Heights": func(args []any) []any {
-			r0 := TGrid{ref: args[0].(js.Ref)}.Heights(gostrictFrom83(args[1].([]any))...)
+			r0 := TGrid{ref: args[0].(js.Ref)}.Heights(gostrictFrom82(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TGrid.Gap": func(args []any) []any {
@@ -2328,7 +2323,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TGrid.Widths": func(args []any) []any {
-			r0 := TGrid{ref: args[0].(js.Ref)}.Widths(gostrictFrom83(args[1].([]any))...)
+			r0 := TGrid{ref: args[0].(js.Ref)}.Widths(gostrictFrom82(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TGrid.BackgroundColor": func(args []any) []any {
@@ -2340,7 +2335,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TGrid.WithFrame": func(args []any) []any {
-			r0 := TGrid{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TGrid{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TGrid.FullWidth": func(args []any) []any {
@@ -2348,7 +2343,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TGrid.Font": func(args []any) []any {
-			r0 := TGrid{ref: args[0].(js.Ref)}.Font(gostrictFrom62(args[1].([]any)))
+			r0 := TGrid{ref: args[0].(js.Ref)}.Font(gostrictFrom61(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TGrid.Border": func(args []any) []any {
@@ -2464,7 +2459,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.THoverGroup.Position": func(args []any) []any {
-			r0 := THoverGroup{ref: args[0].(js.Ref)}.Position(gostrictFrom84(args[1].([]any)))
+			r0 := THoverGroup{ref: args[0].(js.Ref)}.Position(gostrictFrom83(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.THoverGroup.Border": func(args []any) []any {
@@ -2528,7 +2523,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TImage.WithFrame": func(args []any) []any {
-			r0 := TImage{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TImage{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TImage.ObjectFit": func(args []any) []any {
@@ -2548,15 +2543,15 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TLineChart.Series": func(args []any) []any {
-			r0 := TLineChart{ref: args[0].(js.Ref)}.Series(gostrictFrom60(args[1].([]any))...)
+			r0 := TLineChart{ref: args[0].(js.Ref)}.Series(gostrictFrom59(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TLineChart.Colors": func(args []any) []any {
-			r0 := TLineChart{ref: args[0].(js.Ref)}.Colors(gostrictFrom58(args[1].([]any))...)
+			r0 := TLineChart{ref: args[0].(js.Ref)}.Colors(gostrictFrom57(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TLineChart.Markers": func(args []any) []any {
-			r0 := TLineChart{ref: args[0].(js.Ref)}.Markers(gostrictFrom85(args[1].([]any)))
+			r0 := TLineChart{ref: args[0].(js.Ref)}.Markers(gostrictFrom84(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TLineChart.Curve": func(args []any) []any {
@@ -2600,15 +2595,15 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TList.OnEntryClicked": func(args []any) []any {
-			r0 := TList{ref: args[0].(js.Ref)}.OnEntryClicked(gostrictFunc86(args[1].(gostrict.Callback)))
+			r0 := TList{ref: args[0].(js.Ref)}.OnEntryClicked(gostrictFunc85(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TList.OnHighlighted": func(args []any) []any {
-			r0 := TList{ref: args[0].(js.Ref)}.OnHighlighted(gostrictFunc87(args[1].(gostrict.Callback)))
+			r0 := TList{ref: args[0].(js.Ref)}.OnHighlighted(gostrictFunc86(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TList.With": func(args []any) []any {
-			r0 := TList{ref: args[0].(js.Ref)}.With(gostrictFunc88(args[1].(gostrict.Callback)))
+			r0 := TList{ref: args[0].(js.Ref)}.With(gostrictFunc87(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TListEntry.Headline": func(args []any) []any {
@@ -2856,7 +2851,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.WithFrame": func(args []any) []any {
-			r0 := TPasswordField{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TPasswordField{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPasswordField.Visible": func(args []any) []any {
@@ -2928,7 +2923,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPicker.Stringer": func(args []any) []any {
-			r0 := TPicker{ref: args[0].(js.Ref)}.Stringer(gostrictFunc89(args[1].(gostrict.Callback)))
+			r0 := TPicker{ref: args[0].(js.Ref)}.Stringer(gostrictFunc88(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPicker.ItemRenderer": func(args []any) []any {
@@ -2936,11 +2931,11 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPicker.ItemPickedRenderer": func(args []any) []any {
-			r0 := TPicker{ref: args[0].(js.Ref)}.ItemPickedRenderer(gostrictFunc90(args[1].(gostrict.Callback)))
+			r0 := TPicker{ref: args[0].(js.Ref)}.ItemPickedRenderer(gostrictFunc89(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPicker.ItemRenderer2": func(args []any) []any {
-			r0 := TPicker{ref: args[0].(js.Ref)}.ItemRenderer2(gostrictFunc91(args[1].(gostrict.Callback)))
+			r0 := TPicker{ref: args[0].(js.Ref)}.ItemRenderer2(gostrictFunc90(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPicker.Padding": func(args []any) []any {
@@ -2952,7 +2947,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPicker.WithFrame": func(args []any) []any {
-			r0 := TPicker{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TPicker{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPicker.Border": func(args []any) []any {
@@ -2984,7 +2979,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPickerButton.WithFrame": func(args []any) []any {
-			r0 := TPickerButton{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TPickerButton{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPickerButton.Border": func(args []any) []any {
@@ -3000,11 +2995,11 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPieChart.Series": func(args []any) []any {
-			r0 := TPieChart{ref: args[0].(js.Ref)}.Series(gostrictFrom60(args[1].([]any))...)
+			r0 := TPieChart{ref: args[0].(js.Ref)}.Series(gostrictFrom59(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPieChart.Colors": func(args []any) []any {
-			r0 := TPieChart{ref: args[0].(js.Ref)}.Colors(gostrictFrom58(args[1].([]any))...)
+			r0 := TPieChart{ref: args[0].(js.Ref)}.Colors(gostrictFrom57(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TPieChart.ShowAsDonut": func(args []any) []any {
@@ -3136,7 +3131,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TScaffold.Menu": func(args []any) []any {
-			r0 := TScaffold{ref: args[0].(js.Ref)}.Menu(gostrictFrom51(args[1].([]any))...)
+			r0 := TScaffold{ref: args[0].(js.Ref)}.Menu(gostrictFrom50(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TScaffold.BottomView": func(args []any) []any {
@@ -3172,7 +3167,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TScrollView.Position": func(args []any) []any {
-			r0 := TScrollView{ref: args[0].(js.Ref)}.Position(gostrictFrom84(args[1].([]any)))
+			r0 := TScrollView{ref: args[0].(js.Ref)}.Position(gostrictFrom83(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TScrollView.ScrollToView": func(args []any) []any {
@@ -3212,7 +3207,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TSegmentedControl.Append": func(args []any) []any {
-			r0 := TSegmentedControl{ref: args[0].(js.Ref)}.Append(gostrictFrom53(args[1].([]any))...)
+			r0 := TSegmentedControl{ref: args[0].(js.Ref)}.Append(gostrictFrom52(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TSegmentedControl.SupportingText": func(args []any) []any {
@@ -3240,7 +3235,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TSheet.OnEdit": func(args []any) []any {
-			r0 := TSheet{ref: args[0].(js.Ref)}.OnEdit(gostrictFunc92(args[1].(gostrict.Callback)))
+			r0 := TSheet{ref: args[0].(js.Ref)}.OnEdit(gostrictFunc91(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TSlider.Value": func(args []any) []any {
@@ -3292,7 +3287,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TSliderRangeSlider.Value": func(args []any) []any {
-			r0 := TSliderRangeSlider{ref: args[0].(js.Ref)}.Value(gostrictFrom93(args[1].([]any)))
+			r0 := TSliderRangeSlider{ref: args[0].(js.Ref)}.Value(gostrictFrom92(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TSliderRangeSlider.SupportingText": func(args []any) []any {
@@ -3384,11 +3379,11 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.Responsive": func(args []any) []any {
-			r0 := TStack{ref: args[0].(js.Ref)}.Responsive(gostrictFunc94(args[1].(gostrict.Callback)))
+			r0 := TStack{ref: args[0].(js.Ref)}.Responsive(gostrictFunc93(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.With": func(args []any) []any {
-			r0 := TStack{ref: args[0].(js.Ref)}.With(gostrictFunc95(args[1].(gostrict.Callback)))
+			r0 := TStack{ref: args[0].(js.Ref)}.With(gostrictFunc94(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.NoClip": func(args []any) []any {
@@ -3396,7 +3391,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.Font": func(args []any) []any {
-			r0 := TStack{ref: args[0].(js.Ref)}.Font(gostrictFrom62(args[1].([]any)))
+			r0 := TStack{ref: args[0].(js.Ref)}.Font(gostrictFrom61(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.AccessibilityLabel": func(args []any) []any {
@@ -3472,7 +3467,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.WithFrame": func(args []any) []any {
-			r0 := TStack{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TStack{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.Gap": func(args []any) []any {
@@ -3516,7 +3511,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.Position": func(args []any) []any {
-			r0 := TStack{ref: args[0].(js.Ref)}.Position(gostrictFrom84(args[1].([]any)))
+			r0 := TStack{ref: args[0].(js.Ref)}.Position(gostrictFrom83(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.Animation": func(args []any) []any {
@@ -3524,23 +3519,23 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.Transformation": func(args []any) []any {
-			r0 := TStack{ref: args[0].(js.Ref)}.Transformation(gostrictFrom96(args[1].([]any)))
+			r0 := TStack{ref: args[0].(js.Ref)}.Transformation(gostrictFrom95(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.Outline": func(args []any) []any {
-			r0 := TStack{ref: args[0].(js.Ref)}.Outline(gostrictFrom97(args[1].([]any)))
+			r0 := TStack{ref: args[0].(js.Ref)}.Outline(gostrictFrom96(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.HoveredOutline": func(args []any) []any {
-			r0 := TStack{ref: args[0].(js.Ref)}.HoveredOutline(gostrictFrom97(args[1].([]any)))
+			r0 := TStack{ref: args[0].(js.Ref)}.HoveredOutline(gostrictFrom96(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.PressedOutline": func(args []any) []any {
-			r0 := TStack{ref: args[0].(js.Ref)}.PressedOutline(gostrictFrom97(args[1].([]any)))
+			r0 := TStack{ref: args[0].(js.Ref)}.PressedOutline(gostrictFrom96(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.FocusedOutline": func(args []any) []any {
-			r0 := TStack{ref: args[0].(js.Ref)}.FocusedOutline(gostrictFrom97(args[1].([]any)))
+			r0 := TStack{ref: args[0].(js.Ref)}.FocusedOutline(gostrictFrom96(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStack.Layout": func(args []any) []any {
@@ -3560,7 +3555,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStepper.Steps": func(args []any) []any {
-			r0 := TStepper{ref: args[0].(js.Ref)}.Steps(gostrictFrom55(args[1].([]any))...)
+			r0 := TStepper{ref: args[0].(js.Ref)}.Steps(gostrictFrom54(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TStepper.SimpleTextPattern": func(args []any) []any {
@@ -3616,7 +3611,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TSwitcher.With": func(args []any) []any {
-			r0 := TSwitcher{ref: args[0].(js.Ref)}.With(gostrictFunc98(args[1].(gostrict.Callback)))
+			r0 := TSwitcher{ref: args[0].(js.Ref)}.With(gostrictFunc97(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TSwitcher.Layout": func(args []any) []any {
@@ -3648,7 +3643,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTable.Columns": func(args []any) []any {
-			r0 := TTable{ref: args[0].(js.Ref)}.Columns(gostrictFrom99(args[1].([]any))...)
+			r0 := TTable{ref: args[0].(js.Ref)}.Columns(gostrictFrom98(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTable.BackgroundColor": func(args []any) []any {
@@ -3672,7 +3667,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTable.Rows": func(args []any) []any {
-			r0 := TTable{ref: args[0].(js.Ref)}.Rows(gostrictFrom100(args[1].([]any))...)
+			r0 := TTable{ref: args[0].(js.Ref)}.Rows(gostrictFrom99(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTable.CellPadding": func(args []any) []any {
@@ -3760,7 +3755,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTableRow.Append": func(args []any) []any {
-			r0 := TTableRow{ref: args[0].(js.Ref)}.Append(gostrictFrom101(args[1].([]any))...)
+			r0 := TTableRow{ref: args[0].(js.Ref)}.Append(gostrictFrom100(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTableRow.Action": func(args []any) []any {
@@ -3804,7 +3799,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTabs.Position": func(args []any) []any {
-			r0 := TTabs{ref: args[0].(js.Ref)}.Position(gostrictFrom84(args[1].([]any)))
+			r0 := TTabs{ref: args[0].(js.Ref)}.Position(gostrictFrom83(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTabsPage.Icon": func(args []any) []any {
@@ -3820,7 +3815,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTagsColoredTextPill.WithFrame": func(args []any) []any {
-			r0 := TTagsColoredTextPill{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TTagsColoredTextPill{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTagsColoredTextPill.Frame": func(args []any) []any {
@@ -3860,7 +3855,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TText.WithFrame": func(args []any) []any {
-			r0 := TText{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TText{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TText.FullWidth": func(args []any) []any {
@@ -3908,7 +3903,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TText.Font": func(args []any) []any {
-			r0 := TText{ref: args[0].(js.Ref)}.Font(gostrictFrom62(args[1].([]any)))
+			r0 := TText{ref: args[0].(js.Ref)}.Font(gostrictFrom61(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TText.Color": func(args []any) []any {
@@ -3996,7 +3991,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTextField.WithFrame": func(args []any) []any {
-			r0 := TTextField{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TTextField{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTextField.FullWidth": func(args []any) []any {
@@ -4076,7 +4071,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTextLayout.Font": func(args []any) []any {
-			r0 := TTextLayout{ref: args[0].(js.Ref)}.Font(gostrictFrom62(args[1].([]any)))
+			r0 := TTextLayout{ref: args[0].(js.Ref)}.Font(gostrictFrom61(args[1].([]any)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTextLayout.Frame": func(args []any) []any {
@@ -4084,7 +4079,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTextLayout.WithFrame": func(args []any) []any {
-			r0 := TTextLayout{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TTextLayout{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTextLayout.FullWidth": func(args []any) []any {
@@ -4144,7 +4139,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTimeframePicker.WithFrame": func(args []any) []any {
-			r0 := TTimeframePicker{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TTimeframePicker{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTimeframePicker.Border": func(args []any) []any {
@@ -4188,7 +4183,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTimepickerPicker.WithFrame": func(args []any) []any {
-			r0 := TTimepickerPicker{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TTimepickerPicker{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TTimepickerPicker.Border": func(args []any) []any {
@@ -4276,7 +4271,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TToggleField.WithFrame": func(args []any) []any {
-			r0 := TToggleField{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc61(args[1].(gostrict.Callback)))
+			r0 := TToggleField{ref: args[0].(js.Ref)}.WithFrame(gostrictFunc60(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TToggleField.Border": func(args []any) []any {
@@ -4364,7 +4359,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TWeekCalendar.Append": func(args []any) []any {
-			r0 := TWeekCalendar{ref: args[0].(js.Ref)}.Append(gostrictFrom102(args[1].([]any))...)
+			r0 := TWeekCalendar{ref: args[0].(js.Ref)}.Append(gostrictFrom101(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TWeekCalendar.Range": func(args []any) []any {
@@ -4396,15 +4391,15 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TWeekCalendar.OnClick": func(args []any) []any {
-			r0 := TWeekCalendar{ref: args[0].(js.Ref)}.OnClick(gostrictFunc103(args[1].(gostrict.Callback)))
+			r0 := TWeekCalendar{ref: args[0].(js.Ref)}.OnClick(gostrictFunc102(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TWeekCalendar.OnSelect": func(args []any) []any {
-			r0 := TWeekCalendar{ref: args[0].(js.Ref)}.OnSelect(gostrictFunc104(args[1].(gostrict.Callback)))
+			r0 := TWeekCalendar{ref: args[0].(js.Ref)}.OnSelect(gostrictFunc103(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TWeekCalendar.OnMove": func(args []any) []any {
-			r0 := TWeekCalendar{ref: args[0].(js.Ref)}.OnMove(gostrictFunc105(args[1].(gostrict.Callback)))
+			r0 := TWeekCalendar{ref: args[0].(js.Ref)}.OnMove(gostrictFunc104(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TWindowTitle.Title": func(args []any) []any {
@@ -4412,7 +4407,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Table": func(args []any) []any {
-			r0 := Table(gostrictFrom99(args[0].([]any))...)
+			r0 := Table(gostrictFrom98(args[0].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TableCell": func(args []any) []any {
@@ -4424,11 +4419,11 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TableRow": func(args []any) []any {
-			r0 := TableRow(gostrictFrom101(args[0].([]any))...)
+			r0 := TableRow(gostrictFrom100(args[0].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Tabs": func(args []any) []any {
-			r0 := Tabs(gostrictFrom106(args[0].([]any))...)
+			r0 := Tabs(gostrictFrom105(args[0].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TabsPage": func(args []any) []any {
@@ -4497,18 +4492,18 @@ func Host() gostrict.Funcs {
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TimeFrameState.Get": func(args []any) []any {
 			r0 := TimeFrameState{ref: args[0].(js.Ref)}.Get()
-			return []any{gostrictTo107(r0)}
+			return []any{gostrictTo106(r0)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TimeFrameState.Set": func(args []any) []any {
-			TimeFrameState{ref: args[0].(js.Ref)}.Set(gostrictFrom107(args[1].([]any)))
+			TimeFrameState{ref: args[0].(js.Ref)}.Set(gostrictFrom106(args[1].([]any)))
 			return nil
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TimeFrameState.Init": func(args []any) []any {
-			r0 := TimeFrameState{ref: args[0].(js.Ref)}.Init(gostrictFunc108(args[1].(gostrict.Callback)))
+			r0 := TimeFrameState{ref: args[0].(js.Ref)}.Init(gostrictFunc107(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TimeFrameState.Observe": func(args []any) []any {
-			r0 := TimeFrameState{ref: args[0].(js.Ref)}.Observe(gostrictFunc109(args[1].(gostrict.Callback)))
+			r0 := TimeFrameState{ref: args[0].(js.Ref)}.Observe(gostrictFunc108(args[1].(gostrict.Callback)))
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TimeFrameStateOf": func(args []any) []any {
@@ -4580,7 +4575,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.ViewThatMatches": func(args []any) []any {
-			r0 := ViewThatMatches(Window{ref: args[0].(js.Ref)}, gostrictFrom110(args[1].([]any))...)
+			r0 := ViewThatMatches(Window{ref: args[0].(js.Ref)}, gostrictFrom109(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.WebView": func(args []any) []any {
@@ -4588,7 +4583,7 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.WeekCalendar": func(args []any) []any {
-			r0 := WeekCalendar(args[0].(string), gostrictFrom111(args[1].([]any))...)
+			r0 := WeekCalendar(args[0].(string), gostrictFrom110(args[1].([]any))...)
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.WindowTitle": func(args []any) []any {
@@ -4596,97 +4591,97 @@ func Host() gostrict.Funcs {
 			return []any{r0.ref}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.BodyLarge": func(args []any) []any {
-			return []any{gostrictTo62(BodyLarge)}
+			return []any{gostrictTo61(BodyLarge)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.BodyMedium": func(args []any) []any {
-			return []any{gostrictTo62(BodyMedium)}
+			return []any{gostrictTo61(BodyMedium)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.BodySmall": func(args []any) []any {
-			return []any{gostrictTo62(BodySmall)}
+			return []any{gostrictTo61(BodySmall)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.DisplayLarge": func(args []any) []any {
-			return []any{gostrictTo62(DisplayLarge)}
+			return []any{gostrictTo61(DisplayLarge)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.DisplayMedium": func(args []any) []any {
-			return []any{gostrictTo62(DisplayMedium)}
+			return []any{gostrictTo61(DisplayMedium)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.DisplaySmall": func(args []any) []any {
-			return []any{gostrictTo62(DisplaySmall)}
+			return []any{gostrictTo61(DisplaySmall)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.DocumentDinA4": func(args []any) []any {
-			return []any{gostrictTo76(DocumentDinA4)}
+			return []any{gostrictTo75(DocumentDinA4)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Full": func(args []any) []any {
 			return []any{string(Full)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.HeadlineLarge": func(args []any) []any {
-			return []any{gostrictTo62(HeadlineLarge)}
+			return []any{gostrictTo61(HeadlineLarge)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.HeadlineMedium": func(args []any) []any {
-			return []any{gostrictTo62(HeadlineMedium)}
+			return []any{gostrictTo61(HeadlineMedium)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.HeadlineSmall": func(args []any) []any {
-			return []any{gostrictTo62(HeadlineSmall)}
+			return []any{gostrictTo61(HeadlineSmall)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.LabelLarge": func(args []any) []any {
-			return []any{gostrictTo62(LabelLarge)}
+			return []any{gostrictTo61(LabelLarge)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.LabelMedium": func(args []any) []any {
-			return []any{gostrictTo62(LabelMedium)}
+			return []any{gostrictTo61(LabelMedium)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.LabelSmall": func(args []any) []any {
-			return []any{gostrictTo62(LabelSmall)}
+			return []any{gostrictTo61(LabelSmall)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Large": func(args []any) []any {
-			return []any{gostrictTo62(Large)}
+			return []any{gostrictTo61(Large)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoBoldLarge": func(args []any) []any {
-			return []any{gostrictTo62(MonoBoldLarge)}
+			return []any{gostrictTo61(MonoBoldLarge)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoBoldMedium": func(args []any) []any {
-			return []any{gostrictTo62(MonoBoldMedium)}
+			return []any{gostrictTo61(MonoBoldMedium)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoBoldSmall": func(args []any) []any {
-			return []any{gostrictTo62(MonoBoldSmall)}
+			return []any{gostrictTo61(MonoBoldSmall)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoItalicLarge": func(args []any) []any {
-			return []any{gostrictTo62(MonoItalicLarge)}
+			return []any{gostrictTo61(MonoItalicLarge)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoItalicMedium": func(args []any) []any {
-			return []any{gostrictTo62(MonoItalicMedium)}
+			return []any{gostrictTo61(MonoItalicMedium)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoItalicSmall": func(args []any) []any {
-			return []any{gostrictTo62(MonoItalicSmall)}
+			return []any{gostrictTo61(MonoItalicSmall)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoLarge": func(args []any) []any {
-			return []any{gostrictTo62(MonoLarge)}
+			return []any{gostrictTo61(MonoLarge)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoMedium": func(args []any) []any {
-			return []any{gostrictTo62(MonoMedium)}
+			return []any{gostrictTo61(MonoMedium)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoSmall": func(args []any) []any {
-			return []any{gostrictTo62(MonoSmall)}
+			return []any{gostrictTo61(MonoSmall)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Monospace": func(args []any) []any {
-			return []any{gostrictTo62(Monospace)}
+			return []any{gostrictTo61(Monospace)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Small": func(args []any) []any {
-			return []any{gostrictTo62(Small)}
+			return []any{gostrictTo61(Small)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.SubTitle": func(args []any) []any {
-			return []any{gostrictTo62(SubTitle)}
+			return []any{gostrictTo61(SubTitle)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Title": func(args []any) []any {
-			return []any{gostrictTo62(Title)}
+			return []any{gostrictTo61(Title)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TitleLarge": func(args []any) []any {
-			return []any{gostrictTo62(TitleLarge)}
+			return []any{gostrictTo61(TitleLarge)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TitleMedium": func(args []any) []any {
-			return []any{gostrictTo62(TitleMedium)}
+			return []any{gostrictTo61(TitleMedium)}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.TitleSmall": func(args []any) []any {
-			return []any{gostrictTo62(TitleSmall)}
+			return []any{gostrictTo61(TitleSmall)}
 		},
 	}
 }
@@ -4694,37 +4689,37 @@ func Host() gostrict.Funcs {
 // HostVars returns the values of the variables of this header package, which their bindings must equal.
 func HostVars() map[string]any {
 	return map[string]any{
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.BodyLarge":        gostrictTo62(BodyLarge),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.BodyMedium":       gostrictTo62(BodyMedium),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.BodySmall":        gostrictTo62(BodySmall),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.DisplayLarge":     gostrictTo62(DisplayLarge),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.DisplayMedium":    gostrictTo62(DisplayMedium),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.DisplaySmall":     gostrictTo62(DisplaySmall),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.DocumentDinA4":    gostrictTo76(DocumentDinA4),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.BodyLarge":        gostrictTo61(BodyLarge),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.BodyMedium":       gostrictTo61(BodyMedium),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.BodySmall":        gostrictTo61(BodySmall),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.DisplayLarge":     gostrictTo61(DisplayLarge),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.DisplayMedium":    gostrictTo61(DisplayMedium),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.DisplaySmall":     gostrictTo61(DisplaySmall),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.DocumentDinA4":    gostrictTo75(DocumentDinA4),
 		"go.wdy.de/nago/pkg/gostrict/lib/ui.Full":             string(Full),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.HeadlineLarge":    gostrictTo62(HeadlineLarge),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.HeadlineMedium":   gostrictTo62(HeadlineMedium),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.HeadlineSmall":    gostrictTo62(HeadlineSmall),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.LabelLarge":       gostrictTo62(LabelLarge),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.LabelMedium":      gostrictTo62(LabelMedium),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.LabelSmall":       gostrictTo62(LabelSmall),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.Large":            gostrictTo62(Large),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoBoldLarge":    gostrictTo62(MonoBoldLarge),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoBoldMedium":   gostrictTo62(MonoBoldMedium),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoBoldSmall":    gostrictTo62(MonoBoldSmall),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoItalicLarge":  gostrictTo62(MonoItalicLarge),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoItalicMedium": gostrictTo62(MonoItalicMedium),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoItalicSmall":  gostrictTo62(MonoItalicSmall),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoLarge":        gostrictTo62(MonoLarge),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoMedium":       gostrictTo62(MonoMedium),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoSmall":        gostrictTo62(MonoSmall),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.Monospace":        gostrictTo62(Monospace),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.Small":            gostrictTo62(Small),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.SubTitle":         gostrictTo62(SubTitle),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.Title":            gostrictTo62(Title),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.TitleLarge":       gostrictTo62(TitleLarge),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.TitleMedium":      gostrictTo62(TitleMedium),
-		"go.wdy.de/nago/pkg/gostrict/lib/ui.TitleSmall":       gostrictTo62(TitleSmall),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.HeadlineLarge":    gostrictTo61(HeadlineLarge),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.HeadlineMedium":   gostrictTo61(HeadlineMedium),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.HeadlineSmall":    gostrictTo61(HeadlineSmall),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.LabelLarge":       gostrictTo61(LabelLarge),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.LabelMedium":      gostrictTo61(LabelMedium),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.LabelSmall":       gostrictTo61(LabelSmall),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.Large":            gostrictTo61(Large),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoBoldLarge":    gostrictTo61(MonoBoldLarge),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoBoldMedium":   gostrictTo61(MonoBoldMedium),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoBoldSmall":    gostrictTo61(MonoBoldSmall),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoItalicLarge":  gostrictTo61(MonoItalicLarge),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoItalicMedium": gostrictTo61(MonoItalicMedium),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoItalicSmall":  gostrictTo61(MonoItalicSmall),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoLarge":        gostrictTo61(MonoLarge),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoMedium":       gostrictTo61(MonoMedium),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.MonoSmall":        gostrictTo61(MonoSmall),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.Monospace":        gostrictTo61(Monospace),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.Small":            gostrictTo61(Small),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.SubTitle":         gostrictTo61(SubTitle),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.Title":            gostrictTo61(Title),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.TitleLarge":       gostrictTo61(TitleLarge),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.TitleMedium":      gostrictTo61(TitleMedium),
+		"go.wdy.de/nago/pkg/gostrict/lib/ui.TitleSmall":       gostrictTo61(TitleSmall),
 	}
 }
 
@@ -6557,11 +6552,11 @@ func gostrictFunc9(cb gostrict.Callback) func(v bool) {
 }
 
 func gostrictFrom10(v []any) Border {
-	return Border{TopLeftRadius: Length(v[0].(string)), TopRightRadius: Length(v[1].(string)), BottomLeftRadius: Length(v[2].(string)), BottomRightRadius: Length(v[3].(string)), LeftWidth: Length(v[4].(string)), TopWidth: Length(v[5].(string)), RightWidth: Length(v[6].(string)), BottomWidth: Length(v[7].(string)), LeftColor: Color(v[8].(string)), TopColor: Color(v[9].(string)), RightColor: Color(v[10].(string)), BottomColor: Color(v[11].(string)), BoxShadow: gostrictFrom112(v[12].([]any)), BorderStyle: BorderStyle(v[13].(int32))}
+	return Border{TopLeftRadius: Length(v[0].(string)), TopRightRadius: Length(v[1].(string)), BottomLeftRadius: Length(v[2].(string)), BottomRightRadius: Length(v[3].(string)), LeftWidth: Length(v[4].(string)), TopWidth: Length(v[5].(string)), RightWidth: Length(v[6].(string)), BottomWidth: Length(v[7].(string)), LeftColor: Color(v[8].(string)), TopColor: Color(v[9].(string)), RightColor: Color(v[10].(string)), BottomColor: Color(v[11].(string)), BoxShadow: gostrictFrom111(v[12].([]any)), BorderStyle: BorderStyle(v[13].(int32))}
 }
 
 func gostrictTo10(x Border) []any {
-	return []any{string(x.TopLeftRadius), string(x.TopRightRadius), string(x.BottomLeftRadius), string(x.BottomRightRadius), string(x.LeftWidth), string(x.TopWidth), string(x.RightWidth), string(x.BottomWidth), string(x.LeftColor), string(x.TopColor), string(x.RightColor), string(x.BottomColor), gostrictTo112(x.BoxShadow), int32(x.BorderStyle)}
+	return []any{string(x.TopLeftRadius), string(x.TopRightRadius), string(x.BottomLeftRadius), string(x.BottomRightRadius), string(x.LeftWidth), string(x.TopWidth), string(x.RightWidth), string(x.BottomWidth), string(x.LeftColor), string(x.TopColor), string(x.RightColor), string(x.BottomColor), gostrictTo111(x.BoxShadow), int32(x.BorderStyle)}
 }
 
 func gostrictFrom11(v []any) []View {
@@ -6591,7 +6586,7 @@ func gostrictTo13(x CalendarColors) []any {
 func gostrictFrom14(v []any) []ChartDataPoint {
 	res := make([]ChartDataPoint, len(v))
 	for i, e := range v {
-		res[i] = gostrictFrom113(e.([]any))
+		res[i] = gostrictFrom112(e.([]any))
 	}
 	return res
 }
@@ -6777,7 +6772,7 @@ func gostrictFrom25(v []any) []TDragItem {
 func gostrictFrom26(v []any) []DropdownOption {
 	res := make([]DropdownOption, len(v))
 	for i, e := range v {
-		res[i] = gostrictFrom114(e.([]any))
+		res[i] = gostrictFrom113(e.([]any))
 	}
 	return res
 }
@@ -6853,19 +6848,19 @@ func gostrictFunc30(cb gostrict.Callback) func(v float64) {
 }
 
 func gostrictFrom31(v []any) FlowchartModel {
-	return FlowchartModel{Nodes: gostrictFrom115(v[0].([]any)), Edges: gostrictFrom116(v[1].([]any))}
+	return FlowchartModel{Nodes: gostrictFrom114(v[0].([]any)), Edges: gostrictFrom115(v[1].([]any))}
 }
 
 func gostrictTo31(x FlowchartModel) []any {
-	return []any{gostrictTo115(x.Nodes), gostrictTo116(x.Edges)}
+	return []any{gostrictTo114(x.Nodes), gostrictTo115(x.Edges)}
 }
 
 func gostrictFrom32(v []any) FlowChartActionData {
-	return FlowChartActionData{Node: gostrictFrom117(v[0].([]any)), Edge: gostrictFrom118(v[1].([]any)), ViewX: v[2].(float64), ViewY: v[3].(float64), PaneX: v[4].(float64), PaneY: v[5].(float64), SelectedNodes: gostrictFrom119(v[6].([]any)), SelectedEdges: gostrictFrom119(v[7].([]any)), RightClick: v[8].(bool)}
+	return FlowChartActionData{Node: gostrictFrom116(v[0].([]any)), Edge: gostrictFrom117(v[1].([]any)), ViewX: v[2].(float64), ViewY: v[3].(float64), PaneX: v[4].(float64), PaneY: v[5].(float64), SelectedNodes: gostrictFrom118(v[6].([]any)), SelectedEdges: gostrictFrom118(v[7].([]any)), RightClick: v[8].(bool)}
 }
 
 func gostrictTo32(x FlowChartActionData) []any {
-	return []any{gostrictTo117(x.Node), gostrictTo118(x.Edge), x.ViewX, x.ViewY, x.PaneX, x.PaneY, gostrictTo119(x.SelectedNodes), gostrictTo119(x.SelectedEdges), x.RightClick}
+	return []any{gostrictTo116(x.Node), gostrictTo117(x.Edge), x.ViewX, x.ViewY, x.PaneX, x.PaneY, gostrictTo118(x.SelectedNodes), gostrictTo118(x.SelectedEdges), x.RightClick}
 }
 
 func gostrictFunc33(cb gostrict.Callback) func() FlowChartActionData {
@@ -6914,7 +6909,7 @@ func gostrictTo35(x FlowchartPoint) []any {
 func gostrictFrom36(v []any) []FlowchartNode {
 	res := make([]FlowchartNode, len(v))
 	for i, e := range v {
-		res[i] = gostrictFrom117(e.([]any))
+		res[i] = gostrictFrom116(e.([]any))
 	}
 	return res
 }
@@ -6922,7 +6917,7 @@ func gostrictFrom36(v []any) []FlowchartNode {
 func gostrictFrom37(v []any) []FlowchartEdge {
 	res := make([]FlowchartEdge, len(v))
 	for i, e := range v {
-		res[i] = gostrictFrom118(e.([]any))
+		res[i] = gostrictFrom117(e.([]any))
 	}
 	return res
 }
@@ -7089,21 +7084,7 @@ func gostrictFunc49(cb gostrict.Callback) func(id NavsplitviewViewID) View {
 	}
 }
 
-func gostrictFunc50(cb gostrict.Callback) func(failure string) {
-	fc, fast := cb.(gostrict.FastCallback)
-	return func(a0 string) {
-		if fast {
-			w := fc.Begin()
-			defer fc.End()
-			w.String(string(a0))
-			_, _ = fc.Invoke()
-			return
-		}
-		_, _ = cb.Call(a0)
-	}
-}
-
-func gostrictFrom51(v []any) []ScaffoldMenuEntry {
+func gostrictFrom50(v []any) []ScaffoldMenuEntry {
 	res := make([]ScaffoldMenuEntry, len(v))
 	for i, e := range v {
 		res[i] = ScaffoldMenuEntry{ref: e.(js.Ref)}
@@ -7111,7 +7092,7 @@ func gostrictFrom51(v []any) []ScaffoldMenuEntry {
 	return res
 }
 
-func gostrictFunc52(cb gostrict.Callback) func(newIdx int32) {
+func gostrictFunc51(cb gostrict.Callback) func(newIdx int32) {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 int32) {
 		if fast {
@@ -7125,15 +7106,15 @@ func gostrictFunc52(cb gostrict.Callback) func(newIdx int32) {
 	}
 }
 
-func gostrictFrom53(v []any) []SegmentedOption {
+func gostrictFrom52(v []any) []SegmentedOption {
 	res := make([]SegmentedOption, len(v))
 	for i, e := range v {
-		res[i] = gostrictFrom120(e.([]any))
+		res[i] = gostrictFrom119(e.([]any))
 	}
 	return res
 }
 
-func gostrictFunc54(cb gostrict.Callback) func(row int32, col int32) sheet.Cell {
+func gostrictFunc53(cb gostrict.Callback) func(row int32, col int32) sheet.Cell {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 int32, a1 int32) sheet.Cell {
 		if fast {
@@ -7145,18 +7126,18 @@ func gostrictFunc54(cb gostrict.Callback) func(row int32, col int32) sheet.Cell 
 			if err != nil {
 				return *new(sheet.Cell)
 			}
-			return gostrictRead121(r)
+			return gostrictRead120(r)
 		}
 		res, err := cb.Call(a0, a1)
 		if err != nil {
 			var z0 sheet.Cell
 			return z0
 		}
-		return gostrictFrom121(res[0].([]any))
+		return gostrictFrom120(res[0].([]any))
 	}
 }
 
-func gostrictFrom55(v []any) []TStepperStep {
+func gostrictFrom54(v []any) []TStepperStep {
 	res := make([]TStepperStep, len(v))
 	for i, e := range v {
 		res[i] = TStepperStep{ref: e.(js.Ref)}
@@ -7164,7 +7145,7 @@ func gostrictFrom55(v []any) []TStepperStep {
 	return res
 }
 
-func gostrictFunc56(cb gostrict.Callback) func() string {
+func gostrictFunc55(cb gostrict.Callback) func() string {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func() string {
 		if fast {
@@ -7185,7 +7166,7 @@ func gostrictFunc56(cb gostrict.Callback) func() string {
 	}
 }
 
-func gostrictFunc57(cb gostrict.Callback) func(v string) {
+func gostrictFunc56(cb gostrict.Callback) func(v string) {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 string) {
 		if fast {
@@ -7199,7 +7180,7 @@ func gostrictFunc57(cb gostrict.Callback) func(v string) {
 	}
 }
 
-func gostrictFrom58(v []any) []Color {
+func gostrictFrom57(v []any) []Color {
 	res := make([]Color, len(v))
 	for i, e := range v {
 		res[i] = Color(e.(string))
@@ -7207,15 +7188,15 @@ func gostrictFrom58(v []any) []Color {
 	return res
 }
 
-func gostrictFrom59(v []any) []BarChartMarker {
+func gostrictFrom58(v []any) []BarChartMarker {
 	res := make([]BarChartMarker, len(v))
 	for i, e := range v {
-		res[i] = gostrictFrom122(e.([]any))
+		res[i] = gostrictFrom121(e.([]any))
 	}
 	return res
 }
 
-func gostrictFrom60(v []any) []TChartSeries {
+func gostrictFrom59(v []any) []TChartSeries {
 	res := make([]TChartSeries, len(v))
 	for i, e := range v {
 		res[i] = TChartSeries{ref: e.(js.Ref)}
@@ -7223,7 +7204,7 @@ func gostrictFrom60(v []any) []TChartSeries {
 	return res
 }
 
-func gostrictFunc61(cb gostrict.Callback) func(Frame) Frame {
+func gostrictFunc60(cb gostrict.Callback) func(Frame) Frame {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 Frame) Frame {
 		if fast {
@@ -7245,55 +7226,55 @@ func gostrictFunc61(cb gostrict.Callback) func(Frame) Frame {
 	}
 }
 
-func gostrictFrom62(v []any) Font {
+func gostrictFrom61(v []any) Font {
 	return Font{Name: FontName(v[0].(string)), Size: Length(v[1].(string)), Style: FontStyle(v[2].(uint32)), Weight: FontWeight(v[3].(int32)), LineHeight: LineHeight(v[4].(string))}
 }
 
-func gostrictTo62(x Font) []any {
+func gostrictTo61(x Font) []any {
 	return []any{string(x.Name), string(x.Size), uint32(x.Style), int32(x.Weight), string(x.LineHeight)}
 }
 
-func gostrictFrom63(v []any) CalendarOffset {
+func gostrictFrom62(v []any) CalendarOffset {
 	return CalendarOffset{Duration: v[0].(int32), Icon: SVG(v[1].(string)), Label: v[2].(string)}
 }
 
-func gostrictTo63(x CalendarOffset) []any {
+func gostrictTo62(x CalendarOffset) []any {
 	return []any{x.Duration, string(x.Icon), x.Label}
 }
 
-func gostrictFrom64(v []any) []CalendarCategory {
+func gostrictFrom63(v []any) []CalendarCategory {
 	res := make([]CalendarCategory, len(v))
+	for i, e := range v {
+		res[i] = gostrictFrom122(e.([]any))
+	}
+	return res
+}
+
+func gostrictFrom64(v []any) CalendarPillar {
+	return CalendarPillar{Label: v[0].(string), Icon: SVG(v[1].(string)), Width: Length(v[2].(string)), Height: Length(v[3].(string))}
+}
+
+func gostrictTo64(x CalendarPillar) []any {
+	return []any{x.Label, string(x.Icon), string(x.Width), string(x.Height)}
+}
+
+func gostrictFrom65(v []any) CalendarLane {
+	return CalendarLane{Label: v[0].(string)}
+}
+
+func gostrictTo65(x CalendarLane) []any {
+	return []any{x.Label}
+}
+
+func gostrictFrom66(v []any) []CalendarChip {
+	res := make([]CalendarChip, len(v))
 	for i, e := range v {
 		res[i] = gostrictFrom123(e.([]any))
 	}
 	return res
 }
 
-func gostrictFrom65(v []any) CalendarPillar {
-	return CalendarPillar{Label: v[0].(string), Icon: SVG(v[1].(string)), Width: Length(v[2].(string)), Height: Length(v[3].(string))}
-}
-
-func gostrictTo65(x CalendarPillar) []any {
-	return []any{x.Label, string(x.Icon), string(x.Width), string(x.Height)}
-}
-
-func gostrictFrom66(v []any) CalendarLane {
-	return CalendarLane{Label: v[0].(string)}
-}
-
-func gostrictTo66(x CalendarLane) []any {
-	return []any{x.Label}
-}
-
-func gostrictFrom67(v []any) []CalendarChip {
-	res := make([]CalendarChip, len(v))
-	for i, e := range v {
-		res[i] = gostrictFrom124(e.([]any))
-	}
-	return res
-}
-
-func gostrictFunc68(cb gostrict.Callback) func(style CalendarStyle) View {
+func gostrictFunc67(cb gostrict.Callback) func(style CalendarStyle) View {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 CalendarStyle) View {
 		if fast {
@@ -7315,15 +7296,15 @@ func gostrictFunc68(cb gostrict.Callback) func(style CalendarStyle) View {
 	}
 }
 
-func gostrictFrom69(v []any) []CalendarColumn {
+func gostrictFrom68(v []any) []CalendarColumn {
 	res := make([]CalendarColumn, len(v))
 	for i, e := range v {
-		res[i] = gostrictFrom125(e.([]any))
+		res[i] = gostrictFrom124(e.([]any))
 	}
 	return res
 }
 
-func gostrictFunc70(cb gostrict.Callback) func(row int32) {
+func gostrictFunc69(cb gostrict.Callback) func(row int32) {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 int32) {
 		if fast {
@@ -7337,7 +7318,7 @@ func gostrictFunc70(cb gostrict.Callback) func(row int32) {
 	}
 }
 
-func gostrictFrom71(v []any) []TDataViewCreateOption {
+func gostrictFrom70(v []any) []TDataViewCreateOption {
 	res := make([]TDataViewCreateOption, len(v))
 	for i, e := range v {
 		res[i] = TDataViewCreateOption{ref: e.(js.Ref)}
@@ -7345,7 +7326,7 @@ func gostrictFrom71(v []any) []TDataViewCreateOption {
 	return res
 }
 
-func gostrictFrom72(v []any) []TDataViewSelectOption {
+func gostrictFrom71(v []any) []TDataViewSelectOption {
 	res := make([]TDataViewSelectOption, len(v))
 	for i, e := range v {
 		res[i] = TDataViewSelectOption{ref: e.(js.Ref)}
@@ -7353,7 +7334,7 @@ func gostrictFrom72(v []any) []TDataViewSelectOption {
 	return res
 }
 
-func gostrictFunc73(cb gostrict.Callback) func(rows list.List[int32]) {
+func gostrictFunc72(cb gostrict.Callback) func(rows list.List[int32]) {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 list.List[int32]) {
 		if fast {
@@ -7367,7 +7348,7 @@ func gostrictFunc73(cb gostrict.Callback) func(rows list.List[int32]) {
 	}
 }
 
-func gostrictFunc74(cb gostrict.Callback) func(a int32, b int32) int32 {
+func gostrictFunc73(cb gostrict.Callback) func(a int32, b int32) int32 {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 int32, a1 int32) int32 {
 		if fast {
@@ -7390,7 +7371,7 @@ func gostrictFunc74(cb gostrict.Callback) func(a int32, b int32) int32 {
 	}
 }
 
-func gostrictFunc75(cb gostrict.Callback) func(rows list.List[int32]) bool {
+func gostrictFunc74(cb gostrict.Callback) func(rows list.List[int32]) bool {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 list.List[int32]) bool {
 		if fast {
@@ -7412,15 +7393,15 @@ func gostrictFunc75(cb gostrict.Callback) func(rows list.List[int32]) bool {
 	}
 }
 
-func gostrictFrom76(v []any) DocumentSize {
+func gostrictFrom75(v []any) DocumentSize {
 	return DocumentSize{Width: Length(v[0].(string)), Height: Length(v[1].(string))}
 }
 
-func gostrictTo76(x DocumentSize) []any {
+func gostrictTo75(x DocumentSize) []any {
 	return []any{string(x.Width), string(x.Height)}
 }
 
-func gostrictFrom77(v []any) []TDocumentComment {
+func gostrictFrom76(v []any) []TDocumentComment {
 	res := make([]TDocumentComment, len(v))
 	for i, e := range v {
 		res[i] = TDocumentComment{ref: e.(js.Ref)}
@@ -7428,20 +7409,20 @@ func gostrictFrom77(v []any) []TDocumentComment {
 	return res
 }
 
-func gostrictFunc78(cb gostrict.Callback) func(m DragMove) error {
+func gostrictFunc77(cb gostrict.Callback) func(m DragMove) error {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 DragMove) error {
 		if fast {
 			w := fc.Begin()
 			defer fc.End()
-			gostrictWrite126(w, a0)
+			gostrictWrite125(w, a0)
 			r, err := fc.Invoke()
 			if err != nil {
 				return err
 			}
 			return r.Error()
 		}
-		res, err := cb.Call(gostrictTo126(a0))
+		res, err := cb.Call(gostrictTo125(a0))
 		if err != nil {
 			return err
 		}
@@ -7449,7 +7430,7 @@ func gostrictFunc78(cb gostrict.Callback) func(m DragMove) error {
 	}
 }
 
-func gostrictFrom79(v []any) []TEditorVToolWindow {
+func gostrictFrom78(v []any) []TEditorVToolWindow {
 	res := make([]TEditorVToolWindow, len(v))
 	for i, e := range v {
 		res[i] = TEditorVToolWindow{ref: e.(js.Ref)}
@@ -7457,15 +7438,15 @@ func gostrictFrom79(v []any) []TEditorVToolWindow {
 	return res
 }
 
-func gostrictFrom80(v []any) FlowchartBackground {
+func gostrictFrom79(v []any) FlowchartBackground {
 	return FlowchartBackground{Color: Color(v[0].(string)), GridColor: Color(v[1].(string)), GridStyle: FlowChartBackgroundGridStyle(v[2].(int32)), GridGap: v[3].(uint32)}
 }
 
-func gostrictTo80(x FlowchartBackground) []any {
+func gostrictTo79(x FlowchartBackground) []any {
 	return []any{string(x.Color), string(x.GridColor), int32(x.GridStyle), x.GridGap}
 }
 
-func gostrictFrom81(v []any) []TFlowchartCustomContent {
+func gostrictFrom80(v []any) []TFlowchartCustomContent {
 	res := make([]TFlowchartCustomContent, len(v))
 	for i, e := range v {
 		res[i] = TFlowchartCustomContent{ref: e.(js.Ref)}
@@ -7473,15 +7454,15 @@ func gostrictFrom81(v []any) []TFlowchartCustomContent {
 	return res
 }
 
-func gostrictFrom82(v []any) FlowchartToolbar {
-	return FlowchartToolbar{Position: FlowChartToolbarPosition(v[0].(int32)), Orientation: FlowChartToolbarOrientation(v[1].(int32)), Actions: gostrictFrom127(v[2].([]any))}
+func gostrictFrom81(v []any) FlowchartToolbar {
+	return FlowchartToolbar{Position: FlowChartToolbarPosition(v[0].(int32)), Orientation: FlowChartToolbarOrientation(v[1].(int32)), Actions: gostrictFrom126(v[2].([]any))}
 }
 
-func gostrictTo82(x FlowchartToolbar) []any {
-	return []any{int32(x.Position), int32(x.Orientation), gostrictTo127(x.Actions)}
+func gostrictTo81(x FlowchartToolbar) []any {
+	return []any{int32(x.Position), int32(x.Orientation), gostrictTo126(x.Actions)}
 }
 
-func gostrictFrom83(v []any) []Length {
+func gostrictFrom82(v []any) []Length {
 	res := make([]Length, len(v))
 	for i, e := range v {
 		res[i] = Length(e.(string))
@@ -7489,23 +7470,23 @@ func gostrictFrom83(v []any) []Length {
 	return res
 }
 
-func gostrictFrom84(v []any) Position {
+func gostrictFrom83(v []any) Position {
 	return Position{Type: PositionType(v[0].(int32)), Left: Length(v[1].(string)), Top: Length(v[2].(string)), Right: Length(v[3].(string)), Bottom: Length(v[4].(string)), ZIndex: v[5].(int32)}
 }
 
-func gostrictTo84(x Position) []any {
+func gostrictTo83(x Position) []any {
 	return []any{int32(x.Type), string(x.Left), string(x.Top), string(x.Right), string(x.Bottom), x.ZIndex}
 }
 
-func gostrictFrom85(v []any) LineChartMarkers {
+func gostrictFrom84(v []any) LineChartMarkers {
 	return LineChartMarkers{Size: v[0].(int32), BorderColor: Color(v[1].(string)), ShowNullDataPoints: v[2].(bool)}
 }
 
-func gostrictTo85(x LineChartMarkers) []any {
+func gostrictTo84(x LineChartMarkers) []any {
 	return []any{x.Size, string(x.BorderColor), x.ShowNullDataPoints}
 }
 
-func gostrictFunc86(cb gostrict.Callback) func(idx int32) {
+func gostrictFunc85(cb gostrict.Callback) func(idx int32) {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 int32) {
 		if fast {
@@ -7519,7 +7500,7 @@ func gostrictFunc86(cb gostrict.Callback) func(idx int32) {
 	}
 }
 
-func gostrictFunc87(cb gostrict.Callback) func(idx int32) bool {
+func gostrictFunc86(cb gostrict.Callback) func(idx int32) bool {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 int32) bool {
 		if fast {
@@ -7541,7 +7522,7 @@ func gostrictFunc87(cb gostrict.Callback) func(idx int32) bool {
 	}
 }
 
-func gostrictFunc88(cb gostrict.Callback) func(l TList) TList {
+func gostrictFunc87(cb gostrict.Callback) func(l TList) TList {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 TList) TList {
 		if fast {
@@ -7563,7 +7544,7 @@ func gostrictFunc88(cb gostrict.Callback) func(l TList) TList {
 	}
 }
 
-func gostrictFunc89(cb gostrict.Callback) func(row int32) string {
+func gostrictFunc88(cb gostrict.Callback) func(row int32) string {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 int32) string {
 		if fast {
@@ -7585,7 +7566,7 @@ func gostrictFunc89(cb gostrict.Callback) func(row int32) string {
 	}
 }
 
-func gostrictFunc90(cb gostrict.Callback) func(rows list.List[int32]) View {
+func gostrictFunc89(cb gostrict.Callback) func(rows list.List[int32]) View {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 list.List[int32]) View {
 		if fast {
@@ -7607,7 +7588,7 @@ func gostrictFunc90(cb gostrict.Callback) func(rows list.List[int32]) View {
 	}
 }
 
-func gostrictFunc91(cb gostrict.Callback) func(wnd Window, row int32, checked BoolState) View {
+func gostrictFunc90(cb gostrict.Callback) func(wnd Window, row int32, checked BoolState) View {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 Window, a1 int32, a2 BoolState) View {
 		if fast {
@@ -7631,20 +7612,20 @@ func gostrictFunc91(cb gostrict.Callback) func(wnd Window, row int32, checked Bo
 	}
 }
 
-func gostrictFunc92(cb gostrict.Callback) func(e sheet.Edit) error {
+func gostrictFunc91(cb gostrict.Callback) func(e sheet.Edit) error {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 sheet.Edit) error {
 		if fast {
 			w := fc.Begin()
 			defer fc.End()
-			gostrictWrite128(w, a0)
+			gostrictWrite127(w, a0)
 			r, err := fc.Invoke()
 			if err != nil {
 				return err
 			}
 			return r.Error()
 		}
-		res, err := cb.Call(gostrictTo128(a0))
+		res, err := cb.Call(gostrictTo127(a0))
 		if err != nil {
 			return err
 		}
@@ -7652,15 +7633,15 @@ func gostrictFunc92(cb gostrict.Callback) func(e sheet.Edit) error {
 	}
 }
 
-func gostrictFrom93(v []any) SliderRangeSliderValue {
+func gostrictFrom92(v []any) SliderRangeSliderValue {
 	return SliderRangeSliderValue{From: v[0].(float64), To: v[1].(float64)}
 }
 
-func gostrictTo93(x SliderRangeSliderValue) []any {
+func gostrictTo92(x SliderRangeSliderValue) []any {
 	return []any{x.From, x.To}
 }
 
-func gostrictFunc94(cb gostrict.Callback) func(wnd Window, stack TStack) TStack {
+func gostrictFunc93(cb gostrict.Callback) func(wnd Window, stack TStack) TStack {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 Window, a1 TStack) TStack {
 		if fast {
@@ -7683,7 +7664,7 @@ func gostrictFunc94(cb gostrict.Callback) func(wnd Window, stack TStack) TStack 
 	}
 }
 
-func gostrictFunc95(cb gostrict.Callback) func(stack TStack) TStack {
+func gostrictFunc94(cb gostrict.Callback) func(stack TStack) TStack {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 TStack) TStack {
 		if fast {
@@ -7705,23 +7686,23 @@ func gostrictFunc95(cb gostrict.Callback) func(stack TStack) TStack {
 	}
 }
 
-func gostrictFrom96(v []any) Transformation {
+func gostrictFrom95(v []any) Transformation {
 	return Transformation{TranslateX: Length(v[0].(string)), TranslateY: Length(v[1].(string)), TranslateZ: Length(v[2].(string)), ScaleX: v[3].(float64), ScaleY: v[4].(float64), ScaleZ: v[5].(float64), RotateZ: v[6].(float64)}
 }
 
-func gostrictTo96(x Transformation) []any {
+func gostrictTo95(x Transformation) []any {
 	return []any{string(x.TranslateX), string(x.TranslateY), string(x.TranslateZ), x.ScaleX, x.ScaleY, x.ScaleZ, x.RotateZ}
 }
 
-func gostrictFrom97(v []any) Outline {
+func gostrictFrom96(v []any) Outline {
 	return Outline{Style: OutlineStyle(v[0].(int32)), Width: v[1].(int32), Offset: v[2].(int32), Color: Color(v[3].(string))}
 }
 
-func gostrictTo97(x Outline) []any {
+func gostrictTo96(x Outline) []any {
 	return []any{int32(x.Style), x.Width, x.Offset, string(x.Color)}
 }
 
-func gostrictFunc98(cb gostrict.Callback) func(s TSwitcher) TSwitcher {
+func gostrictFunc97(cb gostrict.Callback) func(s TSwitcher) TSwitcher {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 TSwitcher) TSwitcher {
 		if fast {
@@ -7743,7 +7724,7 @@ func gostrictFunc98(cb gostrict.Callback) func(s TSwitcher) TSwitcher {
 	}
 }
 
-func gostrictFrom99(v []any) []TTableColumn {
+func gostrictFrom98(v []any) []TTableColumn {
 	res := make([]TTableColumn, len(v))
 	for i, e := range v {
 		res[i] = TTableColumn{ref: e.(js.Ref)}
@@ -7751,7 +7732,7 @@ func gostrictFrom99(v []any) []TTableColumn {
 	return res
 }
 
-func gostrictFrom100(v []any) []TTableRow {
+func gostrictFrom99(v []any) []TTableRow {
 	res := make([]TTableRow, len(v))
 	for i, e := range v {
 		res[i] = TTableRow{ref: e.(js.Ref)}
@@ -7759,7 +7740,7 @@ func gostrictFrom100(v []any) []TTableRow {
 	return res
 }
 
-func gostrictFrom101(v []any) []TTableCell {
+func gostrictFrom100(v []any) []TTableCell {
 	res := make([]TTableCell, len(v))
 	for i, e := range v {
 		res[i] = TTableCell{ref: e.(js.Ref)}
@@ -7767,15 +7748,15 @@ func gostrictFrom101(v []any) []TTableCell {
 	return res
 }
 
-func gostrictFrom102(v []any) []WeekCalendarEvent {
+func gostrictFrom101(v []any) []WeekCalendarEvent {
 	res := make([]WeekCalendarEvent, len(v))
 	for i, e := range v {
-		res[i] = gostrictFrom129(e.([]any))
+		res[i] = gostrictFrom128(e.([]any))
 	}
 	return res
 }
 
-func gostrictFunc103(cb gostrict.Callback) func(id string) {
+func gostrictFunc102(cb gostrict.Callback) func(id string) {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 string) {
 		if fast {
@@ -7789,9 +7770,30 @@ func gostrictFunc103(cb gostrict.Callback) func(id string) {
 	}
 }
 
-func gostrictFunc104(cb gostrict.Callback) func(s WeekCalendarSpan) error {
+func gostrictFunc103(cb gostrict.Callback) func(s WeekCalendarSpan) error {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 WeekCalendarSpan) error {
+		if fast {
+			w := fc.Begin()
+			defer fc.End()
+			gostrictWrite129(w, a0)
+			r, err := fc.Invoke()
+			if err != nil {
+				return err
+			}
+			return r.Error()
+		}
+		res, err := cb.Call(gostrictTo129(a0))
+		if err != nil {
+			return err
+		}
+		return gostrict.ErrorOf(res[0])
+	}
+}
+
+func gostrictFunc104(cb gostrict.Callback) func(m WeekCalendarMove) error {
+	fc, fast := cb.(gostrict.FastCallback)
+	return func(a0 WeekCalendarMove) error {
 		if fast {
 			w := fc.Begin()
 			defer fc.End()
@@ -7810,28 +7812,7 @@ func gostrictFunc104(cb gostrict.Callback) func(s WeekCalendarSpan) error {
 	}
 }
 
-func gostrictFunc105(cb gostrict.Callback) func(m WeekCalendarMove) error {
-	fc, fast := cb.(gostrict.FastCallback)
-	return func(a0 WeekCalendarMove) error {
-		if fast {
-			w := fc.Begin()
-			defer fc.End()
-			gostrictWrite131(w, a0)
-			r, err := fc.Invoke()
-			if err != nil {
-				return err
-			}
-			return r.Error()
-		}
-		res, err := cb.Call(gostrictTo131(a0))
-		if err != nil {
-			return err
-		}
-		return gostrict.ErrorOf(res[0])
-	}
-}
-
-func gostrictFrom106(v []any) []TTabsPage {
+func gostrictFrom105(v []any) []TTabsPage {
 	res := make([]TTabsPage, len(v))
 	for i, e := range v {
 		res[i] = TTabsPage{ref: e.(js.Ref)}
@@ -7839,15 +7820,15 @@ func gostrictFrom106(v []any) []TTabsPage {
 	return res
 }
 
-func gostrictFrom107(v []any) TimeFrame {
+func gostrictFrom106(v []any) TimeFrame {
 	return TimeFrame{StartTime: Time(v[0].(float64)), EndTime: Time(v[1].(float64)), Timezone: v[2].(string)}
 }
 
-func gostrictTo107(x TimeFrame) []any {
+func gostrictTo106(x TimeFrame) []any {
 	return []any{float64(x.StartTime), float64(x.EndTime), x.Timezone}
 }
 
-func gostrictFunc108(cb gostrict.Callback) func() TimeFrame {
+func gostrictFunc107(cb gostrict.Callback) func() TimeFrame {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func() TimeFrame {
 		if fast {
@@ -7857,32 +7838,32 @@ func gostrictFunc108(cb gostrict.Callback) func() TimeFrame {
 			if err != nil {
 				return *new(TimeFrame)
 			}
-			return gostrictRead107(r)
+			return gostrictRead106(r)
 		}
 		res, err := cb.Call()
 		if err != nil {
 			var z0 TimeFrame
 			return z0
 		}
-		return gostrictFrom107(res[0].([]any))
+		return gostrictFrom106(res[0].([]any))
 	}
 }
 
-func gostrictFunc109(cb gostrict.Callback) func(v TimeFrame) {
+func gostrictFunc108(cb gostrict.Callback) func(v TimeFrame) {
 	fc, fast := cb.(gostrict.FastCallback)
 	return func(a0 TimeFrame) {
 		if fast {
 			w := fc.Begin()
 			defer fc.End()
-			gostrictWrite107(w, a0)
+			gostrictWrite106(w, a0)
 			_, _ = fc.Invoke()
 			return
 		}
-		_, _ = cb.Call(gostrictTo107(a0))
+		_, _ = cb.Call(gostrictTo106(a0))
 	}
 }
 
-func gostrictFrom110(v []any) []ViewWithSizeClass {
+func gostrictFrom109(v []any) []ViewWithSizeClass {
 	res := make([]ViewWithSizeClass, len(v))
 	for i, e := range v {
 		res[i] = ViewWithSizeClass{ref: e.(js.Ref)}
@@ -7890,47 +7871,63 @@ func gostrictFrom110(v []any) []ViewWithSizeClass {
 	return res
 }
 
-func gostrictFrom111(v []any) []WeekCalendarDay {
+func gostrictFrom110(v []any) []WeekCalendarDay {
 	res := make([]WeekCalendarDay, len(v))
 	for i, e := range v {
-		res[i] = gostrictFrom132(e.([]any))
+		res[i] = gostrictFrom131(e.([]any))
 	}
 	return res
 }
 
-func gostrictFrom112(v []any) Shadow {
+func gostrictFrom111(v []any) Shadow {
 	return Shadow{Color: Color(v[0].(string)), Radius: Length(v[1].(string)), X: Length(v[2].(string)), Y: Length(v[3].(string))}
 }
 
-func gostrictTo112(x Shadow) []any {
+func gostrictTo111(x Shadow) []any {
 	return []any{string(x.Color), string(x.Radius), string(x.X), string(x.Y)}
 }
 
-func gostrictFrom113(v []any) ChartDataPoint {
+func gostrictFrom112(v []any) ChartDataPoint {
 	return ChartDataPoint{X: v[0].(string), Y: v[1].(float64)}
 }
 
-func gostrictTo113(x ChartDataPoint) []any {
+func gostrictTo112(x ChartDataPoint) []any {
 	return []any{x.X, x.Y}
 }
 
-func gostrictFrom114(v []any) DropdownOption {
+func gostrictFrom113(v []any) DropdownOption {
 	return DropdownOption{Value: v[0].(string), Label: v[1].(string), Description: v[2].(string), Disabled: v[3].(bool)}
 }
 
-func gostrictTo114(x DropdownOption) []any {
+func gostrictTo113(x DropdownOption) []any {
 	return []any{x.Value, x.Label, x.Description, x.Disabled}
 }
 
-func gostrictFrom115(v []any) list.List[FlowchartNode] {
+func gostrictFrom114(v []any) list.List[FlowchartNode] {
 	l := list.New[FlowchartNode]()
+	for _, e := range v {
+		l.Append(gostrictFrom116(e.([]any)))
+	}
+	return l
+}
+
+func gostrictTo114(l list.List[FlowchartNode]) []any {
+	res := make([]any, 0, l.Len())
+	for e := range l.Values() {
+		res = append(res, gostrictTo116(e))
+	}
+	return res
+}
+
+func gostrictFrom115(v []any) list.List[FlowchartEdge] {
+	l := list.New[FlowchartEdge]()
 	for _, e := range v {
 		l.Append(gostrictFrom117(e.([]any)))
 	}
 	return l
 }
 
-func gostrictTo115(l list.List[FlowchartNode]) []any {
+func gostrictTo115(l list.List[FlowchartEdge]) []any {
 	res := make([]any, 0, l.Len())
 	for e := range l.Values() {
 		res = append(res, gostrictTo117(e))
@@ -7938,39 +7935,23 @@ func gostrictTo115(l list.List[FlowchartNode]) []any {
 	return res
 }
 
-func gostrictFrom116(v []any) list.List[FlowchartEdge] {
-	l := list.New[FlowchartEdge]()
-	for _, e := range v {
-		l.Append(gostrictFrom118(e.([]any)))
-	}
-	return l
-}
-
-func gostrictTo116(l list.List[FlowchartEdge]) []any {
-	res := make([]any, 0, l.Len())
-	for e := range l.Values() {
-		res = append(res, gostrictTo118(e))
-	}
-	return res
-}
-
-func gostrictFrom117(v []any) FlowchartNode {
+func gostrictFrom116(v []any) FlowchartNode {
 	return FlowchartNode{ID: v[0].(string), Type: FlowchartNodeType(v[1].(uint32)), Position: gostrictFrom35(v[2].([]any)), Label: v[3].(string), Style: FlowchartNodeStyle(v[4].(uint32))}
 }
 
-func gostrictTo117(x FlowchartNode) []any {
+func gostrictTo116(x FlowchartNode) []any {
 	return []any{x.ID, uint32(x.Type), gostrictTo35(x.Position), x.Label, uint32(x.Style)}
 }
 
-func gostrictFrom118(v []any) FlowchartEdge {
+func gostrictFrom117(v []any) FlowchartEdge {
 	return FlowchartEdge{ID: v[0].(string), SourceNodeID: v[1].(string), TargetNodeID: v[2].(string), Label: v[3].(string), LabelBgColor: Color(v[4].(string)), LabelTextColor: Color(v[5].(string)), Style: FlowchartEdgeStyle(v[6].(uint32)), Color: Color(v[7].(string)), Width: v[8].(float64), Animated: v[9].(bool), MarkerStart: FlowchartEdgeMarker(v[10].(uint32)), MarkerEnd: FlowchartEdgeMarker(v[11].(uint32))}
 }
 
-func gostrictTo118(x FlowchartEdge) []any {
+func gostrictTo117(x FlowchartEdge) []any {
 	return []any{x.ID, x.SourceNodeID, x.TargetNodeID, x.Label, string(x.LabelBgColor), string(x.LabelTextColor), uint32(x.Style), string(x.Color), x.Width, x.Animated, uint32(x.MarkerStart), uint32(x.MarkerEnd)}
 }
 
-func gostrictFrom119(v []any) list.List[string] {
+func gostrictFrom118(v []any) list.List[string] {
 	l := list.New[string]()
 	for _, e := range v {
 		l.Append(e.(string))
@@ -7978,7 +7959,7 @@ func gostrictFrom119(v []any) list.List[string] {
 	return l
 }
 
-func gostrictTo119(l list.List[string]) []any {
+func gostrictTo118(l list.List[string]) []any {
 	res := make([]any, 0, l.Len())
 	for e := range l.Values() {
 		res = append(res, e)
@@ -7986,63 +7967,63 @@ func gostrictTo119(l list.List[string]) []any {
 	return res
 }
 
-func gostrictFrom120(v []any) SegmentedOption {
+func gostrictFrom119(v []any) SegmentedOption {
 	return SegmentedOption{Value: v[0].(string), Label: v[1].(string), Disabled: v[2].(bool)}
 }
 
-func gostrictTo120(x SegmentedOption) []any {
+func gostrictTo119(x SegmentedOption) []any {
 	return []any{x.Value, x.Label, x.Disabled}
 }
 
-func gostrictFrom121(v []any) sheet.Cell {
-	return sheet.Cell{Text: v[0].(string), Value: v[1].(string), Type: sheet.ValueType(v[2].(int32)), Style: gostrictFrom133(v[3].([]any)), Editor: sheet.Editor(v[4].(int32))}
+func gostrictFrom120(v []any) sheet.Cell {
+	return sheet.Cell{Text: v[0].(string), Value: v[1].(string), Type: sheet.ValueType(v[2].(int32)), Style: gostrictFrom132(v[3].([]any)), Editor: sheet.Editor(v[4].(int32))}
 }
 
-func gostrictTo121(x sheet.Cell) []any {
-	return []any{x.Text, x.Value, int32(x.Type), gostrictTo133(x.Style), int32(x.Editor)}
+func gostrictTo120(x sheet.Cell) []any {
+	return []any{x.Text, x.Value, int32(x.Type), gostrictTo132(x.Style), int32(x.Editor)}
 }
 
-func gostrictFrom122(v []any) BarChartMarker {
+func gostrictFrom121(v []any) BarChartMarker {
 	return BarChartMarker{Label: v[0].(string), SeriesIndex: v[1].(int32), DataPointIndex: v[2].(int32), Value: v[3].(string), Width: v[4].(int32), Height: v[5].(int32), Color: Color(v[6].(string)), Round: v[7].(bool), Dashed: v[8].(bool)}
 }
 
-func gostrictTo122(x BarChartMarker) []any {
+func gostrictTo121(x BarChartMarker) []any {
 	return []any{x.Label, x.SeriesIndex, x.DataPointIndex, x.Value, x.Width, x.Height, string(x.Color), x.Round, x.Dashed}
 }
 
-func gostrictFrom123(v []any) CalendarCategory {
+func gostrictFrom122(v []any) CalendarCategory {
 	return CalendarCategory{Color: Color(v[0].(string)), Label: v[1].(string)}
 }
 
-func gostrictTo123(x CalendarCategory) []any {
+func gostrictTo122(x CalendarCategory) []any {
 	return []any{string(x.Color), x.Label}
 }
 
-func gostrictFrom124(v []any) CalendarChip {
+func gostrictFrom123(v []any) CalendarChip {
 	return CalendarChip{Label: v[0].(string), Icon: SVG(v[1].(string)), FillColor: Color(v[2].(string)), StrokeColor: Color(v[3].(string)), BgColor: Color(v[4].(string)), TextColor: Color(v[5].(string)), Alignment: Alignment(v[6].(uint32)), FullWidth: v[7].(bool)}
 }
 
-func gostrictTo124(x CalendarChip) []any {
+func gostrictTo123(x CalendarChip) []any {
 	return []any{x.Label, string(x.Icon), string(x.FillColor), string(x.StrokeColor), string(x.BgColor), string(x.TextColor), uint32(x.Alignment), x.FullWidth}
 }
 
-func gostrictFrom125(v []any) CalendarColumn {
+func gostrictFrom124(v []any) CalendarColumn {
 	return CalendarColumn{Label: v[0].(string)}
 }
 
-func gostrictTo125(x CalendarColumn) []any {
+func gostrictTo124(x CalendarColumn) []any {
 	return []any{x.Label}
 }
 
-func gostrictFrom126(v []any) DragMove {
+func gostrictFrom125(v []any) DragMove {
 	return DragMove{Item: v[0].(string), From: v[1].(string), To: v[2].(string), Before: v[3].(string)}
 }
 
-func gostrictTo126(x DragMove) []any {
+func gostrictTo125(x DragMove) []any {
 	return []any{x.Item, x.From, x.To, x.Before}
 }
 
-func gostrictFrom127(v []any) list.List[FlowChartToolbarAction] {
+func gostrictFrom126(v []any) list.List[FlowChartToolbarAction] {
 	l := list.New[FlowChartToolbarAction]()
 	for _, e := range v {
 		l.Append(FlowChartToolbarAction(e.(int32)))
@@ -8050,7 +8031,7 @@ func gostrictFrom127(v []any) list.List[FlowChartToolbarAction] {
 	return l
 }
 
-func gostrictTo127(l list.List[FlowChartToolbarAction]) []any {
+func gostrictTo126(l list.List[FlowChartToolbarAction]) []any {
 	res := make([]any, 0, l.Len())
 	for e := range l.Values() {
 		res = append(res, int32(e))
@@ -8058,67 +8039,67 @@ func gostrictTo127(l list.List[FlowChartToolbarAction]) []any {
 	return res
 }
 
-func gostrictFrom128(v []any) sheet.Edit {
+func gostrictFrom127(v []any) sheet.Edit {
 	return sheet.Edit{Row: v[0].(int32), Col: v[1].(int32), Value: v[2].(string)}
 }
 
-func gostrictTo128(x sheet.Edit) []any {
+func gostrictTo127(x sheet.Edit) []any {
 	return []any{x.Row, x.Col, x.Value}
 }
 
-func gostrictFrom129(v []any) WeekCalendarEvent {
+func gostrictFrom128(v []any) WeekCalendarEvent {
 	return WeekCalendarEvent{ID: v[0].(string), Day: v[1].(int32), From: v[2].(int32), To: v[3].(int32), Title: v[4].(string), Text: v[5].(string), Color: Color(v[6].(string)), Fixed: v[7].(bool)}
 }
 
-func gostrictTo129(x WeekCalendarEvent) []any {
+func gostrictTo128(x WeekCalendarEvent) []any {
 	return []any{x.ID, x.Day, x.From, x.To, x.Title, x.Text, string(x.Color), x.Fixed}
 }
 
-func gostrictFrom130(v []any) WeekCalendarSpan {
+func gostrictFrom129(v []any) WeekCalendarSpan {
 	return WeekCalendarSpan{Day: v[0].(int32), From: v[1].(int32), To: v[2].(int32)}
 }
 
-func gostrictTo130(x WeekCalendarSpan) []any {
+func gostrictTo129(x WeekCalendarSpan) []any {
 	return []any{x.Day, x.From, x.To}
 }
 
-func gostrictFrom131(v []any) WeekCalendarMove {
+func gostrictFrom130(v []any) WeekCalendarMove {
 	return WeekCalendarMove{ID: v[0].(string), Day: v[1].(int32), From: v[2].(int32), To: v[3].(int32), OldDay: v[4].(int32), OldFrom: v[5].(int32), OldTo: v[6].(int32)}
 }
 
-func gostrictTo131(x WeekCalendarMove) []any {
+func gostrictTo130(x WeekCalendarMove) []any {
 	return []any{x.ID, x.Day, x.From, x.To, x.OldDay, x.OldFrom, x.OldTo}
 }
 
-func gostrictFrom132(v []any) WeekCalendarDay {
+func gostrictFrom131(v []any) WeekCalendarDay {
 	return WeekCalendarDay{Title: v[0].(string), Subtitle: v[1].(string), Today: v[2].(bool), Muted: v[3].(bool)}
 }
 
-func gostrictTo132(x WeekCalendarDay) []any {
+func gostrictTo131(x WeekCalendarDay) []any {
 	return []any{x.Title, x.Subtitle, x.Today, x.Muted}
 }
 
-func gostrictFrom133(v []any) sheet.Style {
-	return sheet.Style{BackgroundColor: v[0].(string), Color: v[1].(string), Bold: v[2].(bool), Italic: v[3].(bool), Underline: v[4].(bool), Align: sheet.Align(v[5].(int32)), Wrap: sheet.Wrap(v[6].(int32)), Borders: gostrictFrom134(v[7].([]any)), PaddingX: v[8].(float64), FontSize: v[9].(float64)}
+func gostrictFrom132(v []any) sheet.Style {
+	return sheet.Style{BackgroundColor: v[0].(string), Color: v[1].(string), Bold: v[2].(bool), Italic: v[3].(bool), Underline: v[4].(bool), Align: sheet.Align(v[5].(int32)), Wrap: sheet.Wrap(v[6].(int32)), Borders: gostrictFrom133(v[7].([]any)), PaddingX: v[8].(float64), FontSize: v[9].(float64)}
 }
 
-func gostrictTo133(x sheet.Style) []any {
-	return []any{x.BackgroundColor, x.Color, x.Bold, x.Italic, x.Underline, int32(x.Align), int32(x.Wrap), gostrictTo134(x.Borders), x.PaddingX, x.FontSize}
+func gostrictTo132(x sheet.Style) []any {
+	return []any{x.BackgroundColor, x.Color, x.Bold, x.Italic, x.Underline, int32(x.Align), int32(x.Wrap), gostrictTo133(x.Borders), x.PaddingX, x.FontSize}
 }
 
-func gostrictFrom134(v []any) sheet.Borders {
-	return sheet.Borders{Top: gostrictFrom135(v[0].([]any)), Right: gostrictFrom135(v[1].([]any)), Bottom: gostrictFrom135(v[2].([]any)), Left: gostrictFrom135(v[3].([]any))}
+func gostrictFrom133(v []any) sheet.Borders {
+	return sheet.Borders{Top: gostrictFrom134(v[0].([]any)), Right: gostrictFrom134(v[1].([]any)), Bottom: gostrictFrom134(v[2].([]any)), Left: gostrictFrom134(v[3].([]any))}
 }
 
-func gostrictTo134(x sheet.Borders) []any {
-	return []any{gostrictTo135(x.Top), gostrictTo135(x.Right), gostrictTo135(x.Bottom), gostrictTo135(x.Left)}
+func gostrictTo133(x sheet.Borders) []any {
+	return []any{gostrictTo134(x.Top), gostrictTo134(x.Right), gostrictTo134(x.Bottom), gostrictTo134(x.Left)}
 }
 
-func gostrictFrom135(v []any) sheet.Line {
+func gostrictFrom134(v []any) sheet.Line {
 	return sheet.Line{Color: v[0].(string), Width: v[1].(float64), Style: sheet.LineStyle(v[2].(int32))}
 }
 
-func gostrictTo135(x sheet.Line) []any {
+func gostrictTo134(x sheet.Line) []any {
 	return []any{x.Color, x.Width, int32(x.Style)}
 }
 
@@ -8942,7 +8923,7 @@ func gostrictRead32(r gostrict.Reader) FlowChartActionData {
 	if v, ok := r.Record(); ok {
 		return v.(FlowChartActionData)
 	}
-	x := FlowChartActionData{Node: gostrictRead117(r), Edge: gostrictRead118(r), ViewX: r.Float64(), ViewY: r.Float64(), PaneX: r.Float64(), PaneY: r.Float64(), SelectedNodes: gostrictRead119(r), SelectedEdges: gostrictRead119(r), RightClick: r.Bool()}
+	x := FlowChartActionData{Node: gostrictRead116(r), Edge: gostrictRead117(r), ViewX: r.Float64(), ViewY: r.Float64(), PaneX: r.Float64(), PaneY: r.Float64(), SelectedNodes: gostrictRead118(r), SelectedEdges: gostrictRead118(r), RightClick: r.Bool()}
 	if r.End() {
 		r.Keep(x)
 	}
@@ -8951,14 +8932,14 @@ func gostrictRead32(r gostrict.Reader) FlowChartActionData {
 
 func gostrictWrite32(w gostrict.Writer, x FlowChartActionData) {
 	w.Record()
-	gostrictWrite117(w, x.Node)
-	gostrictWrite118(w, x.Edge)
+	gostrictWrite116(w, x.Node)
+	gostrictWrite117(w, x.Edge)
 	w.Float64(float64(x.ViewX))
 	w.Float64(float64(x.ViewY))
 	w.Float64(float64(x.PaneX))
 	w.Float64(float64(x.PaneY))
-	gostrictWrite119(w, x.SelectedNodes)
-	gostrictWrite119(w, x.SelectedEdges)
+	gostrictWrite118(w, x.SelectedNodes)
+	gostrictWrite118(w, x.SelectedEdges)
 	w.Bool(bool(x.RightClick))
 	w.End()
 }
@@ -8967,7 +8948,7 @@ func gostrictRead31(r gostrict.Reader) FlowchartModel {
 	if v, ok := r.Record(); ok {
 		return v.(FlowchartModel)
 	}
-	x := FlowchartModel{Nodes: gostrictRead115(r), Edges: gostrictRead116(r)}
+	x := FlowchartModel{Nodes: gostrictRead114(r), Edges: gostrictRead115(r)}
 	if r.End() {
 		r.Keep(x)
 	}
@@ -8976,28 +8957,28 @@ func gostrictRead31(r gostrict.Reader) FlowchartModel {
 
 func gostrictWrite31(w gostrict.Writer, x FlowchartModel) {
 	w.Record()
-	gostrictWrite115(w, x.Nodes)
-	gostrictWrite116(w, x.Edges)
+	gostrictWrite114(w, x.Nodes)
+	gostrictWrite115(w, x.Edges)
 	w.End()
 }
 
-func gostrictRead121(r gostrict.Reader) sheet.Cell {
+func gostrictRead120(r gostrict.Reader) sheet.Cell {
 	if v, ok := r.Record(); ok {
 		return v.(sheet.Cell)
 	}
-	x := sheet.Cell{Text: r.String(), Value: r.String(), Type: sheet.ValueType(r.Int32()), Style: gostrictRead133(r), Editor: sheet.Editor(r.Int32())}
+	x := sheet.Cell{Text: r.String(), Value: r.String(), Type: sheet.ValueType(r.Int32()), Style: gostrictRead132(r), Editor: sheet.Editor(r.Int32())}
 	if r.End() {
 		r.Keep(x)
 	}
 	return x
 }
 
-func gostrictWrite121(w gostrict.Writer, x sheet.Cell) {
+func gostrictWrite120(w gostrict.Writer, x sheet.Cell) {
 	w.Record()
 	w.String(string(x.Text))
 	w.String(string(x.Value))
 	w.Int32(int32(x.Type))
-	gostrictWrite133(w, x.Style)
+	gostrictWrite132(w, x.Style)
 	w.Int32(int32(x.Editor))
 	w.End()
 }
@@ -9026,7 +9007,7 @@ func gostrictWrite40(w gostrict.Writer, x Frame) {
 	w.End()
 }
 
-func gostrictRead126(r gostrict.Reader) DragMove {
+func gostrictRead125(r gostrict.Reader) DragMove {
 	if v, ok := r.Record(); ok {
 		return v.(DragMove)
 	}
@@ -9037,7 +9018,7 @@ func gostrictRead126(r gostrict.Reader) DragMove {
 	return x
 }
 
-func gostrictWrite126(w gostrict.Writer, x DragMove) {
+func gostrictWrite125(w gostrict.Writer, x DragMove) {
 	w.Record()
 	w.String(string(x.Item))
 	w.String(string(x.From))
@@ -9046,7 +9027,7 @@ func gostrictWrite126(w gostrict.Writer, x DragMove) {
 	w.End()
 }
 
-func gostrictRead128(r gostrict.Reader) sheet.Edit {
+func gostrictRead127(r gostrict.Reader) sheet.Edit {
 	if v, ok := r.Record(); ok {
 		return v.(sheet.Edit)
 	}
@@ -9057,7 +9038,7 @@ func gostrictRead128(r gostrict.Reader) sheet.Edit {
 	return x
 }
 
-func gostrictWrite128(w gostrict.Writer, x sheet.Edit) {
+func gostrictWrite127(w gostrict.Writer, x sheet.Edit) {
 	w.Record()
 	w.Int32(int32(x.Row))
 	w.Int32(int32(x.Col))
@@ -9065,7 +9046,7 @@ func gostrictWrite128(w gostrict.Writer, x sheet.Edit) {
 	w.End()
 }
 
-func gostrictRead130(r gostrict.Reader) WeekCalendarSpan {
+func gostrictRead129(r gostrict.Reader) WeekCalendarSpan {
 	if v, ok := r.Record(); ok {
 		return v.(WeekCalendarSpan)
 	}
@@ -9076,7 +9057,7 @@ func gostrictRead130(r gostrict.Reader) WeekCalendarSpan {
 	return x
 }
 
-func gostrictWrite130(w gostrict.Writer, x WeekCalendarSpan) {
+func gostrictWrite129(w gostrict.Writer, x WeekCalendarSpan) {
 	w.Record()
 	w.Int32(int32(x.Day))
 	w.Int32(int32(x.From))
@@ -9084,7 +9065,7 @@ func gostrictWrite130(w gostrict.Writer, x WeekCalendarSpan) {
 	w.End()
 }
 
-func gostrictRead131(r gostrict.Reader) WeekCalendarMove {
+func gostrictRead130(r gostrict.Reader) WeekCalendarMove {
 	if v, ok := r.Record(); ok {
 		return v.(WeekCalendarMove)
 	}
@@ -9095,7 +9076,7 @@ func gostrictRead131(r gostrict.Reader) WeekCalendarMove {
 	return x
 }
 
-func gostrictWrite131(w gostrict.Writer, x WeekCalendarMove) {
+func gostrictWrite130(w gostrict.Writer, x WeekCalendarMove) {
 	w.Record()
 	w.String(string(x.ID))
 	w.Int32(int32(x.Day))
@@ -9107,7 +9088,7 @@ func gostrictWrite131(w gostrict.Writer, x WeekCalendarMove) {
 	w.End()
 }
 
-func gostrictRead107(r gostrict.Reader) TimeFrame {
+func gostrictRead106(r gostrict.Reader) TimeFrame {
 	if v, ok := r.Record(); ok {
 		return v.(TimeFrame)
 	}
@@ -9118,7 +9099,7 @@ func gostrictRead107(r gostrict.Reader) TimeFrame {
 	return x
 }
 
-func gostrictWrite107(w gostrict.Writer, x TimeFrame) {
+func gostrictWrite106(w gostrict.Writer, x TimeFrame) {
 	w.Record()
 	w.Float64(float64(x.StartTime))
 	w.Float64(float64(x.EndTime))
@@ -9126,7 +9107,7 @@ func gostrictWrite107(w gostrict.Writer, x TimeFrame) {
 	w.End()
 }
 
-func gostrictRead117(r gostrict.Reader) FlowchartNode {
+func gostrictRead116(r gostrict.Reader) FlowchartNode {
 	if v, ok := r.Record(); ok {
 		return v.(FlowchartNode)
 	}
@@ -9137,7 +9118,7 @@ func gostrictRead117(r gostrict.Reader) FlowchartNode {
 	return x
 }
 
-func gostrictWrite117(w gostrict.Writer, x FlowchartNode) {
+func gostrictWrite116(w gostrict.Writer, x FlowchartNode) {
 	w.Record()
 	w.String(string(x.ID))
 	w.Uint32(uint32(x.Type))
@@ -9147,7 +9128,7 @@ func gostrictWrite117(w gostrict.Writer, x FlowchartNode) {
 	w.End()
 }
 
-func gostrictRead118(r gostrict.Reader) FlowchartEdge {
+func gostrictRead117(r gostrict.Reader) FlowchartEdge {
 	if v, ok := r.Record(); ok {
 		return v.(FlowchartEdge)
 	}
@@ -9158,7 +9139,7 @@ func gostrictRead118(r gostrict.Reader) FlowchartEdge {
 	return x
 }
 
-func gostrictWrite118(w gostrict.Writer, x FlowchartEdge) {
+func gostrictWrite117(w gostrict.Writer, x FlowchartEdge) {
 	w.Record()
 	w.String(string(x.ID))
 	w.String(string(x.SourceNodeID))
@@ -9175,7 +9156,7 @@ func gostrictWrite118(w gostrict.Writer, x FlowchartEdge) {
 	w.End()
 }
 
-func gostrictRead119(r gostrict.Reader) list.List[string] {
+func gostrictRead118(r gostrict.Reader) list.List[string] {
 	n := r.List()
 	l := list.New[string]()
 	for range n {
@@ -9185,7 +9166,7 @@ func gostrictRead119(r gostrict.Reader) list.List[string] {
 	return l
 }
 
-func gostrictWrite119(w gostrict.Writer, x list.List[string]) {
+func gostrictWrite118(w gostrict.Writer, x list.List[string]) {
 	w.List(int(x.Len()))
 	for e := range x.Values() {
 		w.String(string(e))
@@ -9193,9 +9174,27 @@ func gostrictWrite119(w gostrict.Writer, x list.List[string]) {
 	w.End()
 }
 
-func gostrictRead115(r gostrict.Reader) list.List[FlowchartNode] {
+func gostrictRead114(r gostrict.Reader) list.List[FlowchartNode] {
 	n := r.List()
 	l := list.New[FlowchartNode]()
+	for range n {
+		l.Append(gostrictRead116(r))
+	}
+	r.End()
+	return l
+}
+
+func gostrictWrite114(w gostrict.Writer, x list.List[FlowchartNode]) {
+	w.List(int(x.Len()))
+	for e := range x.Values() {
+		gostrictWrite116(w, e)
+	}
+	w.End()
+}
+
+func gostrictRead115(r gostrict.Reader) list.List[FlowchartEdge] {
+	n := r.List()
+	l := list.New[FlowchartEdge]()
 	for range n {
 		l.Append(gostrictRead117(r))
 	}
@@ -9203,7 +9202,7 @@ func gostrictRead115(r gostrict.Reader) list.List[FlowchartNode] {
 	return l
 }
 
-func gostrictWrite115(w gostrict.Writer, x list.List[FlowchartNode]) {
+func gostrictWrite115(w gostrict.Writer, x list.List[FlowchartEdge]) {
 	w.List(int(x.Len()))
 	for e := range x.Values() {
 		gostrictWrite117(w, e)
@@ -9211,36 +9210,18 @@ func gostrictWrite115(w gostrict.Writer, x list.List[FlowchartNode]) {
 	w.End()
 }
 
-func gostrictRead116(r gostrict.Reader) list.List[FlowchartEdge] {
-	n := r.List()
-	l := list.New[FlowchartEdge]()
-	for range n {
-		l.Append(gostrictRead118(r))
-	}
-	r.End()
-	return l
-}
-
-func gostrictWrite116(w gostrict.Writer, x list.List[FlowchartEdge]) {
-	w.List(int(x.Len()))
-	for e := range x.Values() {
-		gostrictWrite118(w, e)
-	}
-	w.End()
-}
-
-func gostrictRead133(r gostrict.Reader) sheet.Style {
+func gostrictRead132(r gostrict.Reader) sheet.Style {
 	if v, ok := r.Record(); ok {
 		return v.(sheet.Style)
 	}
-	x := sheet.Style{BackgroundColor: r.String(), Color: r.String(), Bold: r.Bool(), Italic: r.Bool(), Underline: r.Bool(), Align: sheet.Align(r.Int32()), Wrap: sheet.Wrap(r.Int32()), Borders: gostrictRead134(r), PaddingX: r.Float64(), FontSize: r.Float64()}
+	x := sheet.Style{BackgroundColor: r.String(), Color: r.String(), Bold: r.Bool(), Italic: r.Bool(), Underline: r.Bool(), Align: sheet.Align(r.Int32()), Wrap: sheet.Wrap(r.Int32()), Borders: gostrictRead133(r), PaddingX: r.Float64(), FontSize: r.Float64()}
 	if r.End() {
 		r.Keep(x)
 	}
 	return x
 }
 
-func gostrictWrite133(w gostrict.Writer, x sheet.Style) {
+func gostrictWrite132(w gostrict.Writer, x sheet.Style) {
 	w.Record()
 	w.String(string(x.BackgroundColor))
 	w.String(string(x.Color))
@@ -9249,7 +9230,7 @@ func gostrictWrite133(w gostrict.Writer, x sheet.Style) {
 	w.Bool(bool(x.Underline))
 	w.Int32(int32(x.Align))
 	w.Int32(int32(x.Wrap))
-	gostrictWrite134(w, x.Borders)
+	gostrictWrite133(w, x.Borders)
 	w.Float64(float64(x.PaddingX))
 	w.Float64(float64(x.FontSize))
 	w.End()
@@ -9273,27 +9254,27 @@ func gostrictWrite35(w gostrict.Writer, x FlowchartPoint) {
 	w.End()
 }
 
-func gostrictRead134(r gostrict.Reader) sheet.Borders {
+func gostrictRead133(r gostrict.Reader) sheet.Borders {
 	if v, ok := r.Record(); ok {
 		return v.(sheet.Borders)
 	}
-	x := sheet.Borders{Top: gostrictRead135(r), Right: gostrictRead135(r), Bottom: gostrictRead135(r), Left: gostrictRead135(r)}
+	x := sheet.Borders{Top: gostrictRead134(r), Right: gostrictRead134(r), Bottom: gostrictRead134(r), Left: gostrictRead134(r)}
 	if r.End() {
 		r.Keep(x)
 	}
 	return x
 }
 
-func gostrictWrite134(w gostrict.Writer, x sheet.Borders) {
+func gostrictWrite133(w gostrict.Writer, x sheet.Borders) {
 	w.Record()
-	gostrictWrite135(w, x.Top)
-	gostrictWrite135(w, x.Right)
-	gostrictWrite135(w, x.Bottom)
-	gostrictWrite135(w, x.Left)
+	gostrictWrite134(w, x.Top)
+	gostrictWrite134(w, x.Right)
+	gostrictWrite134(w, x.Bottom)
+	gostrictWrite134(w, x.Left)
 	w.End()
 }
 
-func gostrictRead135(r gostrict.Reader) sheet.Line {
+func gostrictRead134(r gostrict.Reader) sheet.Line {
 	if v, ok := r.Record(); ok {
 		return v.(sheet.Line)
 	}
@@ -9304,7 +9285,7 @@ func gostrictRead135(r gostrict.Reader) sheet.Line {
 	return x
 }
 
-func gostrictWrite135(w gostrict.Writer, x sheet.Line) {
+func gostrictWrite134(w gostrict.Writer, x sheet.Line) {
 	w.Record()
 	w.String(string(x.Color))
 	w.Float64(float64(x.Width))
