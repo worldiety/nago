@@ -22,8 +22,10 @@
 //	}
 //
 // A function of a header package, whose first parameter is a Context, waits for another system: it returns an error as
-// its last result, takes no function and is no method. A Context is a handle, so it never crosses the boundary inside a
-// record and has no zero value in a program.
+// its last result, takes no function and is no method. A Context is a handle and has no zero value in a program. It
+// crosses the boundary to the host only as a parameter itself, never inside a record, list or map: the check of a whole
+// program refuses an entry point, which takes or returns such a value (GS042), and a single package exports no such
+// function. Inside the program a record may keep it.
 //
 //gostrict:header
 package context
