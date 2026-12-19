@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,94 +25,170 @@ import (
 	"go.wdy.de/nago/pkg/gostrict"
 	"go.wdy.de/nago/pkg/gostrict/engine/vm"
 	"go.wdy.de/nago/pkg/gostrict/lib/net/nethost"
-	"go.wdy.de/nago/pkg/gostrict/std/task"
-	"go.wdy.de/nago/pkg/gostrict/std/task/taskhost"
+	stdcontext "go.wdy.de/nago/pkg/gostrict/std/context"
 )
 
-// rigProgram offers each way of sending a request and reports all of its result as one text.
+// rigProgram offers each way of sending a request and reports all of its result as one text: the outcome, the status,
+// the reason, the body and what the host stored, with the outcome "ok" for a success. Each function takes the context
+// of its call, which the test creates, as its first argument.
 const rigProgram = `package p
 
 import (
-	"errors"
-
 	"go.wdy.de/nago/pkg/gostrict/lib/net"
-	"go.wdy.de/nago/pkg/gostrict/std/task"
+	"go.wdy.de/nago/pkg/gostrict/std/context"
 	"go.wdy.de/nago/pkg/gostrict/std/text"
 )
 
-func report(r net.Result) error {
-	return errors.New(string(r.Outcome) + "|" + text.FromInt(r.Status) + "|" + r.Reason + "|" + r.Body.Text() + "|" + r.Stored)
+func report(r net.Result) string {
+	return "ok|" + text.FromInt(r.Status) + "||" + r.Body.Text() + "|" + r.Stored
 }
 
-func Send(method, path string) task.ID {
-	return net.Send("api", net.NewTextRequest(method, path, ""), report)
+func failure() string {
+	f := net.LastFailure("api")
+	return string(f.Outcome) + "|" + text.FromInt(f.Status) + "|" + f.Reason + "||"
 }
 
-func Header(path, name, value string) task.ID {
-	r := net.NewTextRequest("GET", path, "")
-	r.Header.Set(name, value)
-	return net.Send("api", r, report)
+func Send(ctx context.Context, method, path string) (string, error) {
+	r, err := net.Send(ctx, "api", net.NewTextRequest(method, path, ""))
+	if err != nil {
+		return failure(), nil
+	}
+	return report(r), nil
 }
 
-func Query(path, key, value string) task.ID {
-	r := net.NewTextRequest("GET", path, "")
-	r.Query.Set(key, value)
-	return net.Send("api", r, report)
+func Header(ctx context.Context, path, name, value string) (string, error) {
+	req := net.NewTextRequest("GET", path, "")
+	req.Header.Set(name, value)
+	r, err := net.Send(ctx, "api", req)
+	if err != nil {
+		return failure(), nil
+	}
+	return report(r), nil
 }
 
-func GetForm(path, value string) task.ID {
-	r := net.NewTextRequest("GET", path, "")
-	r.Parts.Append(net.Part{Name: "field", Value: value})
-	return net.Send("api", r, report)
+func Query(ctx context.Context, path, key, value string) (string, error) {
+	req := net.NewTextRequest("GET", path, "")
+	req.Query.Set(key, value)
+	r, err := net.Send(ctx, "api", req)
+	if err != nil {
+		return failure(), nil
+	}
+	return report(r), nil
 }
 
-func Timed(path string, timeout int32) task.ID {
-	r := net.NewTextRequest("GET", path, "")
-	r.Timeout = timeout
-	return net.Send("api", r, report)
+func GetForm(ctx context.Context, path, value string) (string, error) {
+	req := net.NewTextRequest("GET", path, "")
+	req.Parts.Append(net.Part{Name: "field", Value: value})
+	r, err := net.Send(ctx, "api", req)
+	if err != nil {
+		return failure(), nil
+	}
+	return report(r), nil
 }
 
-func Transfer(method, path, body, source, sink, contentType string, timeout int32) task.ID {
-	r := net.NewTextRequest(method, path, body)
-	r.Source = source
-	r.Sink = sink
-	r.Timeout = timeout
+func Timed(ctx context.Context, path string, timeout int32) (string, error) {
+	req := net.NewTextRequest("GET", path, "")
+	req.Timeout = timeout
+	r, err := net.Send(ctx, "api", req)
+	if err != nil {
+		return failure(), nil
+	}
+	return report(r), nil
+}
+
+func Transfer(ctx context.Context, method, path, body, source, sink, contentType string, timeout int32) (string, error) {
+	req := net.NewTextRequest(method, path, body)
+	req.Source = source
+	req.Sink = sink
+	req.Timeout = timeout
 	if contentType != "" {
-		r.Header.Set("Content-Type", contentType)
+		req.Header.Set("Content-Type", contentType)
 	}
-	return net.Send("api", r, report)
+	r, err := net.Send(ctx, "api", req)
+	if err != nil {
+		return failure(), nil
+	}
+	return report(r), nil
 }
 
-func Download(path, sink string) task.ID {
-	return Transfer("GET", path, "", "", sink, "", 0)
+func Download(ctx context.Context, path, sink string) (string, error) {
+	return Transfer(ctx, "GET", path, "", "", sink, "", 0)
 }
 
-func Upload(path, source string) task.ID {
-	return Transfer("POST", path, "", source, "", "", 0)
+func Upload(ctx context.Context, path, source string) (string, error) {
+	return Transfer(ctx, "POST", path, "", source, "", "", 0)
 }
 
-func Form(path, value, source, fileName, mime string, timeout int32) task.ID {
-	r := net.NewTextRequest("POST", path, "")
-	r.Timeout = timeout
-	r.Parts.Append(net.Part{Name: "field", Value: value})
+func Form(ctx context.Context, path, value, source, fileName, mime string, timeout int32) (string, error) {
+	req := net.NewTextRequest("POST", path, "")
+	req.Timeout = timeout
+	req.Parts.Append(net.Part{Name: "field", Value: value})
 	if source != "" {
-		r.Parts.Append(net.Part{Name: "file", Source: source, FileName: fileName, Mime: mime})
+		req.Parts.Append(net.Part{Name: "file", Source: source, FileName: fileName, Mime: mime})
 	}
-	return net.Send("api", r, report)
+	r, err := net.Send(ctx, "api", req)
+	if err != nil {
+		return failure(), nil
+	}
+	return report(r), nil
 }
 
-func FormTyped(path, value, contentType string) task.ID {
-	r := net.NewTextRequest("POST", path, "")
-	r.Header.Set("content-type", contentType)
-	r.Parts.Append(net.Part{Name: "field", Value: value})
-	return net.Send("api", r, report)
+func FormTyped(ctx context.Context, path, value, contentType string) (string, error) {
+	req := net.NewTextRequest("POST", path, "")
+	req.Header.Set("content-type", contentType)
+	req.Parts.Append(net.Part{Name: "field", Value: value})
+	r, err := net.Send(ctx, "api", req)
+	if err != nil {
+		return failure(), nil
+	}
+	return report(r), nil
 }
 
-func OnePart(path, name, value, source, fileName, mime, body, topSource string) task.ID {
-	r := net.NewTextRequest("POST", path, body)
-	r.Source = topSource
-	r.Parts.Append(net.Part{Name: name, Value: value, Source: source, FileName: fileName, Mime: mime})
-	return net.Send("api", r, report)
+func OnePart(ctx context.Context, path, name, value, source, fileName, mime, body, topSource string) (string, error) {
+	req := net.NewTextRequest("POST", path, body)
+	req.Source = topSource
+	req.Parts.Append(net.Part{Name: name, Value: value, Source: source, FileName: fileName, Mime: mime})
+	r, err := net.Send(ctx, "api", req)
+	if err != nil {
+		return failure(), nil
+	}
+	return report(r), nil
+}
+
+// Err tells what the context says now: "nil" or the text of its error.
+func Err(ctx context.Context) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return err.Error(), nil
+	}
+	return "nil", nil
+}
+
+// sent sends a request over api and tells "+" for a success and "-" for an error.
+func sent(ctx context.Context, path string) string {
+	if _, err := net.Send(ctx, "api", net.NewTextRequest("GET", path, "")); err != nil {
+		return "-"
+	}
+	return "+"
+}
+
+// Twice sends two requests over api and reports after each whether it succeeded and the last failure of api, and then
+// the last failure of another connection.
+func Twice(ctx context.Context, first, second string) (string, error) {
+	x := sent(ctx, first)
+	a := net.LastFailure("api")
+	y := sent(ctx, second)
+	b := net.LastFailure("api")
+	c := net.LastFailure("other")
+	return x + string(a.Outcome) + "/" + text.FromInt(a.Status) + " " + y + string(b.Outcome) + "/" + text.FromInt(b.Status) + " " + string(c.Outcome) + "/" + text.FromInt(c.Status), nil
+}
+
+// Before reports the last failure of api before any request of this call.
+func Before(ctx context.Context) (string, error) {
+	f := net.LastFailure("api")
+	if err := ctx.Err(); err != nil {
+		return "ended", nil
+	}
+	return string(f.Outcome) + "/" + text.FromInt(f.Status), nil
 }
 `
 
@@ -138,8 +215,8 @@ type rigConfig struct {
 	conn    func(*nethost.Connection)
 	resolve nethost.Resolver
 	streams nethost.Streams
-	defers  func(start, drop func())
-	jobs    *taskhost.Jobs
+	// failures keeps the failures of net.LastFailure; nil keeps them in the functions of the instance.
+	failures nethost.Failures
 }
 
 // rig is a host with a pool of instances, which records all observations and ends.
@@ -151,7 +228,7 @@ type rig struct {
 
 	mu           sync.Mutex
 	observations []nethost.Observation
-	seenAtDone   []int
+	seenAtReturn []int
 }
 
 func newRig(t *testing.T, cfg rigConfig) *rig {
@@ -180,19 +257,15 @@ func newRig(t *testing.T, cfg rigConfig) *rig {
 	r.pool, err = gostrict.NewPoolFunc(t.Context(), cfg.engine, bundle, 4, func(*gostrict.Slot) gostrict.Funcs {
 		b := nethost.Binding{
 			Resolve:  cfg.resolve,
-			Complete: r.complete,
 			Streams:  cfg.streams,
-			Defer:    cfg.defers,
+			Failures: cfg.failures,
 			Observe: func(o nethost.Observation) {
 				r.mu.Lock()
 				defer r.mu.Unlock()
 				r.observations = append(r.observations, o)
 			},
 		}
-		if cfg.jobs != nil {
-			b.Jobs = func() *taskhost.Jobs { return cfg.jobs }
-		}
-		return r.host.Funcs(b)
+		return withContext(r.host.Funcs(b))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -201,28 +274,31 @@ func newRig(t *testing.T, cfg rigConfig) *rig {
 	return r
 }
 
-func (r *rig) complete(ctx context.Context, done gostrict.Detached, args []any) error {
-	res, err := r.pool.CallDetached(ctx, done, args...)
-	if err != nil {
-		r.ends <- "engine: " + err.Error()
-		return err
+// call calls a function of the program with a context of the program, which ends with ctx, and returns its result.
+// The instance runs with the context of the test, so that the end of ctx only reaches the program through its context.
+func (r *rig) call(ctx context.Context, name string, args ...any) ([]any, error) {
+	res, err := r.pool.Call(r.t.Context(), name, append([]any{stdcontext.New(ctx).HostRef()}, args...)...)
+	if err == nil {
+		r.mu.Lock()
+		r.seenAtReturn = append(r.seenAtReturn, len(r.observations))
+		r.mu.Unlock()
 	}
-	err = gostrict.ErrorOf(res[0])
-	r.mu.Lock()
-	r.seenAtDone = append(r.seenAtDone, len(r.observations))
-	r.mu.Unlock()
-	r.ends <- err.Error()
-	return err
+	return res, err
 }
 
-// send calls a function of the program and returns the id of its job.
-func (r *rig) send(name string, args ...any) task.ID {
-	r.t.Helper()
-	res, err := r.pool.Call(r.t.Context(), name, args...)
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return task.ID(res[0].(string))
+// send calls a function of the program on another goroutine, because net.Send waits, and its result reaches end.
+func (r *rig) send(name string, args ...any) { r.sendCtx(r.t.Context(), name, args...) }
+
+// sendCtx is send with the context ctx of the program.
+func (r *rig) sendCtx(ctx context.Context, name string, args ...any) {
+	go func() {
+		res, err := r.call(ctx, name, args...)
+		if err != nil {
+			r.ends <- "engine: " + err.Error()
+			return
+		}
+		r.ends <- res[0].(string)
+	}()
 }
 
 func (r *rig) end() string {
@@ -242,10 +318,10 @@ func (r *rig) observed() []nethost.Observation {
 	return append([]nethost.Observation(nil), r.observations...)
 }
 
-func (r *rig) doneCalls() int {
+func (r *rig) returns() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return len(r.seenAtDone)
+	return len(r.seenAtReturn)
 }
 
 // waitOpen waits until the host counts n open requests, which it frees after the end of a request.
@@ -260,34 +336,29 @@ func (r *rig) waitOpen(n int64) {
 	}
 }
 
-// queue is an event loop, whose functions run when a test takes them, so that a wait is never too late.
-type queue struct{ fns chan func() }
-
-func newQueue() *queue { return &queue{fns: make(chan func(), 16)} }
-
-func (q *queue) post(fn func()) bool {
-	q.fns <- fn
-	return true
-}
-
-// next runs the next posted function.
-func (q *queue) next(t *testing.T) {
+// arrive waits for a signal of the server, e.g. that a request has arrived.
+func arrive(t *testing.T, ch <-chan struct{}) {
 	t.Helper()
 	select {
-	case fn := <-q.fns:
-		fn()
+	case <-ch:
 	case <-time.After(20 * time.Second):
-		t.Fatal("the job has not ended")
+		t.Fatal("the request did not reach the server")
 	}
 }
 
-// jobFailure waits for the end of the job and returns its failure.
-func jobFailure(t *testing.T, q *queue, jobs *taskhost.Jobs, id task.ID) string {
-	t.Helper()
-	var failure string
-	jobs.Wait(id, func(f string) { failure = f })
-	q.next(t)
-	return failure
+// withContext adds the functions of std/context to the functions of the host.
+func withContext(f gostrict.Funcs) gostrict.Funcs {
+	maps.Copy(f, stdcontext.Host())
+	return f
+}
+
+// matchEnd compares an end with want, which may end with * for any rest, e.g. the reason of a rejected request,
+// whose text the host chooses.
+func matchEnd(got, want string) bool {
+	if rest, ok := strings.CutSuffix(want, "*"); ok {
+		return strings.HasPrefix(got, rest)
+	}
+	return got == want
 }
 
 // memSink keeps its content in memory and records how it ended.

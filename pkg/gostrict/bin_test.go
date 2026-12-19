@@ -16,18 +16,6 @@ import (
 	"go.wdy.de/nago/pkg/gostrict/internal/examples/binary"
 )
 
-const binHeader = `// Package hdr calls functions on another goroutine.
-//
-//gostrict:header
-package hdr
-
-// Later calls done after it returned on another goroutine.
-//
-//gostrict:host
-//gostrict:calls concurrent
-func Later(done func()) {}
-`
-
 // TestBinRules checks, that the compiler separates what can change from what can not.
 func TestBinRules(t *testing.T) {
 	cases := []struct {
@@ -35,18 +23,6 @@ func TestBinRules(t *testing.T) {
 		// code is the expected finding or empty
 		code gostrict.Code
 	}{
-		{"bytes in a concurrent function", `func Run(b bin.Bytes) { hdr.Later(func() { _ = b.Len() }) }`, ""},
-		{"a buffer in a concurrent function", `func Run(b bin.Buffer) { hdr.Later(func() { _ = b.Len() }) }`, gostrict.CodeConcurrent},
-		{"a reader in a concurrent function", `func Run(d bin.Bytes) int32 {
-	v, err := bin.Decode(d, func(r bin.Reader) int32 {
-		hdr.Later(func() { _ = r.Pos() })
-		return 0
-	})
-	if err != nil {
-		return 0
-	}
-	return v
-}`, gostrict.CodeConcurrent},
 		{"bytes as a package variable", `var magic = bin.Of(1, 2)
 
 func Run() int64 { return magic.Len() }`, ""},
@@ -94,10 +70,9 @@ func Run() int64 { return shared.Len() }`, gostrict.CodeGlobal},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			src := "// Package p is a test.\n//\n//gostrict:terminating\npackage p\n\nimport (\n\t\"go.wdy.de/nago/pkg/gostrict/std/bin\"\n\t\"llm.local/p/hdr\"\n)\n\nvar _ = bin.Empty\n\nfunc use() { hdr.Later(func() {}) }\n\n" + c.src + "\n"
+			src := "// Package p is a test.\n//\n//gostrict:terminating\npackage p\n\nimport \"go.wdy.de/nago/pkg/gostrict/std/bin\"\n\nvar _ = bin.Empty\n\n" + c.src + "\n"
 			prog, err := gostrict.LoadModules("llm.local/p", gostrict.Module{Path: "llm.local/p", Trusted: true, FS: fstest.MapFS{
-				"p.go":     {Data: []byte(src)},
-				"hdr/h.go": {Data: []byte(binHeader)},
+				"p.go": {Data: []byte(src)},
 			}})
 			if err != nil {
 				t.Fatal(err)

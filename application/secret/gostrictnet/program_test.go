@@ -8,29 +8,27 @@
 package gostrictnet_test
 
 import (
-	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"go.wdy.de/nago/application/secret"
 	"go.wdy.de/nago/application/secret/gostrictnet"
 	"go.wdy.de/nago/pkg/gostrict"
 	"go.wdy.de/nago/pkg/gostrict/engine/vm"
 	"go.wdy.de/nago/pkg/gostrict/lib/net/nethost"
+	stdcontext "go.wdy.de/nago/pkg/gostrict/std/context"
 )
 
 const netProgram = `package p
 
 import (
-	"errors"
-
 	"go.wdy.de/nago/pkg/gostrict/lib/net"
-	"go.wdy.de/nago/pkg/gostrict/std/task"
+	"go.wdy.de/nago/pkg/gostrict/std/context"
 )
 
 func Keys() string {
@@ -46,18 +44,18 @@ func Has(key string) bool {
 	return ok
 }
 
-func Call() task.ID {
-	r := net.NewTextRequest("GET", "/echo", "")
+func Call(ctx context.Context) (string, error) {
+	req := net.NewTextRequest("GET", "/echo", "")
 	tenant, ok := net.Value("crm", "TENANT")
-	if !ok {
-		return net.Send("crm", r, report)
+	if ok {
+		req.Query.Set("tenant", tenant)
 	}
-	r.Query.Set("tenant", tenant)
-	return net.Send("crm", r, report)
-}
-
-func report(r net.Result) error {
-	return errors.New(string(r.Outcome) + "|" + r.Reason + "|" + r.Body.Text())
+	r, err := net.Send(ctx, "crm", req)
+	if err != nil {
+		f := net.LastFailure("crm")
+		return string(f.Outcome) + "|" + f.Reason + "|", nil
+	}
+	return "ok||" + r.Body.Text(), nil
 }
 `
 
@@ -96,9 +94,7 @@ func TestProgramUsesKeyValues(t *testing.T) {
 		t.Fatal(diags.Text())
 	}
 
-	ends := make(chan string, 1)
 	host := nethost.New(t.Context(), nethost.Options{AllowPrivateNetworks: true})
-	var pool *gostrict.Pool
 	binding := nethost.Binding{
 		Resolve: func(name string) (nethost.Connection, error) {
 			if name != kv.Name {
@@ -106,18 +102,12 @@ func TestProgramUsesKeyValues(t *testing.T) {
 			}
 			return gostrictnet.KeyValuesConnection(kv)
 		},
-		Complete: func(ctx context.Context, done gostrict.Detached, args []any) error {
-			res, err := pool.CallDetached(ctx, done, args...)
-			if err != nil {
-				ends <- "engine: " + err.Error()
-				return err
-			}
-			err = gostrict.ErrorOf(res[0])
-			ends <- err.Error()
-			return err
-		},
 	}
-	pool, err = gostrict.NewPoolFunc(t.Context(), &vm.Engine{}, bundle, 1, func(*gostrict.Slot) gostrict.Funcs { return host.Funcs(binding) })
+	pool, err := gostrict.NewPoolFunc(t.Context(), &vm.Engine{}, bundle, 1, func(*gostrict.Slot) gostrict.Funcs {
+		f := host.Funcs(binding)
+		maps.Copy(f, stdcontext.Host())
+		return f
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,15 +130,11 @@ func TestProgramUsesKeyValues(t *testing.T) {
 		}
 	}
 
-	if _, err := pool.Call(t.Context(), "Call"); err != nil {
+	res, err = pool.Call(t.Context(), "Call", stdcontext.New(t.Context()).HostRef())
+	if err != nil {
 		t.Fatal(err)
 	}
-	var end string
-	select {
-	case end = <-ends:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the request did not end")
-	}
+	end := res[0].(string)
 
 	if got.Get("Authorization") != "Bearer "+token || got.Get("X-Api-Key") != apiKey {
 		t.Errorf("the server got %v", got)

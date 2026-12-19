@@ -241,7 +241,7 @@ func recHeaderName(fn *types.Func) string {
 func recUnclassified(cbs []gostrict.HeaderCallback) []string {
 	var res []string
 	for _, cb := range cbs {
-		if cb.Calls != gostrict.CallsNow && cb.Calls != gostrict.CallsLater && cb.Calls != gostrict.CallsConcurrent {
+		if cb.Calls != gostrict.CallsNow && cb.Calls != gostrict.CallsLater {
 			res = append(res, cb.Name)
 		}
 	}

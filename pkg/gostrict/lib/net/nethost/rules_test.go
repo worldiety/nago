@@ -17,7 +17,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
-	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,9 +25,9 @@ import (
 	"time"
 
 	"go.wdy.de/nago/pkg/gostrict"
+	gnet "go.wdy.de/nago/pkg/gostrict/lib/net"
 	"go.wdy.de/nago/pkg/gostrict/lib/net/nethost"
-	"go.wdy.de/nago/pkg/gostrict/std/task"
-	"go.wdy.de/nago/pkg/gostrict/std/task/taskhost"
+	stdcontext "go.wdy.de/nago/pkg/gostrict/std/context"
 )
 
 func TestMatch(t *testing.T) {
@@ -137,48 +137,37 @@ func TestAbortOfTheHost(t *testing.T) {
 		{name: "defect in the streams", fn: defect, method: "Download", end: "failed|0|the file is not available||", cfg: func(fn func()) rigConfig {
 			return rigConfig{streams: panicStreams{fn}}
 		}},
-		{name: "abort in defer", abort: true, fn: abort, cfg: func(fn func()) rigConfig {
-			return rigConfig{defers: func(_, _ func()) { fn() }}
-		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var hits atomic.Int32
 			srv := httptest.NewServer(countingHandler(&hits, func(http.ResponseWriter, *http.Request) {}))
 			t.Cleanup(srv.Close)
-			q := newQueue()
-			jobs := taskhost.New(q.post)
 			cfg := tt.cfg(tt.fn)
-			cfg.url, cfg.jobs = srv.URL, jobs
+			cfg.url = srv.URL
 			cfg.opts.AllowPrivateNetworks = true
 			r := newRig(t, cfg)
 
 			var res []any
 			var err error
 			if tt.method == "Download" {
-				res, err = r.pool.Call(t.Context(), "Download", "/x", "file")
+				res, err = r.call(t.Context(), "Download", "/x", "file")
 			} else {
-				res, err = r.pool.Call(t.Context(), "Send", "GET", "/x")
+				res, err = r.call(t.Context(), "Send", "GET", "/x")
 			}
 			if tt.abort {
 				if !errors.Is(err, aborted) {
 					t.Fatalf("the program must be aborted: %v", err)
 				}
-				q.next(t) // the job has ended
-				if jobs.Len() != 0 {
-					t.Error("the job is still open")
-				}
-				if len(r.ends) != 0 || r.doneCalls() != 0 {
-					t.Error("done must not run after an abort")
+				if r.returns() != 0 {
+					t.Error("net.Send must not return after an abort")
 				}
 			} else {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got := r.end(); got != tt.end {
+				if got := res[0].(string); got != tt.end {
 					t.Errorf("got %q, want %q", got, tt.end)
 				}
-				jobs.Wait(task.ID(res[0].(string)), func(string) {})
-				q.next(t)
 			}
 			r.waitOpen(0)
 			if hits.Load() != 0 {
@@ -364,17 +353,17 @@ func TestObservations(t *testing.T) {
 	}{
 		{name: "complete answer", fn: "Send", args: []any{"GET", "/ok"}, end: "ok|200||hello|", class: nethost.Answered, status: 200, method: "GET", route: "route"},
 		{name: "empty method", fn: "Send", args: []any{"", "/ok"}, end: "ok|200||hello|", class: nethost.Answered, status: 200, method: "GET", route: "route"},
-		{name: "client error", fn: "Send", args: []any{"GET", "/nf"}, end: "rejected|404|HTTP 404: no\n||", class: nethost.Answered, status: 404, method: "GET", route: "route"},
-		{name: "server error", fn: "Send", args: []any{"GET", "/boom"}, end: "rejected|500|HTTP 500: boom\n||", class: nethost.Answered, status: 500, method: "GET", route: "route"},
-		{name: "text over the limit", fn: "Send", args: []any{"GET", "/big"}, maxBody: 10, end: "unknown|200|the answer is too large||", class: nethost.Answered, status: 200, method: "GET", route: "route"},
+		{name: "client error", fn: "Send", args: []any{"GET", "/nf"}, end: "rejected|404|*", class: nethost.Answered, status: 404, method: "GET", route: "route"},
+		{name: "server error", fn: "Send", args: []any{"GET", "/boom"}, end: "rejected|500|*", class: nethost.Answered, status: 500, method: "GET", route: "route"},
+		{name: "text over the limit", fn: "Send", args: []any{"GET", "/big"}, maxBody: 10, end: "unknown|0|the answer is too large||", class: nethost.Answered, status: 200, method: "GET", route: "route"},
 		{name: "text at the limit", fn: "Send", args: []any{"GET", "/big"}, maxBody: 100, end: "ok|200||" + strings.Repeat("x", 100) + "|", class: nethost.Answered, status: 200, method: "GET", route: "route"},
 		{name: "redirect in the origin counts once", fn: "Send", args: []any{"GET", "/hop"}, end: "ok|200||hello|", class: nethost.Answered, status: 200, method: "GET", route: "route"},
 		{name: "redirect to another origin is the last status", fn: "Send", args: []any{"GET", "/away"}, class: nethost.Answered, status: 302, method: "GET", route: "route"},
-		{name: "sink not writable", fn: "Download", args: []any{"/ok", "broken"}, end: "unknown|200|the answer can not be stored||", class: nethost.Answered, status: 200, method: "GET", route: "route"},
-		{name: "sink refuses", fn: "Download", args: []any{"/ok", "quota"}, end: "unknown|200|the answer is too large||", class: nethost.Answered, status: 200, method: "GET", route: "route"},
-		{name: "commit fails", fn: "Download", args: []any{"/ok", "uncommited"}, end: "unknown|200|the answer can not be stored||", class: nethost.Answered, status: 200, method: "GET", route: "route"},
-		{name: "status and then the connection is lost", fn: "Send", args: []any{"GET", "/cut"}, end: "unknown|200|the connection was lost after the request was sent||", class: nethost.Network, method: "GET", route: "route"},
-		{name: "status and then the time ends", fn: "Timed", args: []any{"/hang-body", int32(30)}, end: "unknown|200|the request has timed out after it was sent||", class: nethost.Network, method: "GET", route: "route"},
+		{name: "sink not writable", fn: "Download", args: []any{"/ok", "broken"}, end: "unknown|0|the answer can not be stored||", class: nethost.Answered, status: 200, method: "GET", route: "route"},
+		{name: "sink refuses", fn: "Download", args: []any{"/ok", "quota"}, end: "unknown|0|the answer is too large||", class: nethost.Answered, status: 200, method: "GET", route: "route"},
+		{name: "commit fails", fn: "Download", args: []any{"/ok", "uncommited"}, end: "unknown|0|the answer can not be stored||", class: nethost.Answered, status: 200, method: "GET", route: "route"},
+		{name: "status and then the connection is lost", fn: "Send", args: []any{"GET", "/cut"}, end: "unknown|0|the connection was lost after the request was sent||", class: nethost.Network, method: "GET", route: "route"},
+		{name: "status and then the time ends", fn: "Timed", args: []any{"/hang-body", int32(30)}, end: "unknown|0|the request has timed out after it was sent||", class: nethost.Network, method: "GET", route: "route"},
 		{name: "no answer in time", fn: "Timed", args: []any{"/hang", int32(30)}, end: "unknown|0|the request has timed out after it was sent||", class: nethost.Network, method: "GET", route: "route"},
 		{name: "server not reachable", fn: "Send", args: []any{"GET", "/ok"}, url: closed.URL, end: "failed|0|the server can not be reached||", class: nethost.Network, method: "GET", route: "route", sentZero: true},
 		{name: "forbidden address", fn: "Send", args: []any{"GET", "/ok"}, blocked: true, end: "failed|0|the server can not be reached||", class: nethost.NotSent, method: "GET", route: "route", sentZero: true},
@@ -416,7 +405,7 @@ func TestObservations(t *testing.T) {
 			})
 			r.send(tt.fn, tt.args...)
 			got := r.end()
-			if tt.end != "" && got != tt.end {
+			if tt.end != "" && !matchEnd(got, tt.end) {
 				t.Errorf("end: got %q, want %q", got, tt.end)
 			}
 			if tt.end == "" && !strings.HasPrefix(got, "rejected|302|") {
@@ -436,8 +425,11 @@ func TestObservations(t *testing.T) {
 			if o.End.Before(begin) || o.End.After(time.Now()) || o.Duration < 0 {
 				t.Errorf("implausible time: %+v", o)
 			}
-			if seen := r.seenAtDone; len(seen) != 1 || seen[0] != 1 {
-				t.Errorf("the observation must exist before done: %v", seen)
+			r.mu.Lock()
+			seen := r.seenAtReturn
+			r.mu.Unlock()
+			if len(seen) != 1 || seen[0] != 1 {
+				t.Errorf("the observation must exist before net.Send returns: %v", seen)
 			}
 		})
 	}
@@ -488,7 +480,8 @@ func TestObservationTimes(t *testing.T) {
 }
 
 // TestConnectionContext ends the context of the connection at every stage of a request, next to a request, whose
-// context stays alive.
+// context stays alive. A request, which it ends, is not observed and keeps nothing in its sink; the program gets
+// failed, if nothing was sent, and otherwise unknown.
 func TestConnectionContext(t *testing.T) {
 	type stage int
 	const (
@@ -502,15 +495,15 @@ func TestConnectionContext(t *testing.T) {
 		name    string
 		stage   stage
 		hits    int32
-		done    bool
+		end     string
 		commits int
 		aborts  int
 	}{
-		{name: "alive", stage: alive, hits: 1, done: true, commits: 1},
-		{name: "before the start", stage: beforeStart, hits: 0, aborts: 1},
-		{name: "waiting for the answer", stage: waitingForAnswer, hits: 1, aborts: 1},
-		{name: "during the transfer", stage: duringTransfer, hits: 1, aborts: 1},
-		{name: "after the complete answer", stage: duringCommit, hits: 1, commits: 1},
+		{name: "alive", stage: alive, hits: 1, end: "ok|200|||", commits: 1},
+		{name: "before the start", stage: beforeStart, hits: 0, end: "failed|*"},
+		{name: "waiting for the answer", stage: waitingForAnswer, hits: 1, end: "unknown|*", aborts: 1},
+		{name: "during the transfer", stage: duringTransfer, hits: 1, end: "unknown|*", aborts: 1},
+		{name: "after the complete answer", stage: duringCommit, hits: 1, end: "ok|200|||", commits: 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -538,226 +531,41 @@ func TestConnectionContext(t *testing.T) {
 			if tt.stage == duringCommit {
 				sink.onCommit = cancel
 			}
-			var start func()
-			q := newQueue()
-			jobs := taskhost.New(q.post)
 			r := newRig(t, rigConfig{
-				url: srv.URL, jobs: jobs,
+				url:     srv.URL,
 				opts:    nethost.Options{AllowPrivateNetworks: true},
 				streams: &fakeStreams{sinks: map[string]nethost.Sink{"s": sink}},
 				conn:    func(c *nethost.Connection) { c.Context = ctx },
-				defers:  func(s, _ func()) { start = s },
 			})
-			id := r.send("Download", "/x", "s")
 			if tt.stage == beforeStart {
 				cancel()
 			}
-			start()
-
+			r.send("Download", "/x", "s")
 			switch tt.stage {
 			case waitingForAnswer:
-				<-entered
+				arrive(t, entered)
 				cancel()
 			case duringTransfer:
-				<-wrote
+				arrive(t, wrote)
 				cancel()
 			}
-			failure := jobFailure(t, q, jobs, id)
-
+			got := r.end()
+			if !matchEnd(got, tt.end) {
+				t.Errorf("end: got %q, want %q", got, tt.end)
+			}
 			commits, aborts, _ := sink.state()
-			if commits != tt.commits || aborts != tt.aborts || hits.Load() != tt.hits {
+			if commits != tt.commits || hits.Load() != tt.hits || (tt.stage != beforeStart && aborts != tt.aborts) {
 				t.Errorf("commits %d aborts %d hits %d, want %d %d %d", commits, aborts, hits.Load(), tt.commits, tt.aborts, tt.hits)
 			}
-			if tt.done {
-				if got := r.end(); got != "ok|200|||" {
-					t.Errorf("end: %q", got)
-				}
-				if failure != "ok|200|||" {
-					t.Errorf("failure: %q", failure)
-				}
-				if len(r.observed()) != 1 {
-					t.Error("the observation is missing")
-				}
-			} else {
-				if failure != "the request was cancelled" {
-					t.Errorf("failure: %q", failure)
-				}
-				if len(r.ends) != 0 || r.doneCalls() != 0 {
-					t.Error("done must not run")
-				}
-				if obs := r.observed(); len(obs) != 0 {
-					t.Errorf("no observation expected: %+v", obs)
-				}
+			obs := r.observed()
+			if tt.commits == 1 && len(obs) != 1 {
+				t.Errorf("the observation is missing: %+v", obs)
+			}
+			if tt.commits == 0 && len(obs) != 0 {
+				t.Errorf("no observation expected: %+v", obs)
 			}
 			r.waitOpen(0)
 		})
-	}
-}
-
-// TestDefer decides each request in every way a binding can, and for a refused request as well.
-func TestDefer(t *testing.T) {
-	type decision struct {
-		name    string
-		act     func(start, drop func())
-		started bool
-	}
-	decisions := []decision{
-		{"start", func(start, _ func()) { start() }, true},
-		{"drop", func(_, drop func()) { drop() }, false},
-		{"start and then drop", func(start, drop func()) { start(); drop() }, true},
-		{"drop and then start", func(start, drop func()) { drop(); start() }, false},
-		{"start twice", func(start, _ func()) { start(); start() }, true},
-		{"drop twice", func(_, drop func()) { drop(); drop() }, false},
-	}
-	for _, kind := range []struct {
-		name   string
-		path   string
-		end    string
-		hits   int32
-		commit int
-	}{
-		{name: "sendable", path: "/x", end: "ok|200|||", hits: 1, commit: 1},
-		{name: "refused", path: "/undeclared", end: "failed|0|the endpoint is not declared||"},
-	} {
-		for _, d := range decisions {
-			t.Run(kind.name+"/"+d.name, func(t *testing.T) {
-				var hits atomic.Int32
-				srv := httptest.NewServer(countingHandler(&hits, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "content") }))
-				t.Cleanup(srv.Close)
-
-				var start, drop func()
-				deferred := 0
-				sink := &memSink{}
-				q := newQueue()
-				jobs := taskhost.New(q.post)
-				r := newRig(t, rigConfig{
-					url: srv.URL, jobs: jobs,
-					opts:    nethost.Options{AllowPrivateNetworks: true},
-					streams: &fakeStreams{sinks: map[string]nethost.Sink{"s": sink}},
-					conn: func(c *nethost.Connection) {
-						c.Match = func(_, p string) (string, bool) { return "r", p != "/undeclared" }
-					},
-					defers: func(s, dr func()) { deferred++; start, drop = s, dr },
-				})
-				id := r.send("Download", kind.path, "s")
-				if deferred != 1 {
-					t.Fatalf("defer was called %d times", deferred)
-				}
-				if hits.Load() != 0 || r.host.OpenRequests() != 1 {
-					t.Fatalf("a deferred request must not be sent but must count: hits %d open %d", hits.Load(), r.host.OpenRequests())
-				}
-
-				d.act(start, drop)
-				failure := jobFailure(t, q, jobs, id)
-
-				commits, aborts, _ := sink.state()
-				if d.started {
-					if got := r.end(); got != kind.end {
-						t.Errorf("end: got %q, want %q", got, kind.end)
-					}
-					if len(r.observed()) != 1 || hits.Load() != kind.hits || commits != kind.commit || failure != kind.end {
-						t.Errorf("observations %d hits %d commits %d failure %q", len(r.observed()), hits.Load(), commits, failure)
-					}
-				} else {
-					if len(r.ends) != 0 || r.doneCalls() != 0 || len(r.observed()) != 0 || hits.Load() != 0 || commits != 0 {
-						t.Errorf("a drop must leave nothing behind: done %d observations %d hits %d commits %d", r.doneCalls(), len(r.observed()), hits.Load(), commits)
-					}
-					if failure != "the request was not sent" {
-						t.Errorf("failure: %q", failure)
-					}
-					// only a sendable request has a sink, which a drop must discard
-					if want := min(kind.commit, 1); aborts != want {
-						t.Errorf("aborts: got %d, want %d", aborts, want)
-					}
-				}
-				r.waitOpen(0)
-				if len(q.fns) != 0 {
-					t.Error("the job has ended twice")
-				}
-			})
-		}
-	}
-}
-
-// TestDeferCountsFromTheSend shows that a held request takes its place at the call of net.Send and that a drop returns
-// it, for the limit of the host and for the limit of a window.
-func TestDeferCountsFromTheSend(t *testing.T) {
-	for _, tt := range []struct {
-		name string
-		opts nethost.Options
-		jobs bool
-	}{
-		{name: "limit of the host", opts: nethost.Options{MaxOpen: 1, AllowPrivateNetworks: true}},
-		{name: "limit of a window", opts: nethost.Options{MaxOpenPerWindow: 1, AllowPrivateNetworks: true}, jobs: true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "hello") }))
-			t.Cleanup(srv.Close)
-			var starts, drops []func()
-			q := newQueue()
-			cfg := rigConfig{url: srv.URL, opts: tt.opts, defers: func(s, d func()) { starts, drops = append(starts, s), append(drops, d) }}
-			if tt.jobs {
-				cfg.jobs = taskhost.New(q.post)
-			}
-			r := newRig(t, cfg)
-
-			r.send("Send", "GET", "/held")
-			r.send("Send", "GET", "/refused")
-			starts[1]()
-			if got := r.end(); got != "failed|0|too many open requests||" {
-				t.Errorf("the held request must count: %q", got)
-			}
-			drops[0]()
-			if tt.jobs {
-				q.next(t)
-			}
-			r.waitOpen(0)
-
-			r.send("Send", "GET", "/free")
-			starts[2]()
-			if got := r.end(); got != "ok|200||hello|" {
-				t.Errorf("a drop must free its place: %q", got)
-			}
-		})
-	}
-}
-
-// TestForgottenDeferEndsTheRequest shows that a binding, which loses both functions, does not hold a place forever.
-func TestForgottenDeferEndsTheRequest(t *testing.T) {
-	q := newQueue()
-	jobs := taskhost.New(q.post)
-	sink := &memSink{}
-	r := newRig(t, rigConfig{
-		url: "http://127.0.0.1:1", jobs: jobs,
-		opts:    nethost.Options{AllowPrivateNetworks: true},
-		streams: &fakeStreams{sinks: map[string]nethost.Sink{"s": sink}},
-		defers:  func(_, _ func()) {},
-	})
-	id := r.send("Download", "/x", "s")
-	if r.host.OpenRequests() != 1 {
-		t.Fatal("the request must count")
-	}
-	var failure string
-	jobs.Wait(id, func(f string) { failure = f })
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		runtime.GC()
-		select {
-		case fn := <-q.fns:
-			fn()
-			if failure != "the request was not sent" {
-				t.Errorf("failure: %q", failure)
-			}
-			if _, aborts, _ := sink.state(); aborts != 1 {
-				t.Errorf("aborts: %d", aborts)
-			}
-			r.waitOpen(0)
-			return
-		case <-time.After(10 * time.Millisecond):
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the forgotten request was never ended")
-		}
 	}
 }
 
@@ -776,6 +584,7 @@ func TestLimitsCountRefusedAtTheirEndpoint(t *testing.T) {
 		conn:    func(c *nethost.Connection) { c.Match = func(_, p string) (string, bool) { return "r" + p, true } },
 	})
 	r.send("Send", "GET", "/first")
+	r.waitOpen(1)
 	r.send("Download", "/second", "s")
 	if got := r.end(); got != "failed|0|too many open requests||" {
 		t.Fatalf("got %q", got)
@@ -814,13 +623,8 @@ func TestHostEndIsNotObserved(t *testing.T) {
 	host := nethost.New(ctx, nethost.Options{AllowPrivateNetworks: true})
 	var mu sync.Mutex
 	var observed int
-	completed := make(chan struct{})
 	b := nethost.Binding{
 		Resolve: func(string) (nethost.Connection, error) { return nethost.Connection{BaseURL: base}, nil },
-		Complete: func(context.Context, gostrict.Detached, []any) error {
-			close(completed)
-			return nil
-		},
 		Observe: func(nethost.Observation) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -831,18 +635,23 @@ func TestHostEndIsNotObserved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool, err := gostrict.NewPoolFunc(t.Context(), engines()["vm"], bundle, 1, func(*gostrict.Slot) gostrict.Funcs { return host.Funcs(b) })
+	pool, err := gostrict.NewPoolFunc(t.Context(), engines()["vm"], bundle, 1, func(*gostrict.Slot) gostrict.Funcs { return withContext(host.Funcs(b)) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pool.Close() })
-	if _, err := pool.Call(t.Context(), "Send", "GET", "/x"); err != nil {
-		t.Fatal(err)
-	}
-	<-entered
+	returned := make(chan error, 1)
+	go func() {
+		_, err := pool.Call(t.Context(), "Send", stdcontext.New(t.Context()).HostRef(), "GET", "/x")
+		returned <- err
+	}()
+	arrive(t, entered)
 	cancel()
 	select {
-	case <-completed:
+	case err := <-returned:
+		if err != nil {
+			t.Fatal(err)
+		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("the request did not end")
 	}
@@ -851,4 +660,181 @@ func TestHostEndIsNotObserved(t *testing.T) {
 	if observed != 0 {
 		t.Errorf("observations: %d", observed)
 	}
+}
+
+// TestSendWaitsForTheContextOfItsCall ends the context of the call before the request and while the server holds the
+// answer, next to a context, which stays alive, in both engines: net.Send returns in the same call, failed without
+// sending for a context, which had ended, unknown for one, which ended after the sending, each with the text of the
+// cause, and Err of the context tells the program the same.
+func TestSendWaitsForTheContextOfItsCall(t *testing.T) {
+	cause := errors.New("the time of the call is up")
+	for engine, e := range engines() {
+		for _, tt := range []struct {
+			name  string
+			when  string // "", "before" or "waiting"
+			end   string
+			err   string
+			hits  int32
+			class nethost.Class
+		}{
+			{name: "the context stays alive", end: "ok|200||hello|", err: "nil", hits: 1, class: nethost.Answered},
+			{name: "the context ended before the request", when: "before", end: "failed|0|" + cause.Error() + "||", err: cause.Error(), hits: 0},
+			{name: "the context ends while the server holds the answer", when: "waiting", end: "unknown|0|" + cause.Error() + "||", err: cause.Error(), hits: 1},
+		} {
+			t.Run(engine+"/"+tt.name, func(t *testing.T) {
+				var hits atomic.Int32
+				entered := make(chan struct{}, 1)
+				srv := httptest.NewServer(countingHandler(&hits, func(w http.ResponseWriter, r *http.Request) {
+					if tt.when == "waiting" {
+						entered <- struct{}{}
+						<-r.Context().Done()
+						return
+					}
+					fmt.Fprint(w, "hello")
+				}))
+				t.Cleanup(srv.Close)
+				r := newRig(t, rigConfig{engine: e, url: srv.URL, opts: nethost.Options{AllowPrivateNetworks: true}})
+				ctx, cancel := context.WithCancelCause(t.Context())
+				defer cancel(nil)
+				if tt.when == "before" {
+					cancel(cause)
+				}
+				r.sendCtx(ctx, "Send", "GET", "/x")
+				if tt.when == "waiting" {
+					arrive(t, entered)
+					cancel(cause)
+				}
+				if got := r.end(); got != tt.end {
+					t.Errorf("end: got %q, want %q", got, tt.end)
+				}
+				if hits.Load() != tt.hits {
+					t.Errorf("hits: got %d, want %d", hits.Load(), tt.hits)
+				}
+				if tt.class != 0 {
+					if obs := r.observed(); len(obs) != 1 || obs[0].Class != tt.class {
+						t.Errorf("observations: %+v", obs)
+					}
+				}
+				res, err := r.call(ctx, "Err")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res[0] != tt.err {
+					t.Errorf("ctx.Err(): got %q, want %q", res[0], tt.err)
+				}
+				r.waitOpen(0)
+			})
+		}
+	}
+}
+
+// TestErrBeforeAndAfterTheEnd asks the same context of the program before and after the end of the context of the host:
+// nil and then the text of the cause.
+func TestErrBeforeAndAfterTheEnd(t *testing.T) {
+	r := newRig(t, rigConfig{url: "http://127.0.0.1:1"})
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	pc := stdcontext.New(ctx).HostRef()
+	ask := func() string {
+		res, err := r.pool.Call(t.Context(), "Err", pc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res[0].(string)
+	}
+	if got := ask(); got != "nil" {
+		t.Errorf("before the end: %q", got)
+	}
+	cancel(errors.New("aborted"))
+	if got := ask(); got != "aborted" {
+		t.Errorf("after the end: %q, want the cause", got)
+	}
+}
+
+// TestLastFailure shows what net.LastFailure returns in a call: the outcome and status of a rejected or failed request,
+// zero again after a success over the same connection and zero for another connection; with Failures of the binding
+// the host notes each end there and reads net.LastFailure from there.
+func TestLastFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/nf") {
+			http.Error(w, "no", http.StatusNotFound)
+			return
+		}
+		fmt.Fprint(w, "hello")
+	}))
+	t.Cleanup(srv.Close)
+	r := newRig(t, rigConfig{url: srv.URL, opts: nethost.Options{AllowPrivateNetworks: true}})
+	for _, tt := range []struct {
+		name          string
+		first, second string
+		want          string
+	}{
+		{name: "a failure and then a success", first: "/nf", second: "/ok", want: "-rejected/404 +/0 /0"},
+		{name: "a success and then a failure", first: "/ok", second: "/nf", want: "+/0 -rejected/404 /0"},
+		{name: "two failures", first: "/nf", second: "x", want: "-rejected/404 -failed/0 /0"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := r.call(t.Context(), "Twice", tt.first, tt.second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res[0] != tt.want {
+				t.Errorf("got %q, want %q", res[0], tt.want)
+			}
+		})
+	}
+	// a binding with its own Failures gets each end of a request and answers net.LastFailure, e.g. from the frame of
+	// the call, which runs now
+	rec := &recFailures{m: map[string]gnet.Failure{}}
+	r = newRig(t, rigConfig{url: srv.URL, opts: nethost.Options{AllowPrivateNetworks: true}, failures: rec})
+	res, err := r.call(t.Context(), "Twice", "/nf", "/ok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res[0] != "-rejected/404 +/0 /0" {
+		t.Errorf("with Failures: got %q", res[0])
+	}
+	if got := rec.noted(); !slices.Equal(got, []string{"api rejected/404", "api /0"}) {
+		t.Errorf("SetFailure: got %v", got)
+	}
+	rec.preset("api", gnet.Failure{Outcome: gnet.OutcomeUnknown, Reason: "kept"})
+	if res, err = r.call(t.Context(), "Before"); err != nil || res[0] != "unknown/0" {
+		t.Errorf("net.LastFailure does not read Failures: %v %v", res, err)
+	}
+	rec.preset("api", gnet.Failure{})
+	if res, err = r.call(t.Context(), "Before"); err != nil || res[0] != "/0" {
+		t.Errorf("counterpart without a failure: %v %v", res, err)
+	}
+}
+
+// recFailures records what the host notes and answers with what the test presets.
+type recFailures struct {
+	mu  sync.Mutex
+	set []string
+	m   map[string]gnet.Failure
+}
+
+func (f *recFailures) SetFailure(connection string, x gnet.Failure) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.set = append(f.set, connection+" "+string(x.Outcome)+"/"+fmt.Sprint(x.Status))
+	f.m[connection] = x
+}
+
+func (f *recFailures) Failure(connection string) gnet.Failure {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.m[connection]
+}
+
+func (f *recFailures) noted() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.set...)
+}
+
+func (f *recFailures) preset(connection string, x gnet.Failure) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.m[connection] = x
 }

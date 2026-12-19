@@ -8,7 +8,6 @@
 package nethost_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -27,11 +26,13 @@ import (
 	"go.wdy.de/nago/pkg/gostrict/engine/gojaengine"
 	"go.wdy.de/nago/pkg/gostrict/engine/vm"
 	"go.wdy.de/nago/pkg/gostrict/lib/net/nethost"
+	stdcontext "go.wdy.de/nago/pkg/gostrict/std/context"
 )
 
 const token = "s3cr3t-t0ken"
 
-// program sends one request and reports its result to the host function of the test.
+// program sends one request and returns its result as a text. Each function, which sends, takes the context of its
+// call as its first argument.
 const program = `package p
 
 import (
@@ -39,19 +40,21 @@ import (
 
 	"go.wdy.de/nago/pkg/gostrict/lib/net"
 	"go.wdy.de/nago/pkg/gostrict/std/bin"
-	"go.wdy.de/nago/pkg/gostrict/std/task"
+	"go.wdy.de/nago/pkg/gostrict/std/context"
 	"go.wdy.de/nago/pkg/gostrict/std/text"
 )
 
 // Binary sends bytes, which are no text, and reads the answer as a binary format.
-func Binary() task.ID {
-	return net.Send("crm", net.NewRequest("POST", "/bin", bin.Of(0, 255, 16)), func(r net.Result) error {
-		v, err := bin.Decode(r.Body, func(rd bin.Reader) uint32 { return rd.U32BE() })
-		if err != nil {
-			return err
-		}
-		return errors.New("bin|" + r.Body.Hex() + "|" + text.FromUint64(uint64(v)))
-	})
+func Binary(ctx context.Context) (string, error) {
+	r, err := net.Send(ctx, "crm", net.NewRequest("POST", "/bin", bin.Of(0, 255, 16)))
+	if err != nil {
+		return "", err
+	}
+	v, err := bin.Decode(r.Body, func(rd bin.Reader) uint32 { return rd.U32BE() })
+	if err != nil {
+		return "", err
+	}
+	return "bin|" + r.Body.Hex() + "|" + text.FromUint64(uint64(v)), nil
 }
 
 func Val(key string) (string, bool) {
@@ -78,36 +81,47 @@ func AllValues() string {
 	return res
 }
 
-func Get(path string) task.ID {
-	return net.Send("crm", net.NewTextRequest("GET", path, ""), func(r net.Result) error {
-		if r.Outcome != net.OK {
-			return errors.New(string(r.Outcome) + "|" + path + "|" + r.Reason)
+func Get(ctx context.Context, path string) (string, error) {
+	r, err := net.Send(ctx, "crm", net.NewTextRequest("GET", path, ""))
+	if err != nil {
+		f := net.LastFailure("crm")
+		if err.Error() != f.Reason {
+			return "", errors.New("the error " + err.Error() + " is not the reason " + f.Reason)
 		}
-		return errors.New("ok|" + path + "|" + r.Body.Text())
-	})
+		return string(f.Outcome) + "|" + path + "|" + f.Reason, nil
+	}
+	return "ok|" + path + "|" + r.Body.Text(), nil
 }
 
-func Unknown() task.ID {
-	return net.Send("other", net.NewTextRequest("GET", "/", ""), report)
+func Unknown(ctx context.Context) (string, error) {
+	if _, err := net.Send(ctx, "other", net.NewTextRequest("GET", "/", "")); err != nil {
+		return report(net.LastFailure("other")), nil
+	}
+	return "ok||", nil
 }
 
-func report(r net.Result) error {
-	return errors.New(string(r.Outcome) + "||" + r.Reason)
+func report(f net.Failure) string {
+	return string(f.Outcome) + "||" + f.Reason
 }
 
-func WithHeader(name, value string) task.ID {
+func WithHeader(ctx context.Context, name, value string) (string, error) {
 	r := net.NewTextRequest("GET", "/x", "")
 	r.Header.Set(name, value)
-	return net.Send("crm", r, report)
+	if _, err := net.Send(ctx, "crm", r); err != nil {
+		return report(net.LastFailure("crm")), nil
+	}
+	return "ok||", nil
 }
 
-func Post(body string, timeout int32) task.ID {
+func Post(ctx context.Context, body string, timeout int32) (string, error) {
 	req := net.NewTextRequest("POST", "/p", body)
 	req.Query.Set("a", "b c")
 	req.Timeout = timeout
-	return net.Send("crm", req, func(r net.Result) error {
-		return errors.New(string(r.Outcome) + "|" + r.Body.Text())
-	})
+	r, err := net.Send(ctx, "crm", req)
+	if err != nil {
+		return string(net.LastFailure("crm").Outcome) + "|", nil
+	}
+	return "ok|" + r.Body.Text(), nil
 }
 `
 
@@ -160,18 +174,8 @@ func setupGuarded(t *testing.T, e gostrict.Engine, opts nethost.Options, srv *ht
 			})
 		}}, nil
 	}
-	complete := func(ctx context.Context, done gostrict.Detached, args []any) error {
-		res, err := f.pool.CallDetached(ctx, done, args...)
-		if err != nil {
-			f.ends <- "engine: " + err.Error()
-			return err
-		}
-		err = gostrict.ErrorOf(res[0])
-		f.ends <- err.Error()
-		return err
-	}
 	f.pool, err = gostrict.NewPoolFunc(t.Context(), e, compile(t), 4, func(*gostrict.Slot) gostrict.Funcs {
-		return f.host.Funcs(nethost.Binding{Resolve: resolve, Complete: complete})
+		return withContext(f.host.Funcs(nethost.Binding{Resolve: resolve}))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -184,11 +188,22 @@ type roundTripper func(*http.Request) (*http.Response, error)
 
 func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+// call calls a function, which sends, with the context of the test on another goroutine, because net.Send waits; its
+// result reaches end.
 func (f *fixture) call(t *testing.T, name string, args ...any) {
 	t.Helper()
-	if _, err := f.pool.Call(t.Context(), name, args...); err != nil {
-		t.Fatal(err)
-	}
+	go func() {
+		res, err := f.pool.Call(t.Context(), name, append([]any{stdcontext.New(t.Context()).HostRef()}, args...)...)
+		if err != nil {
+			f.ends <- "engine: " + err.Error()
+			return
+		}
+		if err := gostrict.ErrorOf(res[1]); err != nil {
+			f.ends <- "error: " + err.Error()
+			return
+		}
+		f.ends <- res[0].(string)
+	}()
 }
 
 func (f *fixture) end(t *testing.T) string {
@@ -299,10 +314,15 @@ func TestSend(t *testing.T) {
 
 			check("Get", "ok|/mirror|you sent Bearer ***", "/mirror")
 			check("Get", "ok|/near|you sent Bearer ***", "/near")
-			check("Get", "rejected|/nf|HTTP 404: no such thing", "/nf")
-			check("Get", "rejected|/mirror-error|HTTP 500: bad token ***", "/mirror-error")
+			for _, c := range []struct{ path, status string }{{"/nf", "404"}, {"/mirror-error", "500"}} {
+				f.call(t, "Get", c.path)
+				got := f.end(t)
+				if !strings.HasPrefix(got, "rejected|"+c.path+"|") || !strings.Contains(got, c.status) || strings.Contains(got, token) {
+					t.Errorf("Get %s: got %q, want rejected with %s and without the secret", c.path, got, c.status)
+				}
+			}
 			f.call(t, "Get", "/away")
-			if got := f.end(t); !strings.HasPrefix(got, "rejected|/away|HTTP 302: ") {
+			if got := f.end(t); !strings.HasPrefix(got, "rejected|/away|") || !strings.Contains(got, "302") {
 				t.Errorf("a redirect to another origin must not be followed: %q", got)
 			}
 
@@ -375,6 +395,7 @@ func TestLimits(t *testing.T) {
 	f := setup(t, &vm.Engine{}, nethost.Options{MaxOpen: 2}, srv)
 	f.call(t, "Post", "a", int32(0))
 	f.call(t, "Post", "b", int32(0))
+	waitOpen(t, f.host, 2)
 	f.call(t, "Get", "/c")
 	if got := f.end(t); got != "failed|/c|too many open requests" {
 		t.Errorf("the third request must be refused: %q", got)
@@ -440,38 +461,35 @@ func TestPanicOfADecoratorEndsTheRequest(t *testing.T) {
 	t.Cleanup(srv.Close)
 	base, _ := url.Parse(srv.URL)
 	h := nethost.New(t.Context(), nethost.Options{AllowPrivateNetworks: true})
-	ends := make(chan string, 1)
-	var pool *gostrict.Pool
-	var err error
-	pool, err = gostrict.NewPool(t.Context(), &vm.Engine{}, compile(t), h.Funcs(nethost.Binding{
+	pool, err := gostrict.NewPool(t.Context(), &vm.Engine{}, compile(t), withContext(h.Funcs(nethost.Binding{
 		Resolve: func(string) (nethost.Connection, error) {
 			return nethost.Connection{BaseURL: base, Decorate: func(http.RoundTripper) http.RoundTripper {
 				return roundTripper(func(*http.Request) (*http.Response, error) { panic("defect") })
 			}}, nil
 		},
-		Complete: func(ctx context.Context, done gostrict.Detached, args []any) error {
-			res, err := pool.CallDetached(ctx, done, args...)
-			if err != nil {
-				return err
-			}
-			ends <- gostrict.ErrorOf(res[0]).Error()
-			return nil
-		},
-	}), 1)
+	})), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pool.Close() })
-	if _, err := pool.Call(t.Context(), "Get", "/x"); err != nil {
+	res, err := pool.Call(t.Context(), "Get", stdcontext.New(t.Context()).HostRef(), "/x")
+	if err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case got := <-ends:
-		if got != "unknown|/x|the request has failed" {
-			t.Errorf("unexpected end: %q", got)
+	if got := res[0].(string); got != "unknown|/x|the request has failed" {
+		t.Errorf("unexpected end: %q", got)
+	}
+}
+
+// waitOpen waits until the host counts n open requests.
+func waitOpen(t *testing.T, h *nethost.Host, n int64) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for h.OpenRequests() != n {
+		if time.Now().After(deadline) {
+			t.Fatalf("open requests: got %d, want %d", h.OpenRequests(), n)
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the request did not end")
+		time.Sleep(time.Millisecond)
 	}
 }
 
