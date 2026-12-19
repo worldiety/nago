@@ -27,7 +27,7 @@ func checkEntries(prog *Program, d *diagnoser, decls map[*types.Func]funcSrc) {
 		}
 		for _, name := range p.Types.Scope().Names() {
 			fn, ok := p.Types.Scope().Lookup(name).(*types.Func)
-			if !ok || !fn.Exported() || noEntry(p, fn) {
+			if !ok || !fn.Exported() {
 				continue
 			}
 			src := decls[fn]
