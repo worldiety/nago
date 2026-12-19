@@ -317,7 +317,11 @@
 // error: its caller handles it like an error, which the entry point returned, while the body and the exit of the
 // entry point do not run. A function of the host may end the entry point, in which it runs, in the same way with
 // [ReturnError], after which the aspect exits it with the error. Imports have no cycles, so the depth of the frames
-// is bounded by the program itself.
+// is bounded by the program itself. An exported function of a root, whose documentation has the directive
+// //gostrict:noentry on a line of its own, is no entry point: neither the host nor the aspect sees it, it may take and
+// return any value, and a call runs in the frame of its caller like a call of a function of a package, which is no
+// root, e.g. a function, which a generator adds to a script beside its entry point and which only calls functions of
+// header packages in the frame of its caller.
 //
 // [CompileWhole] checks the whole program once, and [Whole.Bundle] translates a bundle for some entry points, which
 // contains only what they reach. A changed script is a new whole program, while running calls keep their bundles.

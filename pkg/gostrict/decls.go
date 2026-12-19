@@ -39,6 +39,22 @@ const callsDirective = "//gostrict:calls"
 // of a package in the subset needs no directive: the checker reads its returns.
 const zeroDirective = "//gostrict:zero"
 
+// noEntryDirective marks an exported function of a root of a whole program, which is no entry point, see the section
+// on whole programs of the package documentation.
+const noEntryDirective = "//gostrict:noentry"
+
+// noEntry tells, whether the exported function fn of the package p is no entry point (noEntryDirective).
+func noEntry(p *Package, fn *types.Func) bool {
+	for _, f := range p.Files {
+		for _, d := range f.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && p.Info.Defs[fd.Name] == fn {
+				return hasDirective(fd, noEntryDirective)
+			}
+		}
+	}
+	return false
+}
+
 // CallTime tells, when a function of a header package calls the functions, which it takes, see [HeaderCallbacks].
 type CallTime string
 
