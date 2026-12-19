@@ -422,11 +422,12 @@ func (h *Host) do(call context.Context, r *prepared) (e ending) {
 	defer func() {
 		if v := recover(); v != nil {
 			slog.Error("a request of a program has failed", "panic", v)
-			outcome, class := net.OutcomeUnknown, Network
+			// nobody knows, how far a defective decorator came: the request may have reached the server
+			class := Network
 			if !x.sent.Load() {
-				outcome, class = net.OutcomeFailed, NotSent
+				class = NotSent
 			}
-			e = x.fail(outcome, "the request has failed", 0, class)
+			e = x.fail(net.OutcomeUnknown, "the request has failed", 0, class)
 		}
 	}()
 
@@ -605,7 +606,11 @@ func (x *exchange) rejected(res net.Result, body io.Reader) ending {
 	if err != nil {
 		class = Network
 	}
-	return x.fail(net.OutcomeRejected, strings.TrimSpace(reason), res.Status, class)
+	e := x.fail(net.OutcomeRejected, strings.TrimSpace(reason), res.Status, class)
+	// the status and the headers of a rejection stay for the host, e.g. Retry-After of a rate limit; net.Send gives the
+	// program the zero result
+	e.result = net.Result{Status: res.Status, Header: res.Header}
+	return e
 }
 
 // store copies the answer to the sink.

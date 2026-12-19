@@ -340,8 +340,8 @@ func (h *Host) send(b Binding, args []any) []any {
 // Send sends the request over the connection of the binding and waits for its end, which comes at the latest with the
 // end of ctx: a request, which was not sent then, fails with [net.OutcomeFailed], one, which was sent, with
 // [net.OutcomeUnknown], and the reason is the text of the cause of ctx, see [context.Cause]. A context, which has
-// already ended, sends nothing. The failure is zero, if the server answered with a status of 2xx. Send never starts more
-// than [Options.MaxOpen] requests.
+// already ended, sends nothing. The failure is zero, if the server answered with a status of 2xx; with a rejection the
+// result has only the status and the headers of the answer. Send never starts more than [Options.MaxOpen] requests.
 func (h *Host) Send(ctx context.Context, b Binding, name string, req net.Request) (net.Result, net.Failure) {
 	h.open.Add(1)
 	defer h.open.Add(-1)
@@ -368,8 +368,9 @@ func (h *Host) Send(ctx context.Context, b Binding, name string, req net.Request
 	default:
 		e = h.do(ctx, &plan)
 	}
-	// a request, which the end of the server or of its connection has cut off, says nothing about the network
-	if h.ctx.Err() == nil && !plan.cancelled() {
+	// a request, which the end of the server or of its connection has cut off, says nothing about the network; one, which
+	// ended completely before, does
+	if h.ctx.Err() == nil && (!plan.cancelled() || e.failure.Outcome == "") {
 		observe(b, name, &plan, e)
 	}
 	secrets := plan.conn.Secrets
