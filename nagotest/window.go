@@ -435,6 +435,60 @@ func (w *Window) Close() {
 	w.tr.close(w)
 }
 
+// PageHide emulates the end of the page instance in the browser, which does not enter the page cache, e.g. a closed tab
+// or a navigation to another site: at the event pagehide without persisted, the frontend sends a
+// [proto.ScopeDestructionRequested], and the connection ends. The backend destroys the scope at once, so its destroy
+// observers have run, when PageHide returns. Afterwards, the window is closed like after [Window.Close].
+func (w *Window) PageHide() {
+	w.t.Helper()
+	if w.closed {
+		return
+	}
+
+	start := time.Now()
+	w.dispatch(&proto.ScopeDestructionRequested{RID: w.nextRID()})
+	w.closed = true
+	w.tr.close(w)
+	w.observe("pagehide", string(w.Route().Path), start)
+}
+
+// Disconnect emulates a lost connection, which the frontend has not restored yet, e.g. a network failure: the connection
+// ends without a message, while the scope lives on until its lifetime ends, see [Window.Expire]. [Window.Reconnect]
+// connects the window again.
+func (w *Window) Disconnect() {
+	w.t.Helper()
+	if w.closed {
+		return
+	}
+
+	w.tr.close(w)
+}
+
+// Expire emulates the end of the lifetime of a scope, whose connection was lost for good, e.g. by a network failure or
+// a closed tab, whose message at pagehide did not arrive: without a connection, the backend destroys the scope about two
+// minutes later, see [core.Scopes]. Expire ends the connection without a message, like [Window.Disconnect], and ends
+// the lifetime at once instead of waiting, so the destroy observers of the scope have run, when it returns. Afterwards,
+// the window is closed. Only a window of [App.Open] can expire, because only its test reaches the scopes of the
+// backend.
+func (w *Window) Expire() {
+	w.t.Helper()
+	if w.closed {
+		return
+	}
+
+	l, ok := w.tr.(*localTransport)
+	if !ok {
+		w.t.Fatalf("nagotest: only a window of App.Open can expire")
+		return
+	}
+
+	start := time.Now()
+	l.close(w)
+	w.closed = true
+	l.close(w)
+	w.observe("expire", string(w.Route().Path), start)
+}
+
 // Reload emulates a browser reload: the root view is destroyed and allocated again, thus all window
 // states are lost. The scope and the session are kept.
 func (w *Window) Reload() {
