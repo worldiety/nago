@@ -17,7 +17,6 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,7 +24,6 @@ import (
 	"time"
 
 	"go.wdy.de/nago/pkg/gostrict"
-	gnet "go.wdy.de/nago/pkg/gostrict/lib/net"
 	"go.wdy.de/nago/pkg/gostrict/lib/net/nethost"
 	stdcontext "go.wdy.de/nago/pkg/gostrict/std/context"
 )
@@ -751,10 +749,11 @@ func TestErrBeforeAndAfterTheEnd(t *testing.T) {
 	}
 }
 
-// TestLastFailure shows what net.LastFailure returns in a call: the outcome and status of a rejected or failed request,
-// zero again after a success over the same connection and zero for another connection; with Failures of the binding
-// the host notes each end there and reads net.LastFailure from there.
-func TestLastFailure(t *testing.T) {
+// TestFailureOf shows what net.FailureOf reads from the error of net.Send: the outcome and status of a rejected or
+// failed request, also after the program passed the error through a function unchanged and after a later request over
+// the same connection succeeded or failed; each error keeps its own. A new error with the same text has none. The
+// error goes into net.FailureOf as a parameter of a header function in each engine, and goja returns the same error.
+func TestFailureOf(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/nf") {
 			http.Error(w, "no", http.StatusNotFound)
@@ -763,18 +762,28 @@ func TestLastFailure(t *testing.T) {
 		fmt.Fprint(w, "hello")
 	}))
 	t.Cleanup(srv.Close)
-	r := newRig(t, rigConfig{url: srv.URL, opts: nethost.Options{AllowPrivateNetworks: true}})
+	for en, e := range engines() {
+		t.Run(en, func(t *testing.T) {
+			failureOf(t, newRig(t, rigConfig{engine: e, url: srv.URL, opts: nethost.Options{AllowPrivateNetworks: true}}))
+		})
+	}
+}
+
+func failureOf(t *testing.T, r *rig) {
 	for _, tt := range []struct {
-		name          string
-		first, second string
-		want          string
+		name string
+		fn   string
+		args []any
+		want string
 	}{
-		{name: "a failure and then a success", first: "/nf", second: "/ok", want: "-rejected/404 +/0 /0"},
-		{name: "a success and then a failure", first: "/ok", second: "/nf", want: "+/0 -rejected/404 /0"},
-		{name: "two failures", first: "/nf", second: "x", want: "-rejected/404 -failed/0 /0"},
+		{name: "a failure and then a success", fn: "Twice", args: []any{"/nf", "/ok"}, want: "ok rejected/404; +"},
+		{name: "a success and then a failure", fn: "Twice", args: []any{"/ok", "/nf"}, want: "+; ok rejected/404"},
+		{name: "two failures keep their own", fn: "Twice", args: []any{"/nf", "x"}, want: "ok rejected/404; ok failed/0"},
+		{name: "a new error with the same text", fn: "Copied", args: []any{"/nf"}, want: "ok rejected/404; no"},
+		{name: "counterpart: a success has no error", fn: "Copied", args: []any{"/ok"}, want: "+"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := r.call(t.Context(), "Twice", tt.first, tt.second)
+			res, err := r.call(t.Context(), tt.fn, tt.args...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -783,58 +792,4 @@ func TestLastFailure(t *testing.T) {
 			}
 		})
 	}
-	// a binding with its own Failures gets each end of a request and answers net.LastFailure, e.g. from the frame of
-	// the call, which runs now
-	rec := &recFailures{m: map[string]gnet.Failure{}}
-	r = newRig(t, rigConfig{url: srv.URL, opts: nethost.Options{AllowPrivateNetworks: true}, failures: rec})
-	res, err := r.call(t.Context(), "Twice", "/nf", "/ok")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res[0] != "-rejected/404 +/0 /0" {
-		t.Errorf("with Failures: got %q", res[0])
-	}
-	if got := rec.noted(); !slices.Equal(got, []string{"api rejected/404", "api /0"}) {
-		t.Errorf("SetFailure: got %v", got)
-	}
-	rec.preset("api", gnet.Failure{Outcome: gnet.OutcomeUnknown, Reason: "kept"})
-	if res, err = r.call(t.Context(), "Before"); err != nil || res[0] != "unknown/0" {
-		t.Errorf("net.LastFailure does not read Failures: %v %v", res, err)
-	}
-	rec.preset("api", gnet.Failure{})
-	if res, err = r.call(t.Context(), "Before"); err != nil || res[0] != "/0" {
-		t.Errorf("counterpart without a failure: %v %v", res, err)
-	}
-}
-
-// recFailures records what the host notes and answers with what the test presets.
-type recFailures struct {
-	mu  sync.Mutex
-	set []string
-	m   map[string]gnet.Failure
-}
-
-func (f *recFailures) SetFailure(connection string, x gnet.Failure) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.set = append(f.set, connection+" "+string(x.Outcome)+"/"+fmt.Sprint(x.Status))
-	f.m[connection] = x
-}
-
-func (f *recFailures) Failure(connection string) gnet.Failure {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.m[connection]
-}
-
-func (f *recFailures) noted() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.set...)
-}
-
-func (f *recFailures) preset(connection string, x gnet.Failure) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.m[connection] = x
 }

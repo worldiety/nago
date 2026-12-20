@@ -309,3 +309,65 @@ func Generic(points, price string) (string, string, error) {
 	}
 	return a, b, nil
 }
+
+// Keys reads src into a map, whose keys are of the type kind, and writes it again: the document, the number of its
+// entries and the message of an error.
+func Keys(kind, src string) (string, int32, string) {
+	data := bin.FromText(src)
+	if kind == "int32" {
+		m, err := json.Decode[dict.Map[int32, int32]](data)
+		if err != nil {
+			return "", 0, err.Error()
+		}
+		b, err := json.Encode(m)
+		if err != nil {
+			return "", 0, err.Error()
+		}
+		return b.Text(), m.Len(), ""
+	}
+	if kind == "uint32" {
+		m, err := json.Decode[dict.Map[uint32, int32]](data)
+		if err != nil {
+			return "", 0, err.Error()
+		}
+		b, err := json.Encode(m)
+		if err != nil {
+			return "", 0, err.Error()
+		}
+		return b.Text(), m.Len(), ""
+	}
+	if kind == "int64" {
+		m, err := json.Decode[dict.Map[int64, int32]](data)
+		if err != nil {
+			return "", 0, err.Error()
+		}
+		b, err := json.Encode(m)
+		if err != nil {
+			return "", 0, err.Error()
+		}
+		return b.Text(), m.Len(), ""
+	}
+	if kind == "uint64" {
+		m, err := json.Decode[dict.Map[uint64, int32]](data)
+		if err != nil {
+			return "", 0, err.Error()
+		}
+		b, err := json.Encode(m)
+		if err != nil {
+			return "", 0, err.Error()
+		}
+		return b.Text(), m.Len(), ""
+	}
+	if kind == "bool" {
+		m, err := json.Decode[dict.Map[bool, int32]](data)
+		if err != nil {
+			return "", 0, err.Error()
+		}
+		b, err := json.Encode(m)
+		if err != nil {
+			return "", 0, err.Error()
+		}
+		return b.Text(), m.Len(), ""
+	}
+	return "", 0, "unknown kind " + kind
+}

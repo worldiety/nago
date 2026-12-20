@@ -52,7 +52,10 @@ func Call(ctx context.Context) (string, error) {
 	}
 	r, err := net.Send(ctx, "crm", req)
 	if err != nil {
-		f := net.LastFailure("crm")
+		f, ok := net.FailureOf(err)
+		if !ok {
+			return "no failure|" + err.Error() + "|", nil
+		}
 		return string(f.Outcome) + "|" + f.Reason + "|", nil
 	}
 	return "ok||" + r.Body.Text(), nil

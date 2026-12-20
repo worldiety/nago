@@ -9,6 +9,7 @@ package json_test
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"go.wdy.de/nago/pkg/gostrict/std/big"
@@ -229,3 +230,109 @@ func TestDecimal(t *testing.T) {
 		t.Fatalf("zero = %+v, %v", zero, err)
 	}
 }
+
+// keys reads src into a map with keys of K and values of int32 and writes it again.
+func keys[K dict.Key](src string) (dict.Map[K, int32], string, error) {
+	m, err := json.Decode[dict.Map[K, int32]](bin.FromText(src))
+	if err != nil {
+		return m, "", err
+	}
+	b, err := json.Encode(m)
+	if err != nil {
+		return m, "", err
+	}
+	return m, b.Text(), nil
+}
+
+// TestMapKeys reads and writes maps, whose keys are integers or bools, like encoding/json: an integer in base 10 with
+// a sign only for a signed type and leading zeros, true or false, the last of two keys of the same value; each limit of
+// a type next to the first value beyond it, and a key, which is no value of the type, is an error at an offset.
+func TestMapKeys(t *testing.T) {
+	type row struct {
+		src  string
+		n    int32  // entries
+		out  string // written again, "" for more than one entry
+		fail string // part of the error, "" without one
+	}
+	run := func(t *testing.T, name string, rows []row, read func(string) (int32, string, error)) {
+		for _, r := range rows {
+			n, out, err := read(r.src)
+			switch {
+			case r.fail != "":
+				if err == nil || !strings.Contains(err.Error(), r.fail) || !strings.Contains(err.Error(), "at offset") {
+					t.Errorf("%s %s: got %v, want an error with %q at an offset", name, r.src, err, r.fail)
+				}
+			case err != nil:
+				t.Errorf("%s %s: %v", name, r.src, err)
+			case n != r.n || (r.out != "" && out != r.out):
+				t.Errorf("%s %s: got %d entries %s, want %d %s", name, r.src, n, out, r.n, r.out)
+			}
+		}
+	}
+	read := func(f func(string) (int32, string, error)) func(string) (int32, string, error) { return f }
+	run(t, "int32", []row{
+		{src: `{"-5":1,"07":2}`, n: 2},
+		{src: `{"x":1}`, fail: "expected an integer as key"},
+		{src: `{"3000000000":1}`, fail: "key out of range"},
+		{src: `{"3":1}`, n: 1, out: `{"3":1}`},
+		{src: `{"2147483647":1}`, n: 1, out: `{"2147483647":1}`},
+		{src: `{"2147483648":1}`, fail: "key out of range"},
+		{src: `{"-2147483648":1}`, n: 1, out: `{"-2147483648":1}`},
+		{src: `{"-2147483649":1}`, fail: "key out of range"},
+		{src: `{"+1":1}`, n: 1, out: `{"1":1}`},
+		{src: `{"01":1,"1":2}`, n: 1, out: `{"1":2}`},
+		{src: `{"":1}`, fail: "expected an integer as key"},
+	}, read(func(s string) (int32, string, error) {
+		m, out, err := keys[int32](s)
+		if err == nil && s == `{"-5":1,"07":2}` && (opt.OrZero(m.Get(-5)) != 1 || opt.OrZero(m.Get(7)) != 2) {
+			return 0, "", errorString("entries -5 and 7 missing")
+		}
+		return m.Len(), out, err
+	}))
+	run(t, "uint32", []row{
+		{src: `{"-1":1}`, fail: "expected an integer as key"},
+		{src: `{"+1":1}`, fail: "expected an integer as key"},
+		{src: `{"1":1}`, n: 1, out: `{"1":1}`},
+		{src: `{"4294967295":1}`, n: 1, out: `{"4294967295":1}`},
+		{src: `{"4294967296":1}`, fail: "key out of range"},
+	}, read(func(s string) (int32, string, error) { m, out, err := keys[uint32](s); return m.Len(), out, err }))
+	run(t, "int64", []row{
+		{src: `{"9007199254740993":1}`, n: 1, out: `{"9007199254740993":1}`},
+		{src: `{"9223372036854775807":1}`, n: 1, out: `{"9223372036854775807":1}`},
+		{src: `{"9223372036854775808":1}`, fail: "key out of range"},
+		{src: `{"-9223372036854775808":1}`, n: 1, out: `{"-9223372036854775808":1}`},
+		{src: `{"-9223372036854775809":1}`, fail: "key out of range"},
+	}, read(func(s string) (int32, string, error) {
+		m, out, err := keys[int64](s)
+		if err == nil && s == `{"9007199254740993":1}` && !m.Has(9007199254740993) {
+			return 0, "", errorString("key 9007199254740993 changed")
+		}
+		return m.Len(), out, err
+	}))
+	run(t, "uint64", []row{
+		{src: `{"18446744073709551615":1}`, n: 1, out: `{"18446744073709551615":1}`},
+		{src: `{"18446744073709551616":1}`, fail: "key out of range"},
+	}, read(func(s string) (int32, string, error) { m, out, err := keys[uint64](s); return m.Len(), out, err }))
+	run(t, "bool", []row{
+		{src: `{"true":1,"false":0}`, n: 2},
+		{src: `{"true":1}`, n: 1, out: `{"true":1}`},
+		{src: `{"1":1}`, fail: "expected true or false as key"},
+		{src: `{"True":1}`, fail: "expected true or false as key"},
+	}, read(func(s string) (int32, string, error) { m, out, err := keys[bool](s); return m.Len(), out, err }))
+
+	// written by the program: -5 → 2 and true → 1
+	m := dict.New[int64, int32]()
+	m.Set(-5, 2)
+	if b, err := json.Encode(m); err != nil || b.Text() != `{"-5":2}` {
+		t.Errorf("Encode int64 keys: %v %v", b.Text(), err)
+	}
+	f := dict.New[bool, int32]()
+	f.Set(true, 1)
+	if b, err := json.Encode(f); err != nil || b.Text() != `{"true":1}` {
+		t.Errorf("Encode bool keys: %v %v", b.Text(), err)
+	}
+}
+
+type errorString string
+
+func (e errorString) Error() string { return string(e) }

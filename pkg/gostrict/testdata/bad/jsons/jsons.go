@@ -11,8 +11,11 @@ type Node struct {
 	Next *Node
 }
 
+// Keys has maps, whose keys are integers or bools: json reads and writes them as objects with the keys as text.
 type Keys struct {
-	ByID dict.Map[int32, string]
+	ByID   dict.Map[int32, string]
+	ByFlag dict.Map[bool, int32]
+	ByBig  dict.Map[uint64, string]
 }
 
 type Fine struct {
@@ -25,7 +28,11 @@ func Pointer(data bin.Bytes) (Node, error) {
 }
 
 func IntKeys(data bin.Bytes) (Keys, error) {
-	return json.Decode[Keys](data) // want GS047
+	return json.Decode[Keys](data)
+}
+
+func WriteKeys(k Keys) (bin.Bytes, error) {
+	return json.Encode(k)
 }
 
 // A generic function may read a type parameter; each instantiation must name a type, which json can read.
@@ -47,7 +54,11 @@ func twice[U any](data bin.Bytes) (U, error) {
 }
 
 func GenericKeys(data bin.Bytes) (Keys, error) {
-	return twice[Keys](data) // want GS047
+	return twice[Keys](data)
+}
+
+func GenericPointerTwice(data bin.Bytes) (Node, error) {
+	return twice[Node](data) // want GS047
 }
 
 func encodeAny[V any](v V) (bin.Bytes, error) {

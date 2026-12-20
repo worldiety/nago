@@ -84,7 +84,10 @@ func AllValues() string {
 func Get(ctx context.Context, path string) (string, error) {
 	r, err := net.Send(ctx, "crm", net.NewTextRequest("GET", path, ""))
 	if err != nil {
-		f := net.LastFailure("crm")
+		f, ok := net.FailureOf(err)
+		if !ok {
+			return "", errors.New("net.FailureOf does not read the error " + err.Error())
+		}
 		if err.Error() != f.Reason {
 			return "", errors.New("the error " + err.Error() + " is not the reason " + f.Reason)
 		}
@@ -95,7 +98,7 @@ func Get(ctx context.Context, path string) (string, error) {
 
 func Unknown(ctx context.Context) (string, error) {
 	if _, err := net.Send(ctx, "other", net.NewTextRequest("GET", "/", "")); err != nil {
-		return report(net.LastFailure("other")), nil
+		return failed(err), nil
 	}
 	return "ok||", nil
 }
@@ -104,11 +107,19 @@ func report(f net.Failure) string {
 	return string(f.Outcome) + "||" + f.Reason
 }
 
+func failed(err error) string {
+	f, ok := net.FailureOf(err)
+	if !ok {
+		return "no failure||"
+	}
+	return report(f)
+}
+
 func WithHeader(ctx context.Context, name, value string) (string, error) {
 	r := net.NewTextRequest("GET", "/x", "")
 	r.Header.Set(name, value)
 	if _, err := net.Send(ctx, "crm", r); err != nil {
-		return report(net.LastFailure("crm")), nil
+		return failed(err), nil
 	}
 	return "ok||", nil
 }
@@ -119,7 +130,11 @@ func Post(ctx context.Context, body string, timeout int32) (string, error) {
 	req.Timeout = timeout
 	r, err := net.Send(ctx, "crm", req)
 	if err != nil {
-		return string(net.LastFailure("crm").Outcome) + "|", nil
+		f, ok := net.FailureOf(err)
+		if !ok {
+			return "no failure|", nil
+		}
+		return string(f.Outcome) + "|", nil
 	}
 	return "ok|" + r.Body.Text(), nil
 }

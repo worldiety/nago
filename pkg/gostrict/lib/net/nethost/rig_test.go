@@ -34,6 +34,8 @@ import (
 const rigProgram = `package p
 
 import (
+	"errors"
+
 	"go.wdy.de/nago/pkg/gostrict/lib/net"
 	"go.wdy.de/nago/pkg/gostrict/std/context"
 	"go.wdy.de/nago/pkg/gostrict/std/text"
@@ -43,15 +45,18 @@ func report(r net.Result) string {
 	return "ok|" + text.FromInt(r.Status) + "||" + r.Body.Text() + "|" + r.Stored
 }
 
-func failure() string {
-	f := net.LastFailure("api")
+func failure(err error) string {
+	f, ok := net.FailureOf(err)
+	if !ok {
+		return "no failure|0|||"
+	}
 	return string(f.Outcome) + "|" + text.FromInt(f.Status) + "|" + f.Reason + "||"
 }
 
 func Send(ctx context.Context, method, path string) (string, error) {
 	r, err := net.Send(ctx, "api", net.NewTextRequest(method, path, ""))
 	if err != nil {
-		return failure(), nil
+		return failure(err), nil
 	}
 	return report(r), nil
 }
@@ -61,7 +66,7 @@ func Header(ctx context.Context, path, name, value string) (string, error) {
 	req.Header.Set(name, value)
 	r, err := net.Send(ctx, "api", req)
 	if err != nil {
-		return failure(), nil
+		return failure(err), nil
 	}
 	return report(r), nil
 }
@@ -71,7 +76,7 @@ func Query(ctx context.Context, path, key, value string) (string, error) {
 	req.Query.Set(key, value)
 	r, err := net.Send(ctx, "api", req)
 	if err != nil {
-		return failure(), nil
+		return failure(err), nil
 	}
 	return report(r), nil
 }
@@ -81,7 +86,7 @@ func GetForm(ctx context.Context, path, value string) (string, error) {
 	req.Parts.Append(net.Part{Name: "field", Value: value})
 	r, err := net.Send(ctx, "api", req)
 	if err != nil {
-		return failure(), nil
+		return failure(err), nil
 	}
 	return report(r), nil
 }
@@ -91,7 +96,7 @@ func Timed(ctx context.Context, path string, timeout int32) (string, error) {
 	req.Timeout = timeout
 	r, err := net.Send(ctx, "api", req)
 	if err != nil {
-		return failure(), nil
+		return failure(err), nil
 	}
 	return report(r), nil
 }
@@ -106,7 +111,7 @@ func Transfer(ctx context.Context, method, path, body, source, sink, contentType
 	}
 	r, err := net.Send(ctx, "api", req)
 	if err != nil {
-		return failure(), nil
+		return failure(err), nil
 	}
 	return report(r), nil
 }
@@ -128,7 +133,7 @@ func Form(ctx context.Context, path, value, source, fileName, mime string, timeo
 	}
 	r, err := net.Send(ctx, "api", req)
 	if err != nil {
-		return failure(), nil
+		return failure(err), nil
 	}
 	return report(r), nil
 }
@@ -139,7 +144,7 @@ func FormTyped(ctx context.Context, path, value, contentType string) (string, er
 	req.Parts.Append(net.Part{Name: "field", Value: value})
 	r, err := net.Send(ctx, "api", req)
 	if err != nil {
-		return failure(), nil
+		return failure(err), nil
 	}
 	return report(r), nil
 }
@@ -150,7 +155,7 @@ func OnePart(ctx context.Context, path, name, value, source, fileName, mime, bod
 	req.Parts.Append(net.Part{Name: name, Value: value, Source: source, FileName: fileName, Mime: mime})
 	r, err := net.Send(ctx, "api", req)
 	if err != nil {
-		return failure(), nil
+		return failure(err), nil
 	}
 	return report(r), nil
 }
@@ -163,32 +168,38 @@ func Err(ctx context.Context) (string, error) {
 	return "nil", nil
 }
 
-// sent sends a request over api and tells "+" for a success and "-" for an error.
-func sent(ctx context.Context, path string) string {
-	if _, err := net.Send(ctx, "api", net.NewTextRequest("GET", path, "")); err != nil {
-		return "-"
-	}
-	return "+"
+// get sends a request over api and returns its error unchanged.
+func get(ctx context.Context, path string) error {
+	_, err := net.Send(ctx, "api", net.NewTextRequest("GET", path, ""))
+	return err
 }
 
-// Twice sends two requests over api and reports after each whether it succeeded and the last failure of api, and then
-// the last failure of another connection.
+// of reports what net.FailureOf reads from err: "+" without an error, else "ok" or "no", the outcome and the status.
+func of(err error) string {
+	if err == nil {
+		return "+"
+	}
+	f, ok := net.FailureOf(err)
+	if !ok {
+		return "no"
+	}
+	return "ok " + string(f.Outcome) + "/" + text.FromInt(f.Status)
+}
+
+// Twice sends two requests over api through get and reports, after both, what net.FailureOf reads from each error.
 func Twice(ctx context.Context, first, second string) (string, error) {
-	x := sent(ctx, first)
-	a := net.LastFailure("api")
-	y := sent(ctx, second)
-	b := net.LastFailure("api")
-	c := net.LastFailure("other")
-	return x + string(a.Outcome) + "/" + text.FromInt(a.Status) + " " + y + string(b.Outcome) + "/" + text.FromInt(b.Status) + " " + string(c.Outcome) + "/" + text.FromInt(c.Status), nil
+	a := get(ctx, first)
+	b := get(ctx, second)
+	return of(a) + "; " + of(b), nil
 }
 
-// Before reports the last failure of api before any request of this call.
-func Before(ctx context.Context) (string, error) {
-	f := net.LastFailure("api")
-	if err := ctx.Err(); err != nil {
-		return "ended", nil
+// Copied reports what net.FailureOf reads from the error of a request and from a new error with the same text.
+func Copied(ctx context.Context, path string) (string, error) {
+	err := get(ctx, path)
+	if err == nil {
+		return "+", nil
 	}
-	return string(f.Outcome) + "/" + text.FromInt(f.Status), nil
+	return of(err) + "; " + of(errors.New(err.Error())), nil
 }
 `
 
@@ -215,8 +226,6 @@ type rigConfig struct {
 	conn    func(*nethost.Connection)
 	resolve nethost.Resolver
 	streams nethost.Streams
-	// failures keeps the failures of net.LastFailure; nil keeps them in the functions of the instance.
-	failures nethost.Failures
 }
 
 // rig is a host with a pool of instances, which records all observations and ends.
@@ -256,9 +265,8 @@ func newRig(t *testing.T, cfg rigConfig) *rig {
 	}
 	r.pool, err = gostrict.NewPoolFunc(t.Context(), cfg.engine, bundle, 4, func(*gostrict.Slot) gostrict.Funcs {
 		b := nethost.Binding{
-			Resolve:  cfg.resolve,
-			Streams:  cfg.streams,
-			Failures: cfg.failures,
+			Resolve: cfg.resolve,
+			Streams: cfg.streams,
 			Observe: func(o nethost.Observation) {
 				r.mu.Lock()
 				defer r.mu.Unlock()
