@@ -27,7 +27,8 @@
 //     binary format field by field and reports a read beyond the end as its error.
 //   - json.Decode[T](data) of go.wdy.de/nago/pkg/gostrict/std/json reads JSON from a bin.Bytes, e.g. the body of a
 //     response, directly into T: bool, string, the integers, float64, big.Int, decimal.Dec, bin.Bytes as Base64,
-//     list.List, dict.Map with string keys, opt.Option and structs of them. A field takes the key of its tag
+//     list.List, dict.Map, whose integer or bool keys are their text in base 10 or true and false, opt.Option and
+//     structs of them. A field takes the key of its tag
 //     json:"key" or its name, json:"-" leaves it out and other keys are skipped. A missing key or null leaves the zero
 //     value, an empty list and None of an option. An integer must fit its type and has no fraction. A decimal.Dec is
 //     read exactly from a number or a string, e.g. 12.30 or "12.30", and written as a string with its scale. T may be

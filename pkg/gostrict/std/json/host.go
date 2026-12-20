@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"sync"
 	"unsafe"
 
@@ -95,11 +96,10 @@ func value(d *core.Decoder, v reflect.Value) {
 		var entries [][2]any
 		if d.Object() {
 			for i := 0; d.Next(i, '}'); i++ {
-				k, ok := d.Key()
+				key, ok := hostKey(d, h.HostKey())
 				if !ok {
 					break
 				}
-				key := reflect.ValueOf(string(k)).Convert(h.HostKey()).Interface()
 				e := reflect.New(h.HostElem()).Elem()
 				value(d, e)
 				entries = append(entries, [2]any{key, e.Interface()})
@@ -283,7 +283,7 @@ func write(e *core.Encoder, v reflect.Value) {
 			if i > 0 {
 				e.Byte(',')
 			}
-			e.Key(reflect.ValueOf(x[0]).String())
+			e.Key(keyText(reflect.ValueOf(x[0])))
 			write(e, reflect.ValueOf(x[1]))
 		}
 		e.Byte('}')
@@ -332,4 +332,41 @@ func write(e *core.Encoder, v reflect.Value) {
 		// the checker allows no other type, see CodeJSON
 		panic(fmt.Errorf("json: %s is not supported", v.Type()))
 	}
+}
+
+// hostKey reads the key of an entry of a map, whose keys are of type t: text, an integer or a bool by the rules of
+// [core.Decoder.KeyInt] and [core.Decoder.KeyBool].
+func hostKey(d *core.Decoder, t reflect.Type) (any, bool) {
+	k := reflect.New(t).Elem()
+	switch t.Kind() {
+	case reflect.Int32, reflect.Int64:
+		v, ok := d.KeyInt(t.Bits())
+		k.SetInt(v)
+		return k.Interface(), ok
+	case reflect.Uint32, reflect.Uint64:
+		v, ok := d.KeyUint(t.Bits())
+		k.SetUint(v)
+		return k.Interface(), ok
+	case reflect.Bool:
+		v, ok := d.KeyBool()
+		k.SetBool(v)
+		return k.Interface(), ok
+	}
+	v, ok := d.Key()
+	k.SetString(string(v))
+	return k.Interface(), ok
+}
+
+// keyText is the key k of an entry of a map as the text of the key of an object: an integer in base 10, a bool as true
+// or false.
+func keyText(k reflect.Value) string {
+	switch k.Kind() {
+	case reflect.Int32, reflect.Int64:
+		return strconv.FormatInt(k.Int(), 10)
+	case reflect.Uint32, reflect.Uint64:
+		return strconv.FormatUint(k.Uint(), 10)
+	case reflect.Bool:
+		return strconv.FormatBool(k.Bool())
+	}
+	return k.String()
 }

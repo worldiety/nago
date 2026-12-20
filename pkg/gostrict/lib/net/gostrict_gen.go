@@ -16,9 +16,9 @@ import (
 // Host implements the functions of this header package natively, e.g. for an engine like goja.
 func Host() gostrict.Funcs {
 	return gostrict.Funcs{
-		"go.wdy.de/nago/pkg/gostrict/lib/net.LastFailure": func(args []any) []any {
-			r0 := LastFailure(args[0].(string))
-			return []any{gostrictTo1(r0)}
+		"go.wdy.de/nago/pkg/gostrict/lib/net.FailureOf": func(args []any) []any {
+			r0, r1 := FailureOf(gostrict.ErrorOf(args[0]))
+			return []any{gostrictTo1(r0), r1}
 		},
 		"go.wdy.de/nago/pkg/gostrict/lib/net.NewRequest": func(args []any) []any {
 			r0 := NewRequest(args[0].(string), args[1].(string), bin.Bytes{}.HostFromBytes(args[2].([]byte)).(bin.Bytes))

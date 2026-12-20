@@ -25,7 +25,10 @@
 //
 // The type decides, what is read, so that nothing in between is allocated: bool, string, int32, uint32, int64,
 // uint64, float64, big.Int, decimal.Dec, bin.Bytes as standard Base64, list.List and list.Frozen as an array,
-// dict.Map with string keys as an object, opt.Option and structs, whose fields are of these types. An exported field
+// dict.Map as an object, opt.Option and structs, whose fields are of these types. The key of an entry of a map is its
+// text like in encoding/json: an integer key is read by strconv.ParseInt or ParseUint in base 10, with an optional sign
+// for a signed type and leading zeros, and written in base 10, a bool key is true or false; any other key is an error
+// with its offset, and of two keys of the same value after the conversion, e.g. "01" and "1", the last wins. An exported field
 // takes the key of its tag json:"key" or its name exactly, json:"-" leaves it out. A key, which the type does not
 // know, is skipped, a missing key or null leaves the zero value, which is an empty list, map or bin.Bytes, 0 of a
 // big.Int and of a decimal.Dec and None of an option. An integer takes no fraction and no exponent and must fit its

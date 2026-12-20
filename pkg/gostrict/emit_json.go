@@ -35,7 +35,12 @@ func (e *emitter) jsonType(t types.Type) string {
 		case listPath + ".List", listPath + ".Frozen":
 			desc = `{ k: "l", e: ` + e.jsonType(targs.At(0)) + ` }`
 		case dictPath + ".Map":
-			desc = `{ k: "m", e: ` + e.jsonType(targs.At(1)) + ` }`
+			// q is the kind of the keys: "s" for text, else that of the integer or the bool, whose text the key is
+			q := map[types.BasicKind]string{types.Bool: "b", types.Int32: "i", types.Uint32: "u", types.Int64: "I", types.Uint64: "U"}[basicKind(targs.At(0))]
+			if q == "" {
+				q = "s"
+			}
+			desc = `{ k: "m", q: "` + q + `", e: ` + e.jsonType(targs.At(1)) + ` }`
 		case optPath + ".Option":
 			desc = `{ k: "o", e: ` + e.jsonType(targs.At(0)) + ` }`
 		case binPath + ".Bytes":

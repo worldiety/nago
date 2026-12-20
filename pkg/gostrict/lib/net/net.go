@@ -17,14 +17,15 @@
 // [Request.Sink] stays allowed. Its redirects may lead to another server.
 //
 // Send waits for the end of the request and returns its result with a nil error, if the server answered with a status of
-// 2xx, and otherwise a zero result and an error with the reason, e.g. "404 Not Found". [LastFailure] tells then, how it
-// ended. It takes the context of the call, which waits, see package std/context: the request ends, when the context
-// ends, and a context, which has already ended, sends nothing.
+// 2xx, and otherwise a zero result and an error with the reason, e.g. "404 Not Found". The error carries how the
+// request ended: [FailureOf] reads it, also after a function of the program returned the error unchanged; a new error,
+// e.g. errors.New("crm: " + err.Error()), carries nothing. Send takes the context of the call, which waits, see package
+// std/context: the request ends, when the context ends, and a context, which has already ended, sends nothing.
 //
 //	func invoke(ctx context.Context, in Input) (Output, error) {
 //		r, err := net.Send(ctx, "crm", net.NewRequest("GET", "/customers/"+in.ID, bin.Empty()))
 //		if err != nil {
-//			if net.LastFailure("crm").Outcome == net.OutcomeRejected {
+//			if f, ok := net.FailureOf(err); ok && f.Outcome == net.OutcomeRejected {
 //				return Output{}, errors.New("unknown customer")
 //			}
 //			return Output{}, err
@@ -121,7 +122,7 @@ type Result struct {
 	Stored string
 }
 
-// Failure tells, how the last request of a connection failed, see [LastFailure]. Its zero value has the outcome "".
+// Failure tells, how a request failed, see [FailureOf]. Its zero value has the outcome "".
 type Failure struct {
 	Outcome Outcome
 	// Status is the HTTP status of [OutcomeRejected] and otherwise 0.
@@ -154,14 +155,13 @@ func Send(ctx context.Context, connection string, req Request) (Result, error) {
 	panic("net.Send needs a host, see package nethost")
 }
 
-// LastFailure returns the failure of the last request, which [Send] sent over the connection in the same call, or a zero
-// Failure, if it succeeded or there was none. The host defines the call, e.g. a call of a use case without the calls of
-// other use cases, which it makes.
+// FailureOf returns how the request failed, whose error [Send] returned, and true, also after the program passed the
+// error on unchanged, or a zero Failure and false for any other error, also for one with the same text.
 //
 //gostrict:host
-//gostrict:const connection
-func LastFailure(connection string) Failure {
-	panic("net.LastFailure needs a host, see package nethost")
+//gostrict:zero
+func FailureOf(err error) (Failure, bool) {
+	panic("net.FailureOf needs a host, see package nethost")
 }
 
 // Value returns the value of the key of the connection and true, or "" and false, if the connection does not exist or

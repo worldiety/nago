@@ -51,8 +51,9 @@ func signature(name string, sig *types.Signature) (Func, bool) {
 }
 
 // headerSignature returns the types of a function of a header package or false, if a parameter or result is not a
-// basic value, a handle, a record, a list or a map of them, or an error as a result, or a parameter, which is a
-// function of such values, see [ValueFunc]. It collects the records, so that an engine converts them. A record of a
+// basic value, a handle, a record, a list or a map of them, or an error, or a parameter, which is a function of such
+// values, see [ValueFunc]. An error as a parameter is the error, which the program got, e.g. from a function of the
+// header, so that the host can read what it carries. It collects the records, so that an engine converts them. A record of a
 // header package has no handles, because a native host could not create them in another engine.
 func (b *boundary) headerSignature(name string, sig *types.Signature) (Func, bool) {
 	f, ok := b.headerFunc(sig, true)
@@ -86,7 +87,7 @@ func (b *boundary) headerFunc(sig *types.Signature, callbacks bool) (Func, bool)
 			f.Params = append(f.Params, Type{Kind: ValueFunc, Func: &cb})
 			continue
 		}
-		t, ok := b.headerType(v.Type(), false)
+		t, ok := b.headerType(v.Type(), true)
 		if !ok {
 			return f, false
 		}
@@ -102,12 +103,13 @@ func (b *boundary) headerFunc(sig *types.Signature, callbacks bool) (Func, bool)
 	return f, true
 }
 
-// headerType returns the type of a parameter or result of a header function.
-func (b *boundary) headerType(t types.Type, result bool) (Type, bool) {
+// headerType returns the type of a parameter or result of a header function; an error only if errorOK, not as a
+// variable or as the element of a list.
+func (b *boundary) headerType(t types.Type, errorOK bool) (Type, bool) {
 	k := valueKind(t)
 	switch {
 	case k == ValueError:
-		return Type{Kind: k}, result
+		return Type{Kind: k}, errorOK
 	case k != ValueInvalid:
 		return Type{Kind: k}, true
 	}

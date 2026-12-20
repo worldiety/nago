@@ -91,7 +91,8 @@ func (e *Engine) NewRuntime() *Runtime {
 	r.newBytes = r.helper(`(b) => new Uint8Array(b)`)
 	r.toList = r.helper(`(b) => Array.from(b)`)
 	r.mapEntries = r.helper(`(m) => Array.from(m.entries())`)
-	errFn, err := rt.RunString(`(s) => ({ v: { s: s }, m: { Error: (e) => e.s } })`)
+	// the error of the host keeps its value in g, so that it returns to the host as the same error, like in the vm
+	errFn, err := rt.RunString(`(s, g) => ({ v: { s: s, g: g }, m: { Error: (e) => e.s } })`)
 	if err != nil {
 		panic(err) // the expression is constant
 	}
@@ -575,10 +576,16 @@ func (c converter) toGo(v goja.Value, t gostrict.Type) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		// errors.New keeps the index of its position, an error type of the program has none
+		// errors.New keeps the index of its position, an error type of the program has none; an error of the host is the
+		// same error again
 		if obj, ok := val.(*goja.Object); ok {
 			if p := obj.Get("$p"); p != nil && !goja.IsUndefined(p) && !goja.IsNull(p) {
 				return c.b.ProgramError(msg.String(), int(p.ToInteger())), nil
+			}
+			if g := obj.Get("g"); g != nil {
+				if h, ok := g.Export().(hostError); ok {
+					return h.err, nil
+				}
 			}
 		}
 		return errors.New(msg.String()), nil
@@ -634,7 +641,7 @@ func (c converter) toJS(v any, t gostrict.Type) (goja.Value, error) {
 		if v == nil {
 			return goja.Null(), nil
 		}
-		return c.r.newErr(goja.Undefined(), rt.ToValue(v.(error).Error()))
+		return c.r.newErr(goja.Undefined(), rt.ToValue(v.(error).Error()), rt.ToValue(hostError{err: v.(error)}))
 	case gostrict.ValueBig:
 		return c.r.newBig(goja.Undefined(), rt.ToValue(v.(string)))
 	case gostrict.ValueBytes:
@@ -845,4 +852,10 @@ func (in *instance) Bundle() *gostrict.Bundle {
 // Close releases the instance. The runtime is released, when no instance refers to it anymore.
 func (in *instance) Close() error {
 	return nil
+}
+
+// hostError is an error of the host within the box of an error of the program, which keeps it, so that a host function,
+// which takes it as a parameter, or the host, to which it returns, gets the same error, e.g. to read what it carries.
+type hostError struct {
+	err error
 }

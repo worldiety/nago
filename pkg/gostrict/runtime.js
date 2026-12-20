@@ -1213,7 +1213,7 @@ function $j_value(d, td) {
 			const m = $dnew();
 			if ($j_open(d, 123, "an object"))
 				for (let i = 0; $j_next(d, i, 125); i++) {
-					const k = $j_key(d);
+					const k = $j_mkey(d, t.q);
 					if (k === null) break;
 					m.set(k, $j_value(d, t.e));
 				}
@@ -1660,6 +1660,33 @@ function $j_key(d) {
 	return k;
 }
 
+// $j_mkey reads the key of an entry of a map, whose keys are of the kind q, like core.Decoder.KeyInt and KeyBool: an
+// integer in base 10 with leading zeros and, if signed, an optional sign, or true or false
+function $j_mkey(d, q) {
+	if (d.e !== "") return null;
+	$j_ws(d);
+	const at = d.p;
+	const k = $j_key(d);
+	if (k === null || q === "s") return k;
+	if (q === "b") {
+		if (k === "true" || k === "false") return k === "true";
+		$j_fail(d, at, "expected true or false as key");
+		return null;
+	}
+	const signed = q === "i" || q === "I";
+	if (!(signed ? /^[+-]?[0-9]+$/ : /^[0-9]+$/).test(k)) {
+		$j_fail(d, at, "expected an integer as key");
+		return null;
+	}
+	const v = BigInt(k);
+	const [min, max] = { i: [-2147483648n, 2147483647n], u: [0n, 4294967295n], I: [-9223372036854775808n, 9223372036854775807n], U: [0n, 18446744073709551615n] }[q];
+	if (v < min || v > max) {
+		$j_fail(d, at, "key out of range");
+		return null;
+	}
+	return q === "i" || q === "u" ? Number(v) : v;
+}
+
 function $j_skip(d) {
 	if (d.e !== "") return;
 	$j_ws(d);
@@ -1742,7 +1769,8 @@ function $je_value(e, v, td) {
 			let i = 0;
 			for (const [k, x] of v) {
 				if (i++ > 0) e.o.push(",");
-				$je_string(e, k);
+				// an integer in base 10, a bool as true or false
+				$je_string(e, typeof k === "string" ? k : String(k));
 				e.o.push(":");
 				$je_value(e, x, t.e);
 			}

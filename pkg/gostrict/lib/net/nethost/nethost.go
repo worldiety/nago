@@ -20,7 +20,6 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -33,8 +32,8 @@ import (
 // SendFunc is the full name of the function net.Send.
 const SendFunc = "go.wdy.de/nago/pkg/gostrict/lib/net.Send"
 
-// LastFailureFunc is the full name of the function net.LastFailure.
-const LastFailureFunc = "go.wdy.de/nago/pkg/gostrict/lib/net.LastFailure"
+// FailureOfFunc is the full name of the function net.FailureOf.
+const FailureOfFunc = "go.wdy.de/nago/pkg/gostrict/lib/net.FailureOf"
 
 // The full names of the functions, which read the values of a connection.
 const (
@@ -201,38 +200,31 @@ type Binding struct {
 	// Observe gets exactly one [Observation] for each request before net.Send returns, unless the request ended with
 	// [Connection.Context] or by the end of the context of the [Host].
 	Observe func(Observation)
-	// Failures keeps the failures of net.LastFailure, e.g. in the frame of the call of the program, which runs now. Nil
-	// keeps them in the functions, which [Host.Funcs] returned.
-	Failures Failures
 }
 
-// Failures keeps how the last request of each connection ended, see net.LastFailure.
-type Failures interface {
-	// SetFailure notes how the last request of the connection ended: a zero Failure for a success.
-	SetFailure(connection string, f net.Failure)
-	// Failure returns what SetFailure noted last for the connection or a zero Failure.
-	Failure(connection string) net.Failure
+// Error is the error of net.Send, which carries how the request failed; its text is the reason. net.FailureOf reads it
+// from the error, which the program got, also after the program returned it unchanged, see [FailureOf].
+type Error struct {
+	Failure net.Failure
 }
 
-// failureMap is the [Failures] of a binding without its own.
-type failureMap struct {
-	mu sync.Mutex
-	m  map[string]net.Failure
+func (e *Error) Error() string {
+	return e.Failure.Reason
 }
 
-func (f *failureMap) SetFailure(connection string, failure net.Failure) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.m == nil {
-		f.m = map[string]net.Failure{}
+// Fail returns the error of net.Send for the failure f, e.g. of a host, which answers net.Send itself in a test.
+func Fail(f net.Failure) error {
+	return &Error{Failure: f}
+}
+
+// FailureOf returns the failure, which err carries, and true, if err is an [Error] or wraps one, else a zero Failure and
+// false: net.FailureOf.
+func FailureOf(err error) (net.Failure, bool) {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Failure, true
 	}
-	f.m[connection] = failure
-}
-
-func (f *failureMap) Failure(connection string) net.Failure {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.m[connection]
+	return net.Failure{}, false
 }
 
 // Host sends the requests of the programs of an application.
@@ -266,18 +258,9 @@ func (h *Host) Funcs(b Binding) gostrict.Funcs {
 	if b.Resolve == nil {
 		panic("nethost: a binding needs Resolve")
 	}
-	if b.Failures == nil {
-		b.Failures = &failureMap{}
-	}
 	funcs := net.Host()
 	funcs[SendFunc] = func(args []any) []any { return h.send(b, args) }
-	funcs[LastFailureFunc] = func(args []any) []any {
-		f, err := gostrict.ToNeutral(b.Failures.Failure(args[0].(string)))
-		if err != nil {
-			gostrict.Abort(fmt.Errorf("net.LastFailure: %w", err))
-		}
-		return []any{f}
-	}
+	funcs[FailureOfFunc] = failureOf
 	funcs[ValueFunc] = func(args []any) []any {
 		v, ok := h.values(b, args[0].(string))[args[1].(string)]
 		return []any{v, ok}
@@ -323,7 +306,6 @@ func (h *Host) send(b Binding, args []any) []any {
 		gostrict.Abort(fmt.Errorf("net.Send: %w", err))
 	}
 	res, failure := h.Send(ctx, b, name, req)
-	b.Failures.SetFailure(name, failure)
 	if failure.Outcome != "" {
 		res = net.Result{}
 	}
@@ -332,9 +314,19 @@ func (h *Host) send(b Binding, args []any) []any {
 		gostrict.Abort(fmt.Errorf("net.Send: %w", err))
 	}
 	if failure.Outcome != "" {
-		return []any{v, errors.New(failure.Reason)}
+		return []any{v, Fail(failure)}
 	}
 	return []any{v, nil}
+}
+
+// failureOf is net.FailureOf.
+func failureOf(args []any) []any {
+	f, ok := FailureOf(gostrict.ErrorOf(args[0]))
+	v, err := gostrict.ToNeutral(f)
+	if err != nil {
+		gostrict.Abort(fmt.Errorf("net.FailureOf: %w", err))
+	}
+	return []any{v, ok}
 }
 
 // Send sends the request over the connection of the binding and waits for its end, which comes at the latest with the

@@ -18,7 +18,7 @@ import (
 )
 
 // jsonFix is the fix of a type, which json.Decode or json.Encode can not read or write.
-const jsonFix = "use bool, string, int32, uint32, int64, uint64, float64, big.Int, decimal.Dec, bin.Bytes, list.List, list.Frozen, dict.Map with string keys, opt.Option and structs of them"
+const jsonFix = "use bool, string, int32, uint32, int64, uint64, float64, big.Int, decimal.Dec, bin.Bytes, list.List, list.Frozen, dict.Map, opt.Option and structs of them"
 
 // jsonDemand tells, which call of json reads or writes a type parameter, see jsonDemands.
 type jsonDemand struct {
@@ -106,9 +106,7 @@ func jsonProblem(t types.Type, seen map[types.Type]bool, params map[*types.TypeP
 		case listPath + ".List", listPath + ".Frozen", optPath + ".Option":
 			return jsonProblem(targs.At(0), seen, params)
 		case dictPath + ".Map":
-			if basicKind(targs.At(0)) != types.String {
-				return "a key of an object is a string, but " + t.String() + " has other keys"
-			}
+			// every key of dict.Key has a text: an integer in base 10, a bool as true or false
 			return jsonProblem(targs.At(1), seen, params)
 		case binPath + ".Bytes", bigPath + ".Int", decimalPath + ".Dec":
 			return ""

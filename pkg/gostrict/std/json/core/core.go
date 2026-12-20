@@ -15,6 +15,7 @@
 package core
 
 import (
+	"errors"
 	"math"
 	"reflect"
 	"strconv"
@@ -660,6 +661,82 @@ func (d *Decoder) Key() ([]byte, bool) {
 	}
 	d.pos++
 	return k, true
+}
+
+// The keys of a map, whose keys are integers or bools, are their text, like encoding/json writes and reads them: an
+// integer in base 10, a bool as true or false.
+const (
+	// KeyNoInteger is the error of a key, which is no integer in base 10 with an optional sign, see [Decoder.KeyInt].
+	KeyNoInteger = "expected an integer as key"
+	// KeyRange is the error of an integer key, which its type does not hold.
+	KeyRange = "key out of range"
+	// KeyNoBool is the error of a key, which is neither true nor false, see [Decoder.KeyBool].
+	KeyNoBool = "expected true or false as key"
+)
+
+// keyAt reads the key of an object and its colon and returns the offset of the key.
+func (d *Decoder) keyAt() (int, string, bool) {
+	if d.err != "" {
+		return 0, "", false
+	}
+	d.ws()
+	at := d.pos
+	k, ok := d.Key()
+	return at, string(k), ok
+}
+
+// KeyInt reads the key of an object and its colon as an integer of the bits like encoding/json reads the key of a map
+// with integer keys, strconv.ParseInt in base 10: an optional sign and leading zeros are allowed. Any other key fails
+// at its offset, also one out of the range of the bits; the next key of the same value replaces the entry of an earlier
+// one.
+func (d *Decoder) KeyInt(bits int) (int64, bool) {
+	at, k, ok := d.keyAt()
+	if !ok {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(k, 10, bits)
+	if err != nil {
+		d.failAt(at, keyProblem(err))
+		return 0, false
+	}
+	return v, true
+}
+
+// KeyUint reads the key of an object and its colon as an unsigned integer of the bits like [Decoder.KeyInt], but
+// strconv.ParseUint, which allows no sign.
+func (d *Decoder) KeyUint(bits int) (uint64, bool) {
+	at, k, ok := d.keyAt()
+	if !ok {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(k, 10, bits)
+	if err != nil {
+		d.failAt(at, keyProblem(err))
+		return 0, false
+	}
+	return v, true
+}
+
+// KeyBool reads the key of an object and its colon as true or false; any other key fails at its offset.
+func (d *Decoder) KeyBool() (bool, bool) {
+	at, k, ok := d.keyAt()
+	switch {
+	case !ok:
+		return false, false
+	case k == "true":
+		return true, true
+	case k == "false":
+		return false, true
+	}
+	d.failAt(at, KeyNoBool)
+	return false, false
+}
+
+func keyProblem(err error) string {
+	if errors.Is(err, strconv.ErrRange) {
+		return KeyRange
+	}
+	return KeyNoInteger
 }
 
 // Skip reads a value of any type, e.g. of a key, which the type does not know.
