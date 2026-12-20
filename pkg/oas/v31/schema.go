@@ -23,6 +23,12 @@ type Schema struct {
 	Example              any                `json:"example,omitempty"`
 	Items                *Schema            `json:"items,omitempty"`
 	AdditionalProperties *Schema            `json:"additionalProperties,omitempty"`
+	// PropertyNames is the schema of every key of an object, e.g. a pattern for keys, which are integers.
+	PropertyNames *Schema `json:"propertyNames,omitempty"`
+	// Pattern is the regular expression, which a string matches.
+	Pattern string `json:"pattern,omitempty"`
+	// Enum are the only values allowed.
+	Enum []any `json:"enum,omitempty"`
 }
 
 func (s *Schema) RefName() string {
