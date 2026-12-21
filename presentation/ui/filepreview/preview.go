@@ -31,12 +31,16 @@ import (
 	"go.wdy.de/nago/presentation/ui/video"
 )
 
-// maxTextBytes caps how much of a text or markdown file is loaded into memory for a preview, so that a huge file
-// cannot exhaust the memory of the server. A larger file falls back to the download.
+// maxTextBytes is the size of the largest text or markdown file, which a preview loads into memory and shows, so that a
+// huge file cannot exhaust the memory of the server. A larger file is not cut, it shows the notice with the download.
 const maxTextBytes = 2 * 1024 * 1024 // 2 MiB
 
 // thumbnailMaxHeight is the height, which the picture of an image takes at most, see [Thumbnail].
 const thumbnailMaxHeight ui.Length = "10rem"
+
+// viewerHeight fills the room below the header of the full screen preview, so that the preview does not scroll beside
+// the viewer itself.
+const viewerHeight ui.Length = "calc(100dvh - 9rem)"
 
 // File is a file, which a preview shows.
 type File struct {
@@ -47,11 +51,12 @@ type File struct {
 	Name string
 	// MimeType classifies the content, e.g. "image/png". Optional: without it, the extension of the name decides.
 	MimeType string
-	// Open reads the content, for the preview and the download. Required.
+	// Open reads the content, for the preview and the download. If the reader is also an [io.Seeker], the link of the
+	// window supports range requests, so that a video can be wound. Required.
 	Open func() (io.ReadCloser, error)
 	// URI is the address of the content, which an image, a video or a PDF loads instead of a link of the window to
-	// Open, e.g. an endpoint which supports range requests, so that a video can be wound. It must deliver the content
-	// isolated, see [go.wdy.de/nago/presentation/core/http.IsolateContent]. Optional.
+	// Open, e.g. an endpoint of your own. It must deliver the content isolated, see
+	// [go.wdy.de/nago/presentation/core/http.IsolateContent]. Optional.
 	URI core.URI
 }
 
@@ -131,8 +136,10 @@ func iconOf(kind Kind) core.SVG {
 
 // Overlay renders a full screen preview of the file while presented is true: an image, a video or a PDF in its
 // viewer, markdown as rich text, any other UTF-8 text in a read-only code editor and everything else as a notice
-// with a prominent download. Its header shows the name, a download and a close button, which gets the focus, so that
-// a screen reader announces the preview and Escape closes it.
+// with a prominent download. So does an image or a video, which the browser cannot load. Its header shows the name, a
+// download and a close button, which gets the focus, so that a screen reader announces the preview. The preview is a
+// [ui.Modal], thus it lies above everything, which is already open, Escape closes only the preview, and beside a
+// [ui.Dock] it takes the remaining room.
 func Overlay(wnd core.Window, presented *core.State[bool], f File) core.View {
 	return overlay(wnd, presented, f, "")
 }
@@ -161,18 +168,28 @@ func overlay(wnd core.Window, presented *core.State[bool], f File, opener string
 	}
 
 	header := ui.HStack(
-		ui.Text(f.Name).Font(ui.TitleMedium),
+		// a long name gives way, so that the buttons stay visible in a narrow window or beside a dock
+		ui.Text(f.Name).
+			Font(ui.TitleMedium).
+			WhiteSpace(ui.WhiteSpaceNoWrap).
+			Ellipsis(true).
+			AccessibilityLabel(f.Name),
 		ui.Spacer(),
 		ui.TertiaryButton(func() {
 			Download(wnd, f)
-		}).PreIcon(icons.Download).Title(strDownload.Get(wnd)),
-		ui.TertiaryButton(closeFn).PreIcon(icons.Close).AccessibilityLabel(strClose.Get(wnd)).ID(closeID),
+		}).PreIcon(icons.Download).Title(strDownload.Get(wnd)).Frame(ui.Frame{}.PreventShrink()),
+		ui.TertiaryButton(closeFn).
+			PreIcon(icons.Close).
+			AccessibilityLabel(strClose.Get(wnd)).
+			ID(closeID).
+			Frame(ui.Frame{}.PreventShrink()),
 	).
 		Alignment(ui.Center).
 		Gap(ui.L8).
 		FullWidth().
 		Padding(ui.Padding{}.All(ui.L16))
 
+	// without a frame, the modal gives the content its own size
 	content := ui.VStack(
 		header,
 		ui.HLine(),
@@ -180,30 +197,32 @@ func overlay(wnd core.Window, presented *core.State[bool], f File, opener string
 			ui.VStack(previewContent(wnd, f)).Alignment(ui.Center).FullWidth().Padding(ui.Padding{}.All(ui.L16)),
 		).Frame(ui.Frame{Height: "calc(100dvh - 5rem)"}.FullWidth()),
 	).
-		BackgroundColor(ui.M1).
-		Position(ui.Position{
-			Type:   ui.PositionFixed,
-			Left:   "0px",
-			Top:    "0px",
-			Right:  "0px",
-			Bottom: "0px",
-			ZIndex: 1000,
-		}).
-		Frame(ui.Frame{Width: "100dvw", Height: ui.ViewportHeight})
+		BackgroundColor(ui.M1)
 
-	return ui.Overlay(content).OnDismissRequest(closeFn)
+	return ui.Modal(content).OnDismissRequest(closeFn)
 }
 
 // previewContent builds the actual preview of the file, or the notice without preview.
 func previewContent(wnd core.Window, f File) core.View {
+	// the browser reports, that it cannot show an image or a video; the next time the preview opens, it tries again
+	unloadable := core.StateOf[bool](wnd, stateID(f.ID, "unloadable"))
+	if unloadable.Get() {
+		return noPreview(wnd, f)
+	}
+
+	onLoadError := func() {
+		unloadable.Set(true)
+	}
+
 	switch f.Kind() {
 	case KindImage:
 		if uri := contentURI(wnd, f); uri != "" {
 			return ui.Image().
 				URI(uri).
 				ObjectFit(ui.FitContain).
+				OnLoadError(onLoadError).
 				AccessibilityLabel(f.Name).
-				Frame(ui.Frame{MaxWidth: ui.Full, Height: "calc(100dvh - 8rem)"})
+				Frame(ui.Frame{MaxWidth: ui.Full, Height: viewerHeight})
 		}
 
 	case KindVideo:
@@ -211,12 +230,13 @@ func previewContent(wnd core.Window, f File) core.View {
 			return video.Video(uri).
 				Controls(true).
 				PlaysInline(true).
-				Frame(ui.Frame{MaxWidth: ui.Full, Height: "calc(100dvh - 8rem)"})
+				OnLoadError(onLoadError).
+				Frame(ui.Frame{MaxWidth: ui.Full, Height: viewerHeight})
 		}
 
 	case KindPDF:
 		if uri := contentURI(wnd, f); uri != "" {
-			return ui.PDF(uri).Frame(ui.Frame{Height: "calc(100dvh - 8rem)"}.FullWidth())
+			return ui.PDF(uri).Frame(ui.Frame{Height: viewerHeight}.FullWidth())
 		}
 
 	case KindMarkdown:
@@ -232,7 +252,7 @@ func previewContent(wnd core.Window, f File) core.View {
 			return ui.CodeEditor(text).
 				Language(languageForFilename(f.Name)).
 				Disabled(true).
-				Frame(ui.Frame{Height: "calc(100dvh - 8rem)"}.FullWidth())
+				Frame(ui.Frame{Height: viewerHeight}.FullWidth())
 		}
 	}
 
@@ -295,7 +315,12 @@ func contentURI(wnd core.Window, f File) core.URI {
 			}
 
 			// the media type makes the browser show an SVG, the link delivers it isolated, see IsolateContent
-			return typedReader{ReadCloser: r, mediaType: mediaType}, nil
+			typed := typedReader{ReadCloser: r, mediaType: mediaType}
+			if seeker, ok := r.(io.Seeker); ok {
+				return seekableTypedReader{typedReader: typed, Seeker: seeker}, nil
+			}
+
+			return typed, nil
 		})
 		if err != nil {
 			slog.Error("file preview: cannot link the content", "file", f.Name, "err", err.Error())
@@ -321,14 +346,21 @@ func (r typedReader) MimeType() string {
 	return r.mediaType
 }
 
+// seekableTypedReader keeps, that the content can be read from any position, so that the link of the window answers range
+// requests, which a video needs to be wound.
+type seekableTypedReader struct {
+	typedReader
+	io.Seeker
+}
+
 // text is a loaded text and whether it could be loaded.
 type text struct {
 	Text string
 	OK   bool
 }
 
-// readText returns up to maxTextBytes of the file as a string, if it is valid UTF-8. It is loaded once while the file
-// is shown.
+// readText returns the file as a string, if it is valid UTF-8 and not larger than maxTextBytes. It is loaded once while
+// the file is shown.
 func readText(wnd core.Window, f File) (string, bool) {
 	t := core.StateOf[text](wnd, stateID(f.ID, "text")).Init(func() text {
 		if f.Open == nil {
@@ -342,13 +374,14 @@ func readText(wnd core.Window, f File) (string, bool) {
 		}
 		defer reader.Close()
 
-		buf, err := io.ReadAll(io.LimitReader(reader, maxTextBytes))
+		// one byte more tells a larger file from one of exactly the limit
+		buf, err := io.ReadAll(io.LimitReader(reader, maxTextBytes+1))
 		if err != nil {
 			slog.Error("file preview: cannot read text", "file", f.Name, "err", err.Error())
 			return text{}
 		}
 
-		if !utf8.Valid(buf) {
+		if len(buf) > maxTextBytes || !utf8.Valid(buf) {
 			return text{}
 		}
 

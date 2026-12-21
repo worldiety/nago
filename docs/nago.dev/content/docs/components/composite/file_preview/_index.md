@@ -51,7 +51,8 @@ The full screen preview depends on the kind of the file, see `filepreview.KindOf
 ![Full screen preview](file_preview_open.webp)
 
 The media type decides; without one, or with `application/octet-stream`, the extension of the name decides. Text and
-markdown are read once while the preview is open, at most 2 MiB; a larger file falls back to the download.
+markdown are read once while the preview is open; one larger than 2 MiB is not cut, but shows the notice with the
+download. So does an image or a video, which the browser cannot load, e.g. a HEIC in Chrome.
 
 The preview never embeds the content of a file into the page. An image, a video or a PDF loads it from an address:
 `File.URI`, if set, otherwise a link of the window, which delivers the file only to the session and the user of the
@@ -61,8 +62,10 @@ drive endpoint deliver a file with `X-Content-Type-Options: nosniff` and, except
 origin of the application. Use `IsolateContent` of `presentation/core/http` for an endpoint of your own, which you
 pass as `File.URI`.
 
-When the preview opens, its close button gets the focus, so that a screen reader announces it and escape closes it.
-When it closes, the focus returns to the picture or the chip.
+The preview is a [Modal](../../feedback-and-overlay/modal/): it lies above everything, which is already open, e.g. a
+dialog, and Escape closes only the preview. Beside a dock, e.g. an assistant, it takes the remaining room. When it opens,
+its close button gets the focus, so that a screen reader announces it. When it closes, the focus returns to the picture
+or the chip.
 
 ## Constructors
 
@@ -85,8 +88,8 @@ When it closes, the focus returns to the picture or the chip.
 | `ID string` | identifies the file within the window; the preview keeps under it whether it is open and what it loaded. Required. |
 | `Name string` | the file name, which the preview shows and the download takes. Required. |
 | `MimeType string` | classifies the content, e.g. `image/png`. Optional. |
-| `Open func() (io.ReadCloser, error)` | reads the content, for the preview and the download. Required. |
-| `URI core.URI` | the address of the content, which an image, a video or a PDF loads instead of a link of the window, e.g. an endpoint which supports range requests, so that a video can be wound. Optional. |
+| `Open func() (io.ReadCloser, error)` | reads the content, for the preview and the download. If the reader is also an `io.Seeker`, the link of the window supports range requests, so that a video can be wound. Required. |
+| `URI core.URI` | the address of the content, which an image, a video or a PDF loads instead of a link of the window. Optional. |
 
 `File.Kind()` returns `KindOf(f.Name, f.MimeType)`.
 
