@@ -44,6 +44,7 @@ Some setters return `DecoredView` instead of `TImage`. Call them last in the cha
 | `FillColor(color Color) TImage` | FillColor set the internal fill color value and is only applicable for embedded SVG images, which use fill=currentColor. |
 | `Frame(frame Frame) DecoredView` | Frame sets the layout frame of the image, including size and positioning. |
 | `ObjectFit(fit ObjectFit) TImage` | ObjectFit sets how the image should be resized or scaled inside its frame (e.g., contain, cover, or none). |
+| `OnLoadError(fn func()) TImage` | OnLoadError sets a callback, which is called, if the client cannot load or decode the image of the URI. |
 | `Padding(padding Padding) DecoredView` | Padding sets the inner spacing around the image. |
 | `StrokeColor(color Color) TImage` | StrokeColor set the internal stroke color value and is only applicable for embedded SVG images, which use fill=strokeColor. |
 | `URI(uri core.URI) TImage` | URI can be used for static image resources which are not provided by the ui component itself. |

@@ -56,6 +56,7 @@ type TImage struct {
 	strokeColor        Color         // stroke color for SVGs
 	objectFit          ObjectFit     // how the image should scale within its frame
 	light, dark        []byte        // optional inline binary image data for light/dark mode
+	onLoadError        func()        // called, if the client cannot show the image of the uri
 }
 
 // Image creates a new image with a default frame size of Auto x L160.
@@ -193,6 +194,13 @@ func (c TImage) ObjectFit(fit ObjectFit) TImage {
 	return c
 }
 
+// OnLoadError sets a callback, which is called, if the client cannot load or decode the image of the URI, e.g. a format
+// which only some browsers know. Use it to show something else instead of a broken image. An embedded SVG never calls it.
+func (c TImage) OnLoadError(fn func()) TImage {
+	c.onLoadError = fn
+	return c
+}
+
 // Render builds and returns the protocol representation of the image.
 func (c TImage) Render(ctx core.RenderContext) core.RenderNode {
 	// start of delayed encoding
@@ -258,5 +266,6 @@ func (c TImage) Render(ctx core.RenderContext) core.RenderNode {
 		FillColor:          proto.Color(c.fillColor),
 		StrokeColor:        proto.Color(c.strokeColor),
 		ObjectFit:          proto.ObjectFit(c.objectFit),
+		OnLoadError:        ctx.MountCallback(c.onLoadError),
 	}
 }

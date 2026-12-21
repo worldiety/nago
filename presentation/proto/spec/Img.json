@@ -42,6 +42,11 @@
       "doc": "Optional ObjectFit. If 0 or omitted, an automatic behavior is applied. This may treat SVG and raster formats differently.",
       "name": "ObjectFit",
       "type": "ObjectFit"
+    },
+    "11": {
+      "doc": "OnLoadError is called, if the image cannot be loaded or decoded. Optional.",
+      "name": "OnLoadError",
+      "type": "Ptr"
     }
   }
 }

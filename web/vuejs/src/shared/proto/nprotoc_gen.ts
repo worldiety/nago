@@ -4173,6 +4173,9 @@ export class Img implements Writeable, Readable, Component {
 	// Optional ObjectFit. If 0 or omitted, an automatic behavior is applied. This may treat SVG and raster formats differently.
 	public objectFit?: ObjectFit;
 
+	// OnLoadError is called, if the image cannot be loaded or decoded. Optional.
+	public onLoadError?: Ptr;
+
 	constructor(
 		uri: URI | undefined = undefined,
 		accessibilityLabel: Str | undefined = undefined,
@@ -4183,7 +4186,8 @@ export class Img implements Writeable, Readable, Component {
 		fillColor: Color | undefined = undefined,
 		strokeColor: Color | undefined = undefined,
 		invisible: Bool | undefined = undefined,
-		objectFit: ObjectFit | undefined = undefined
+		objectFit: ObjectFit | undefined = undefined,
+		onLoadError: Ptr | undefined = undefined
 	) {
 		this.uri = uri;
 		this.accessibilityLabel = accessibilityLabel;
@@ -4195,6 +4199,7 @@ export class Img implements Writeable, Readable, Component {
 		this.strokeColor = strokeColor;
 		this.invisible = invisible;
 		this.objectFit = objectFit;
+		this.onLoadError = onLoadError;
 	}
 
 	read(reader: BinaryReader): void {
@@ -4246,6 +4251,10 @@ export class Img implements Writeable, Readable, Component {
 					this.objectFit = readInt(reader);
 					break;
 				}
+				case 11: {
+					this.onLoadError = readInt(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -4265,6 +4274,7 @@ export class Img implements Writeable, Readable, Component {
 			this.strokeColor !== undefined,
 			this.invisible !== undefined,
 			this.objectFit !== undefined,
+			this.onLoadError !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -4308,6 +4318,10 @@ export class Img implements Writeable, Readable, Component {
 			writer.writeFieldHeader(Shapes.UVARINT, 10);
 			writeInt(writer, this.objectFit!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[11]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 11);
+			writeInt(writer, this.onLoadError!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -4321,7 +4335,8 @@ export class Img implements Writeable, Readable, Component {
 			this.fillColor === undefined &&
 			this.strokeColor === undefined &&
 			this.invisible === undefined &&
-			this.objectFit === undefined
+			this.objectFit === undefined &&
+			this.onLoadError === undefined
 		);
 	}
 
@@ -4336,6 +4351,7 @@ export class Img implements Writeable, Readable, Component {
 		this.strokeColor = undefined;
 		this.invisible = undefined;
 		this.objectFit = undefined;
+		this.onLoadError = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {
@@ -12904,6 +12920,9 @@ export class Video implements Writeable, Readable, Component {
 
 	public autoplay?: Bool;
 
+	// OnLoadError is called, if the video cannot be loaded or played. Optional.
+	public onLoadError?: Ptr;
+
 	constructor(
 		src: URI | undefined = undefined,
 		frame: Frame | undefined = undefined,
@@ -12912,7 +12931,8 @@ export class Video implements Writeable, Readable, Component {
 		muted: Bool | undefined = undefined,
 		playsInline: Bool | undefined = undefined,
 		poster: URI | undefined = undefined,
-		autoplay: Bool | undefined = undefined
+		autoplay: Bool | undefined = undefined,
+		onLoadError: Ptr | undefined = undefined
 	) {
 		this.src = src;
 		this.frame = frame;
@@ -12922,6 +12942,7 @@ export class Video implements Writeable, Readable, Component {
 		this.playsInline = playsInline;
 		this.poster = poster;
 		this.autoplay = autoplay;
+		this.onLoadError = onLoadError;
 	}
 
 	read(reader: BinaryReader): void {
@@ -12963,6 +12984,10 @@ export class Video implements Writeable, Readable, Component {
 					this.autoplay = readBool(reader);
 					break;
 				}
+				case 9: {
+					this.onLoadError = readInt(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -12980,6 +13005,7 @@ export class Video implements Writeable, Readable, Component {
 			this.playsInline !== undefined,
 			this.poster !== undefined,
 			this.autoplay !== undefined,
+			this.onLoadError !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -13015,6 +13041,10 @@ export class Video implements Writeable, Readable, Component {
 			writer.writeFieldHeader(Shapes.UVARINT, 8);
 			writeBool(writer, this.autoplay!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[9]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 9);
+			writeInt(writer, this.onLoadError!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -13026,7 +13056,8 @@ export class Video implements Writeable, Readable, Component {
 			this.muted === undefined &&
 			this.playsInline === undefined &&
 			this.poster === undefined &&
-			this.autoplay === undefined
+			this.autoplay === undefined &&
+			this.onLoadError === undefined
 		);
 	}
 
@@ -13039,6 +13070,7 @@ export class Video implements Writeable, Readable, Component {
 		this.playsInline = undefined;
 		this.poster = undefined;
 		this.autoplay = undefined;
+		this.onLoadError = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {

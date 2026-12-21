@@ -35,6 +35,7 @@ video.Video(palmUri).
 | `Frame(frame ui.Frame) TVideo` | Sets the layout frame of the video. |
 | `Loop(loop bool) TVideo` | Restarts the video when it ends. |
 | `Muted(muted bool) TVideo` | Mutes the audio. |
+| `OnLoadError(fn func()) TVideo` | Sets a callback, which is called, if the client cannot load or play the video. |
 | `PlaysInline(plays bool) TVideo` | Plays the video inline instead of fullscreen on mobile devices. |
 | `Poster(poster core.URI) TVideo` | Sets an image which is shown until the video plays. |
 | `Src(src core.URI) TVideo` | Sets the source of the video. |

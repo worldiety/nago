@@ -4022,10 +4022,12 @@ type Img struct {
 	Invisible          Bool
 	// Optional ObjectFit. If 0 or omitted, an automatic behavior is applied. This may treat SVG and raster formats differently.
 	ObjectFit ObjectFit
+	// OnLoadError is called, if the image cannot be loaded or decoded. Optional.
+	OnLoadError Ptr
 }
 
 func (v *Img) write(w *BinaryWriter) error {
-	var fields [11]bool
+	var fields [12]bool
 	fields[1] = !v.Uri.IsZero()
 	fields[2] = !v.AccessibilityLabel.IsZero()
 	fields[3] = !v.Border.IsZero()
@@ -4036,6 +4038,7 @@ func (v *Img) write(w *BinaryWriter) error {
 	fields[8] = !v.StrokeColor.IsZero()
 	fields[9] = !v.Invisible.IsZero()
 	fields[10] = !v.ObjectFit.IsZero()
+	fields[11] = !v.OnLoadError.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -4126,6 +4129,14 @@ func (v *Img) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[11] {
+		if err := w.writeFieldHeader(uvarint, 11); err != nil {
+			return err
+		}
+		if err := v.OnLoadError.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -4188,6 +4199,11 @@ func (v *Img) read(r *BinaryReader) error {
 			}
 		case 10:
 			err := v.ObjectFit.read(r)
+			if err != nil {
+				return err
+			}
+		case 11:
+			err := v.OnLoadError.read(r)
 			if err != nil {
 				return err
 			}
@@ -12370,10 +12386,12 @@ type Video struct {
 	PlaysInline Bool
 	Poster      URI
 	Autoplay    Bool
+	// OnLoadError is called, if the video cannot be loaded or played. Optional.
+	OnLoadError Ptr
 }
 
 func (v *Video) write(w *BinaryWriter) error {
-	var fields [9]bool
+	var fields [10]bool
 	fields[1] = !v.Src.IsZero()
 	fields[2] = !v.Frame.IsZero()
 	fields[3] = !v.Controls.IsZero()
@@ -12382,6 +12400,7 @@ func (v *Video) write(w *BinaryWriter) error {
 	fields[6] = !v.PlaysInline.IsZero()
 	fields[7] = !v.Poster.IsZero()
 	fields[8] = !v.Autoplay.IsZero()
+	fields[9] = !v.OnLoadError.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -12456,6 +12475,14 @@ func (v *Video) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[9] {
+		if err := w.writeFieldHeader(uvarint, 9); err != nil {
+			return err
+		}
+		if err := v.OnLoadError.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -12508,6 +12535,11 @@ func (v *Video) read(r *BinaryReader) error {
 			}
 		case 8:
 			err := v.Autoplay.read(r)
+			if err != nil {
+				return err
+			}
+		case 9:
+			err := v.OnLoadError.read(r)
 			if err != nil {
 				return err
 			}
@@ -30723,13 +30755,14 @@ func (v *Img) reset() {
 	v.StrokeColor.reset()
 	v.Invisible.reset()
 	v.ObjectFit.reset()
+	v.OnLoadError.reset()
 }
 
 func (v *Img) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.Uri.IsZero() && v.AccessibilityLabel.IsZero() && v.Border.IsZero() && v.Frame.IsZero() && v.Padding.IsZero() && v.SVG.IsZero() && v.FillColor.IsZero() && v.StrokeColor.IsZero() && v.Invisible.IsZero() && v.ObjectFit.IsZero()
+	return v.Uri.IsZero() && v.AccessibilityLabel.IsZero() && v.Border.IsZero() && v.Frame.IsZero() && v.Padding.IsZero() && v.SVG.IsZero() && v.FillColor.IsZero() && v.StrokeColor.IsZero() && v.Invisible.IsZero() && v.ObjectFit.IsZero() && v.OnLoadError.IsZero()
 }
 
 // SVG contains the valid embeddable source of Scalable Vector Graphics.
@@ -32513,13 +32546,14 @@ func (v *Video) reset() {
 	v.PlaysInline.reset()
 	v.Poster.reset()
 	v.Autoplay.reset()
+	v.OnLoadError.reset()
 }
 
 func (v *Video) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.Src.IsZero() && v.Frame.IsZero() && v.Controls.IsZero() && v.Loop.IsZero() && v.Muted.IsZero() && v.PlaysInline.IsZero() && v.Poster.IsZero() && v.Autoplay.IsZero()
+	return v.Src.IsZero() && v.Frame.IsZero() && v.Controls.IsZero() && v.Loop.IsZero() && v.Muted.IsZero() && v.PlaysInline.IsZero() && v.Poster.IsZero() && v.Autoplay.IsZero() && v.OnLoadError.IsZero()
 }
 
 func (v *Transformation) reset() {

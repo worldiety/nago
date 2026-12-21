@@ -23,6 +23,7 @@ type TVideo struct {
 	playsInline bool
 	post        core.URI
 	autoplay    bool
+	onLoadError func()
 }
 
 func Video(src core.URI) TVideo {
@@ -71,6 +72,13 @@ func (c TVideo) Muted(muted bool) TVideo {
 	return c
 }
 
+// OnLoadError sets a callback, which is called, if the client cannot load or play the video, e.g. because its browser does
+// not know the format. Use it to show something else instead of an empty player.
+func (c TVideo) OnLoadError(fn func()) TVideo {
+	c.onLoadError = fn
+	return c
+}
+
 func (c TVideo) Render(ctx core.RenderContext) core.RenderNode {
 	return &proto.Video{
 		Src:         proto.URI(c.src),
@@ -81,5 +89,6 @@ func (c TVideo) Render(ctx core.RenderContext) core.RenderNode {
 		PlaysInline: proto.Bool(c.playsInline),
 		Poster:      proto.URI(c.post),
 		Autoplay:    proto.Bool(c.autoplay),
+		OnLoadError: ctx.MountCallback(c.onLoadError),
 	}
 }

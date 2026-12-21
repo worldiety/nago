@@ -67,6 +67,10 @@ function ngCall(ptr: number) {
 	serviceAdapter.sendEvent(new FunctionCallRequested(ptr, nextRID()));
 }
 
+function onLoadError() {
+	if (props.ui.onLoadError) ngCall(props.ui.onLoadError);
+}
+
 function invokePointer(evt: Event) {
 	if (!evt.target) {
 		return;
@@ -99,6 +103,7 @@ const rewriteSVG = computed<string>(() => {
 		:alt="props.ui.accessibilityLabel ?? ''"
 		:title="props.ui.accessibilityLabel"
 		:style="styles"
+		@error="onLoadError"
 	/>
 	<VHtml
 		v-else-if="props.ui.sVG"
