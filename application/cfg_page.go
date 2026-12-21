@@ -574,6 +574,11 @@ func (c *Configurator) newHandler() http.Handler {
 
 		defer limitTransfer(w)()
 		reader, err := download.open()
+		if errors.Is(err, fs.ErrNotExist) {
+			// the content is gone or not offered anymore, which is no failure of the server
+			http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
+			return
+		}
 		if err != nil {
 			slog.Error("cannot open shared stream", "token", token, "err", err)
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
@@ -590,6 +595,13 @@ func (c *Configurator) newHandler() http.Handler {
 		http2.IsolateContent(w.Header(), mediaType)
 
 		w.Header().Set("Cache-Control", "No-Store")
+
+		// a seekable stream answers range requests, without which e.g. Safari plays no video at all
+		if seeker, ok := reader.(io.ReadSeeker); ok {
+			http.ServeContent(w, r, "", time.Time{}, seeker)
+			return
+		}
+
 		if _, err := io.Copy(w, reader); err != nil {
 			slog.Error("cannot write shared stream", "token", token, "err", err)
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
