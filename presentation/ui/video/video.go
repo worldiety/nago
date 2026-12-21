@@ -73,7 +73,8 @@ func (c TVideo) Muted(muted bool) TVideo {
 }
 
 // OnLoadError sets a callback, which is called, if the client cannot load or play the video, e.g. because its browser does
-// not know the format. Use it to show something else instead of an empty player.
+// not know the format. A video, of which it can play only the sound, counts as well. Use it to show something else instead
+// of an empty player.
 func (c TVideo) OnLoadError(fn func()) TVideo {
 	c.onLoadError = fn
 	return c

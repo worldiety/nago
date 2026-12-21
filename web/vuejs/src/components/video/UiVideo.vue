@@ -28,6 +28,12 @@ function onLoadError() {
 	}
 }
 
+// A browser, which knows the codec of the sound but not the one of the picture, e.g. HEVC, plays the sound beside an empty
+// area and fires no error. It has no width then, as a file without a picture.
+function onLoadedMetadata(e: Event) {
+	if ((e.target as HTMLVideoElement).videoWidth === 0) onLoadError();
+}
+
 const styles = computed<string>(() => {
 	let styles = frameCSS(props.ui.frame);
 
@@ -44,6 +50,7 @@ const styles = computed<string>(() => {
 		:muted="ui.muted || undefined"
 		:playsinline="ui.playsInline || undefined"
 		:style="styles"
+		@loadedmetadata="onLoadedMetadata"
 		@error="onLoadError"
 	>
 		<source :src="ui.src" @error="onLoadError" />
