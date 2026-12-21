@@ -38,8 +38,10 @@ var (
 type TableOptions struct {
 	ColumnWidths map[FieldID]ui.Length // Field ID -> column width
 
-	// MinWidth is the optional minimum width of the table. If set, only the table scrolls horizontally, if it is
-	// wider than the view, while the action bar above and the pager below keep the width of the view.
+	// MinWidth is the optional minimum width of the table. If set, the table is at least that wide, its cells do not
+	// wrap their texts, and it scrolls horizontally, if it is wider than the view. If not set, the cells wrap their
+	// texts first, and only a table, which does not fit even then, scrolls. In both cases only the table scrolls, while
+	// the action bar above and the pager below keep the width of the view.
 	MinWidth ui.Length
 }
 
@@ -162,26 +164,30 @@ func (t TDataView[E, ID]) renderTable(ctx core.RenderContext) core.RenderNode {
 		pager.Pager(model.PageIdx).Count(model.Page.PageCount).Visible(model.HasPages()),
 	).FullWidth()
 
+	// the header is row 1, the footer is no row of the table
+	table = table.RowCount(model.Page.Total + 1).Border(ui.Border{})
+
+	// only the table scrolls, the action bar and the footer keep the width of the view
+	var scrolled core.View
 	if t.tableOptions.MinWidth == "" {
-		// the footer is the last row after the header and all entries
-		footerRowIdx := model.Page.Total + 2
-		return ui.VStack(
-			t.tableActionBar(wnd, model),
-			t.entriesRegion(wnd, ui.VStack(
-				table.Rows(
-					ui.TableRow(ui.TableCell(footer).ColSpan(len(cols))).BackgroundColor(ui.ColorCardFooter).RowIndex(footerRowIdx),
-				).RowCount(footerRowIdx).Frame(ui.Frame{}.FullWidth()),
-			).FullWidth()),
-		).FullWidth().Render(ctx)
+		// Like the tables in markdown, the cells wrap their texts first, and the table scrolls, if even then it does not
+		// fit. The horizontal axis alone would never wrap. The column of the grid is never wider than the available
+		// space, otherwise the table would widen everything around it.
+		scrolled = ui.Grid(
+			ui.GridCell(
+				ui.ScrollView(table.Frame(ui.Frame{}.FullWidth())).Axis(ui.ScrollViewAxisBoth).Border(ui.Border{}.TopRadius(ui.L20)).FullWidth(),
+			),
+		).Columns(1).FullWidth()
+	} else {
+		scrolled = ui.ScrollView(
+			table.Frame(ui.Frame{MinWidth: t.tableOptions.MinWidth, Width: ui.Full}),
+		).Axis(ui.ScrollViewAxisHorizontal).Border(ui.Border{}.TopRadius(ui.L20)).FullWidth()
 	}
 
-	// only the table scrolls horizontally, the action bar and the footer keep the width of the view
 	return ui.VStack(
 		t.tableActionBar(wnd, model),
 		t.entriesRegion(wnd, ui.VStack(
-			ui.ScrollView(
-				table.RowCount(model.Page.Total+1).Border(ui.Border{}).Frame(ui.Frame{MinWidth: t.tableOptions.MinWidth, Width: ui.Full}),
-			).Axis(ui.ScrollViewAxisHorizontal).Border(ui.Border{}.TopRadius(ui.L20)).FullWidth(),
+			scrolled,
 			footer.
 				BackgroundColor(ui.ColorCardFooter).
 				Padding(ui.Padding{}.Horizontal(ui.L24).Vertical(ui.L16)).
