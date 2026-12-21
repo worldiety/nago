@@ -170,8 +170,32 @@ function onKeydown(e: KeyboardEvent) {
 	if (isDock.value) return;
 	if (e.target instanceof Element && isDockElement(e.target)) return;
 
+	// each open modal listens, but only the topmost one is dismissed
+	const container = dialogContainer.value;
+	if (container ? !ModalManager.isTopmostDialog(container) : !ModalManager.isTopmostOverlay(overlay)) return;
+
 	sendDismissEvent();
 }
+
+// overlays and notifications are no dialogs, but escape dismisses only the topmost one of them as well
+const overlay = Symbol('overlay');
+const dismissableOverlay = computed<boolean>(
+	() =>
+		(props.ui.modalType == ModalTypeValues.ModalTypeOverlay ||
+			props.ui.modalType == ModalTypeValues.ModalTypeNotifications) &&
+		!!props.ui.content &&
+		!!props.ui.onDismissRequest
+);
+
+function updateOverlay(): void {
+	if (dismissableOverlay.value) {
+		ModalManager.pushOverlay(overlay);
+	} else {
+		ModalManager.removeOverlay(overlay);
+	}
+}
+
+watch(dismissableOverlay, updateOverlay);
 
 // tells, whether the element is within a dock
 function isDockElement(el: Element): boolean {
@@ -214,6 +238,7 @@ onMounted(() => {
 	addEventListener('keydown', onKeydown);
 	setScrollLock(locksScrolling.value);
 	updateDock();
+	updateOverlay();
 });
 
 onBeforeUnmount(() => {
@@ -221,6 +246,7 @@ onBeforeUnmount(() => {
 	if (dialogContainer.value) ModalManager.popDialog(dialogContainer.value);
 	if (dockHandle !== undefined) docks.remove(dockHandle);
 	dockHandle = undefined;
+	ModalManager.removeOverlay(overlay);
 });
 
 onUnmounted(() => {

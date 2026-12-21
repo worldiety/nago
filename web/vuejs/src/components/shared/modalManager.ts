@@ -21,6 +21,10 @@ export class ModalManager {
 	// stack of visible dialog containers, the last one is the topmost dialog and the only one which may hold the focus
 	private static readonly dialogStack: HTMLElement[] = [];
 
+	// the shown overlays and notifications, which the user can dismiss, the last one is the topmost. They never hold the
+	// focus and leave the page operable, thus they are not in the stack of the dialogs.
+	private static readonly dismissableOverlays: symbol[] = [];
+
 	// elements which have been made inert by us and must be restored, once no dialog is open anymore
 	private static readonly inertElements = new Set<HTMLElement>();
 
@@ -290,6 +294,23 @@ export class ModalManager {
 	// only the topmost dialog may hold the focus, all other dialogs are in the background.
 	static isTopmostDialog(container: HTMLElement): boolean {
 		return ModalManager.topmostDialog() === container;
+	}
+
+	// registers an overlay, which the user can dismiss, as the topmost one.
+	static pushOverlay(overlay: symbol): void {
+		ModalManager.removeOverlay(overlay);
+		ModalManager.dismissableOverlays.push(overlay);
+	}
+
+	static removeOverlay(overlay: symbol): void {
+		const idx = ModalManager.dismissableOverlays.indexOf(overlay);
+		if (idx >= 0) ModalManager.dismissableOverlays.splice(idx, 1);
+	}
+
+	// tells, whether the overlay is the one to dismiss next. An open dialog comes first, it blocks everything behind it.
+	static isTopmostOverlay(overlay: symbol): boolean {
+		const overlays = ModalManager.dismissableOverlays;
+		return ModalManager.dialogStack.length === 0 && overlays[overlays.length - 1] === overlay;
 	}
 
 	private static topmostDialog(): HTMLElement | undefined {

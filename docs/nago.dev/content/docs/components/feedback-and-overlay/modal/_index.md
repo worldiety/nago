@@ -11,7 +11,8 @@ While a `Modal` is shown, the page behind it is inert and does not scroll, unles
 `AllowBackgroundScrolling(true)`. The keyboard focus stays in the topmost modal and Tab cycles through its
 elements. If the modal contains a [Custom Dialog](../custom_dialog/), the focus moves to the start of the dialog
 when it opens, so the next Tab or screen reader step begins at its top. Escape and a click which starts and ends
-on the backdrop call `OnDismissRequest`.
+on the backdrop call `OnDismissRequest`. If several modals are open, Escape reaches only the topmost one: the dialog
+opened last or, without a dialog, the overlay opened last which has an `OnDismissRequest`.
 
 ![Modal](modal.webp)
 
