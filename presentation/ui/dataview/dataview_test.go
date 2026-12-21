@@ -176,7 +176,9 @@ func TestMinWidthScrollsOnlyTheTable(t *testing.T) {
 	// the action bar and the pager stay outside the scrolled area
 	w.Find(nagotest.Type[*proto.TextField]())
 	scroll.FindAll(nagotest.Type[*proto.TextField]()).None()
-	scroll.FindAll(nagotest.Label("New")).None()
+	// the create button is labelled by its accessibility label, its title "New" is no label
+	w.Find(nagotest.Label("Create new entry"))
+	scroll.FindAll(nagotest.Label("Create new entry")).None()
 	w.Find(nagotest.Text("5 entries"))
 	scroll.FindAll(nagotest.Text("5 entries")).None()
 }
