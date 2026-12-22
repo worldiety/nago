@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // backupInto writes the files of a backup of db into dir; between calls the files of the first add.
@@ -185,18 +186,22 @@ func TestDB_BackupConcurrentWrites(t *testing.T) {
 		}
 	})
 
-	for written.Load() < 2000 {
-		// wait for some compactions
+	// the compactions run in the background, thus the amount of written entries alone does not tell that one has ended
+	deadline := time.Now().Add(30 * time.Second)
+	for written.Load() < 2000 || db.Stats().Compactions == 0 && db.Stats().LogCompactions == 0 {
+		if t.Failed() || time.Now().After(deadline) {
+			close(stop)
+			wg.Wait()
+			t.Fatal("expected compactions while writing")
+		}
+
+		time.Sleep(time.Millisecond)
 	}
 
 	dst := filepath.Join(t.TempDir(), "copy")
 	backupInto(t, db, dst, nil)
 	close(stop)
 	wg.Wait()
-
-	if db.Stats().Compactions == 0 && db.Stats().LogCompactions == 0 {
-		t.Fatal("expected compactions while writing")
-	}
 
 	restored, err := Open(dst)
 	if err != nil {
