@@ -28,8 +28,17 @@ type ReloadProviderOptions struct {
 type ReloadProvider func(subject auth.Subject, opts ReloadProviderOptions) error
 
 type SendOptions struct {
+	// NoQueue sends the message with exactly one attempt and waits for its outcome, instead of queueing it.
 	NoQueue bool
 }
+
+// Send queues the message, which is then sent in the background, and returns its identifier without waiting for a
+// provider. The outcome is found in [message.SMS.Status], see also [FindMessageByID]. A message is tried again, until it
+// is sent, rejected by the provider or older than [message.SendRequested.ValidFor].
+//
+// With [SendOptions.NoQueue], the message is sent before Send returns. The error of a message, which has not been
+// accepted, matches [provider.ErrRejected] or [provider.ErrNotSent]. With any other error of the provider, it is unknown
+// whether it has been accepted, thus the caller should not just send it again.
 type Send func(subject auth.Subject, sms message.SendRequested, opts SendOptions) (message.ID, error)
 
 type FindAllMessageIDs func(subject auth.Subject) iter.Seq2[message.ID, error]
@@ -48,7 +57,9 @@ type UseCases struct {
 
 func NewUseCases(ctx context.Context, bus events.Bus, findSecrets secret.FindGroupSecrets, repo message.Repository) UseCases {
 	var providers concurrent.RWMap[provider.ID, provider.Provider]
-	fnReload := NewReloadProvider(&providers, findSecrets)
+	dispatcher := newDispatcher(repo, &providers)
+	sendFn := newSend(dispatcher)
+	fnReload := newReloadProvider(&providers, findSecrets, dispatcher.wake)
 
 	fnInvokeReload := func() {
 		if err := fnReload(user.SU(), ReloadProviderOptions{}); err != nil {
@@ -58,10 +69,8 @@ func NewUseCases(ctx context.Context, bus events.Bus, findSecrets secret.FindGro
 
 	fnInvokeReload()
 
-	sendFn := NewSend(repo, &providers)
-
 	xsync.GoFn(func() {
-		loop(ctx, repo, sendFn)
+		dispatcher.loop(ctx)
 	})
 
 	events.SubscribeFor(bus, func(evt secret.Created) {
@@ -89,6 +98,6 @@ func NewUseCases(ctx context.Context, bus events.Bus, findSecrets secret.FindGro
 		Send:              sendFn,
 		FindAllMessageIDs: NewFindAllMessageIDs(repo),
 		FindMessageByID:   NewFindMessageByID(repo),
-		DeleteMessageByID: NewDeleteMessageByID(repo),
+		DeleteMessageByID: newDeleteMessageByID(dispatcher),
 	}
 }

@@ -21,15 +21,24 @@ type SMS struct {
 	ID ID `json:"id"`
 
 	Status          Status `json:"status"`
-	Provider        string `json:"sendBy"`             // provider.ID would cause a cycle
+	Provider        string `json:"sendBy"`             // Provider is the provider.ID of the latest attempt, whose type would cause a cycle
 	ProviderMessage ID     `json:"sendByID,omitempty"` // provider may returns his own ID, whatever that is
 
+	// Reference is the unique name of this message at the provider. Every attempt uses the same, so that a provider can
+	// be asked, whether an attempt with an unknown outcome has been accepted.
+	Reference string `json:"reference,omitempty"`
+
+	// LastError explains the failure or why the message still waits.
 	LastError string `json:"lastError,omitempty"`
 
+	// Attempts counts how often the message has been handed over to a provider.
+	Attempts int `json:"attempts,omitempty"`
+
+	// NoQueue is set for a message, which has been sent with exactly one attempt and must never be sent again.
+	NoQueue bool `json:"noQueue,omitempty"`
+
 	// ProviderHint allows to narrow the wanted provider, e.g. for specific originator signatures or credit accounts.
-	// The hint is matched against the [provider.provider.Name] or [provider.provider.ID] of all secrets available to
-	// [group.System].
-	// If no match was found, the first found provider secret shared with [group.System] is used.
+	// See [SendRequested.ProviderHint].
 	ProviderHint string
 
 	// Recipients for this message.
@@ -44,6 +53,15 @@ type SMS struct {
 
 	CreatedAt xtime.UnixMilliseconds `json:"createdAt,omitempty"`
 	SendAt    xtime.UnixMilliseconds `json:"sendAt,omitempty"`
+
+	FailedAt xtime.UnixMilliseconds `json:"failedAt,omitempty"`
+
+	// NextAttemptAt is the earliest time to care again about a waiting message.
+	NextAttemptAt xtime.UnixMilliseconds `json:"nextAttemptAt,omitempty"`
+
+	// ExpiresAt is the time, after which a waiting message is not sent anymore. Only messages of former versions have
+	// none.
+	ExpiresAt xtime.UnixMilliseconds `json:"expiresAt,omitempty"`
 }
 
 // MSISDN is a special number format like 49179555111XXX.
@@ -73,8 +91,14 @@ type ID string
 type Status string
 
 const (
+	// StatusQueued is a message, which waits for its first or next attempt.
 	StatusQueued Status = "queued"
-	StatusSent   Status = "sent"
+	// StatusUnconfirmed is a message, which has been handed over to a provider, but whose outcome is not known, e.g.
+	// because the connection broke. The provider is asked for it, before it may be sent again.
+	StatusUnconfirmed Status = "unconfirmed"
+	// StatusSent is a message, which has been accepted by a provider.
+	StatusSent Status = "sent"
+	// StatusFailed is a message, which is not sent (again), see [SMS.LastError].
 	StatusFailed Status = "failed"
 )
 

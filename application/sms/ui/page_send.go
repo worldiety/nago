@@ -65,9 +65,9 @@ func PageSend(wnd core.Window, uc sms.UseCases) core.View {
 					return
 				}
 
-				slog.Info("sms send or queued", "id", id)
+				slog.Info("sms queued", "id", id)
 				alert.ShowBannerMessage(wnd, alert.Message{
-					Title:   StrSMSSent.Get(wnd),
+					Title:   StrSendSMS.Get(wnd),
 					Message: StrTestSMSQueued.Get(wnd),
 					Intent:  alert.IntentOk,
 				})

@@ -12,12 +12,12 @@ import (
 	"go.wdy.de/nago/auth"
 )
 
-func NewDeleteMessageByID(repo message.Repository) DeleteMessageByID {
+func newDeleteMessageByID(d *dispatcher) DeleteMessageByID {
 	return func(subject auth.Subject, id message.ID) error {
 		if err := subject.Audit(PermDeleteMessageByID); err != nil {
 			return err
 		}
 
-		return repo.DeleteByID(id)
+		return d.delete(id)
 	}
 }

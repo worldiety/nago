@@ -9,6 +9,7 @@ package sms
 
 import (
 	"log/slog"
+	"sync"
 
 	"go.wdy.de/nago/application/group"
 	"go.wdy.de/nago/application/secret"
@@ -19,17 +20,25 @@ import (
 	"go.wdy.de/nago/pkg/std/concurrent"
 )
 
-func NewReloadProvider(m *concurrent.RWMap[provider.ID, provider.Provider], findSecrets secret.FindGroupSecrets) ReloadProvider {
+// newReloadProvider creates the use case, which calls reloaded afterwards, because messages may wait for a provider.
+func newReloadProvider(m *concurrent.RWMap[provider.ID, provider.Provider], findSecrets secret.FindGroupSecrets, reloaded func()) ReloadProvider {
+	// every event about a secret reloads concurrently, and the latest one must win
+	var mutex sync.Mutex
+
 	return func(subject auth.Subject, opts ReloadProviderOptions) error {
 		if err := subject.Audit(PermReloadProvider); err != nil {
 			return err
 		}
 
-		m.Clear()
+		mutex.Lock()
+		defer mutex.Unlock()
 
+		next := map[provider.ID]provider.Provider{}
+		complete := true
 		for sec, err := range findSecrets(user.SU(), group.System) {
 			if err != nil {
 				slog.Error("failed to load credential", "err", err.Error())
+				complete = false
 				continue
 			}
 
@@ -43,8 +52,20 @@ func NewReloadProvider(m *concurrent.RWMap[provider.ID, provider.Provider], find
 				continue
 			}
 
-			m.Put(prov.Identity(), prov)
+			next[prov.Identity()] = prov
 		}
+
+		if !complete {
+			// nobody knows whether the missing ones are gone, so keep them
+			for id, prov := range m.All() {
+				if _, ok := next[id]; !ok {
+					next[id] = prov
+				}
+			}
+		}
+
+		m.Replace(next)
+		reloaded()
 
 		return nil
 	}

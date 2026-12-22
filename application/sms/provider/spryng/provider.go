@@ -8,6 +8,7 @@
 package spryng
 
 import (
+	"github.com/worldiety/option"
 	"go.wdy.de/nago/application/sms/message"
 	"go.wdy.de/nago/application/sms/provider"
 	"go.wdy.de/nago/auth"
@@ -25,13 +26,22 @@ func NewProvider(id provider.ID, settings Settings) *Provider {
 	return &Provider{cl: NewClient(settings), settings: settings, id: id}
 }
 
-func (p *Provider) Send(subject auth.Subject, sms message.SendRequested) (message.ID, error) {
-	res, err := p.cl.Send(sms)
+func (p *Provider) Send(subject auth.Subject, reference string, sms message.SendRequested) (message.ID, error) {
+	res, err := p.cl.Send(reference, sms)
 	if err != nil {
 		return "", err
 	}
 
 	return message.ID(res.Id), nil
+}
+
+func (p *Provider) Find(subject auth.Subject, reference string) (option.Opt[message.ID], error) {
+	optRes, err := p.cl.FindByReference(reference)
+	if err != nil || optRes.IsNone() {
+		return option.None[message.ID](), err
+	}
+
+	return option.Some(message.ID(optRes.Unwrap().Id)), nil
 }
 
 func (p *Provider) Name() string {
