@@ -8,7 +8,6 @@
 package application
 
 import (
-	"archive/zip"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -602,11 +601,11 @@ func (c *Configurator) newHandler() http.Handler {
 			return
 		}
 
-		if _, err := io.Copy(w, reader); err != nil {
+		transfer := &linkTransfer{w: w}
+		if _, err := io.Copy(transfer, reader); err != nil {
 			slog.Error("cannot write shared stream", "token", token, "err", err)
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			transfer.fail(err)
 		}
-
 	}))
 
 	r.Mount("/api/ora/v1/download", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -620,52 +619,26 @@ func (c *Configurator) newHandler() http.Handler {
 
 		defer limitTransfer(w)()
 
-		now := time.Now()
+		if len(options.Files) == 0 {
+			return
+		}
+
 		name, mimetype := nameAndMime(options)
-		multiple := len(options.Files) > 1
-		if multiple {
-			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
-			w.Header().Set("Content-Type", "application/zip")
-			zipWriter := zip.NewWriter(w)
-			defer zipWriter.Close()
+		w.Header().Set("Content-Type", mimetype)
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
 
-			for _, file := range options.Files {
-				header := &zip.FileHeader{
-					Name:     file.Name(),
-					Method:   zip.Deflate,
-					Modified: now,
-				}
-				f, err := zipWriter.CreateHeader(header)
-				if err != nil {
-					slog.Error("failed to open create zip file entry", "file", file.Name(), "err", err)
-					http.Error(w, err.Error(), http.StatusInternalServerError)
-					return
-				}
-
-				if _, err := file.Transfer(f); err != nil {
-					slog.Error("failed to write file body into zip entry", "file", file.Name(), "err", err)
-					http.Error(w, err.Error(), http.StatusInternalServerError)
-					return
-				}
-			}
-
-			return
+		transfer := &linkTransfer{w: w}
+		var err error
+		if len(options.Files) == 1 {
+			err = transfer.sendFile(options.Files[0])
+		} else {
+			err = transfer.sendZip(options.Files)
 		}
 
-		// single file case, push file
-		if len(options.Files) > 0 {
-			file := options.Files[0]
-			w.Header().Set("Content-Type", mimetype)
-			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
-
-			if _, err := file.Transfer(w); err != nil {
-				slog.Error("cannot write pull file", "file", file.Name, "err", err)
-				http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-			}
-
-			return
+		if err != nil {
+			slog.Error("cannot send download", "err", err)
+			transfer.fail(err)
 		}
-
 	}))
 
 	r.Mount("/api/ora/v1/upload", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

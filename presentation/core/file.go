@@ -22,9 +22,10 @@ type File interface {
 	Name() string
 	// MimeType returns the known mime type, if available.
 	MimeType() (string, bool)
-	// Size returns the known file size, if available.
+	// Size returns the known file size, if available. It must be exact, because a download with another number of bytes
+	// is aborted as incomplete.
 	Size() (int64, bool)
-	// Transfer copies the underlying bytes into dst.
+	// Transfer copies the underlying bytes into dst. It must return an error, if it could not copy all of them.
 	Transfer(dst io.Writer) (int64, error)
 
 	Open() (io.ReadCloser, error)
