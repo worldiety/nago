@@ -14,6 +14,7 @@ import (
 	"hash/crc32"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -117,6 +118,24 @@ func n23Warnings(h *n22cHandler, bucket, column string, from int) []n22cRecord {
 		return nil
 	}
 	return all[from:]
+}
+
+// n23Parallel calls fn for each number from 0 to n-1, spread over parallel subtests, because the thousands of states of
+// some tests mostly wait for the file system. All of them have ended, when it returns, so the handler of the caller still
+// captures their warnings, and no other test runs meanwhile.
+func n23Parallel(t *testing.T, n int, fn func(t *testing.T, i int)) {
+	t.Helper()
+	workers := min(runtime.GOMAXPROCS(0), n)
+	t.Run("states", func(t *testing.T) {
+		for w := range workers {
+			t.Run(strconv.Itoa(w), func(t *testing.T) {
+				t.Parallel()
+				for i := w; i < n; i += workers {
+					fn(t, i)
+				}
+			})
+		}
+	})
 }
 
 // n23Offsets are the offsets of the records, which must name file.
@@ -621,14 +640,15 @@ func TestN23OldDict(t *testing.T) {
 		withNew := cloneSnapshot(old)
 		withNew["enum.dict"] = newDict
 		states = append(states, withNew)
-		for k, s := range states {
+		n23Parallel(t, len(states), func(t *testing.T, k int) {
+			// a bucket of its own tells the warnings of the states apart
+			bucket := bucket + strconv.Itoa(k)
 			dir := filepath.Join(t.TempDir(), "db")
 			cd := filepath.Join(dir, bucket, "d")
 			must(t, os.MkdirAll(cd, 0o755))
-			for name, b := range s {
+			for name, b := range states[k] {
 				must(t, os.WriteFile(filepath.Join(cd, name), b, 0o644))
 			}
-			mark := len(h.warnings(bucket, "d"))
 			db := openDB(t, dir, n23DictOptions())
 			col := lookup(t, db, bucket, "d")
 			e := n23Text("E", 1000)
@@ -645,10 +665,10 @@ func TestN23OldDict(t *testing.T) {
 			if !n23DictIsNew(t, after["enum.dict"]) {
 				t.Errorf("state %d: enum.dict is not in the format of N23 after the open", k)
 			}
-			if w := n23Warnings(h, bucket, "d", mark); len(w) != 0 {
+			if w := h.warnings(bucket, "d"); len(w) != 0 {
 				t.Errorf("state %d: %d warnings, want none: %v", k, len(w), w)
 			}
-		}
+		})
 	})
 
 	t.Run("a dictionary rewritten by N23 and one created by N23 are not rewritten again", func(t *testing.T) {
@@ -781,7 +801,8 @@ func TestN23OldDictTornTail(t *testing.T) {
 		}
 	}
 	y := n23Text("Y", 1000)
-	for _, n := range lengths {
+	n23Parallel(t, len(lengths), func(t *testing.T, i int) {
+		n := lengths[i]
 		bucket := "dicttail" + strconv.Itoa(n)
 		dir := filepath.Join(t.TempDir(), "db")
 		cd := filepath.Join(dir, bucket, "d")
@@ -800,7 +821,7 @@ func TestN23OldDictTornTail(t *testing.T) {
 		if w := h.warnings(bucket, "d"); len(w) != 0 {
 			t.Errorf("cut at %d: %d warnings, want none: %v", n, len(w), w)
 		}
-	}
+	})
 }
 
 // TestN23DictForgedEntry (R-DEC-TS-NAGO-DICT, L-N23-36, Antwort „Texte maskieren (Empfohlen)“): a new value F, whose
