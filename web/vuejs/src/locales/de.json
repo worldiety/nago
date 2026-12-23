@@ -283,7 +283,7 @@
 		"drop": "Dateien hier ablegen",
 		"dropFolders": "Dateien und Ordner hier ablegen",
 		"started": "Der Upload läuft.",
-		"running": "{done} von {files} Dateien",
+		"running": "{done} von {files} Datei | {done} von {files} Dateien",
 		"amount": "{sent} von {bytes}",
 		"counting": "wird noch gezählt …",
 		"remaining": {

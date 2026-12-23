@@ -37,7 +37,11 @@ const percent = computed(() => Math.floor(s.value.progress * 100));
 const uploaded = computed(() => Math.max(0, s.value.finished - s.value.skipped - s.value.canceled - s.value.failed));
 
 const title = computed(() => {
-	if (running.value) return t('transfer.running', { done: number(s.value.finished), files: number(s.value.files) });
+	if (running.value) {
+		const { finished, files } = s.value;
+		return t('transfer.running', { done: number(finished), files: number(files) }, files);
+	}
+
 	if (s.value.failed > 0) return t('transfer.failed', { n: number(s.value.failed) }, s.value.failed);
 	if (uploaded.value === 0 && s.value.skipped > 0 && s.value.canceled === 0) return t('transfer.nothingNew');
 	if (uploaded.value === 0) return t('transfer.canceled');

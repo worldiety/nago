@@ -181,7 +181,7 @@
 		"drop": "Drop files here",
 		"dropFolders": "Drop files and folders here",
 		"started": "The upload is running.",
-		"running": "{done} of {files} files",
+		"running": "{done} of {files} file | {done} of {files} files",
 		"amount": "{sent} of {bytes}",
 		"counting": "still counting …",
 		"remaining": {
