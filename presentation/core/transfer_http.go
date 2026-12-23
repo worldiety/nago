@@ -61,7 +61,7 @@ const partSilence = time.Minute
 // importEntry are the options of an import and the language of its window at the moment, when they were set.
 type importEntry struct {
 	options ImportFilesOptions
-	owner   transferOwner // the login, for which the window has been rendered
+	owner   transferOwner // the login, for which the window has been rendered, see importOwner
 	locale  languageOf
 	alive   func() bool // tells, whether the window still exists
 }

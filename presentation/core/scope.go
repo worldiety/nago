@@ -239,6 +239,19 @@ func (s *Scope) importEntry(id string) (importEntry, bool) {
 	return entry, true
 }
 
+// importOwner returns the login, to which an import of the window belongs now. If another user has logged in without
+// a logout before, the window still shows the former user, on whose behalf the import works. Then the result equals no
+// login of the session, so that the import is refused, until the window shows the current user, see also
+// [Application.MayFollow]. The subject of a window, whose session has no login, comes from the application itself.
+func (s *Scope) importOwner() transferOwner {
+	owner := s.app.ownerOf(s.sessionID)
+	if subject := s.subject.Value(); owner.user != "" && subject != nil && subject.Valid() {
+		owner.user = subject.ID()
+	}
+
+	return owner
+}
+
 // only for event loop
 func (s *Scope) putImportFiles(options ImportFilesOptions) {
 	s.filesMutex.Lock()
@@ -250,7 +263,7 @@ func (s *Scope) putImportFiles(options ImportFilesOptions) {
 
 	s.importFiles[options.ID] = importEntry{
 		options: options,
-		owner:   s.app.ownerOf(s.sessionID),
+		owner:   s.importOwner(),
 		locale:  languageOf{s.bundle},
 		alive:   func() bool { return !s.destroyed.Load() },
 	}

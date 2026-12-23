@@ -459,30 +459,64 @@ func TestTransferEndsWithTheNextLogin(t *testing.T) {
 	of("a.bin").expect(t, "part 100", "abort")
 }
 
-// The page still shows, what has been rendered for the former user.
+// A page still shows, what has been rendered for the former user, when another one logs in without a logout before.
+// Its import works on behalf of the former user, thus it is refused, even if the page is rendered again.
 func TestTransferRequiresTheLoginOfThePage(t *testing.T) {
 	t.Parallel()
 
-	selected := false
-	app := serveUploads(t, core.ImportFilesOptions{OnSelect: func([]core.SelectedFile) { selected = true }})
+	var selected atomic.Int64
+	app := serveUploads(t, core.ImportFilesOptions{OnSelect: func([]core.SelectedFile) { selected.Add(1) }})
 	w := app.open()
-	file := nagotest.DesktopFile{Path: "a"}
-	app.logout(sidP)
-	if status := w.NewUpload("import").TryAdd(file); status != http.StatusNotFound {
-		t.Fatalf("after the logout: unexpected status %d", status)
+	expect := func(when string, w *nagotest.Window, want int) {
+		t.Helper()
+
+		if status := w.NewUpload("import").TryAdd(nagotest.DesktopFile{Path: "a"}); status != want {
+			t.Fatalf("%s: want the status %d, got %d", when, want, status)
+		}
 	}
+
+	expect("at first", w, http.StatusOK)
+	app.login(sidP, app.p)
+	expect("after a new login of the same user", w, http.StatusNotFound)
+	w.Click(w.Find(nagotest.Text("render")))
+	w.Find(nagotest.Text("count: 1"))
+	expect("rendered for the new login", w, http.StatusOK)
 
 	app.login(sidP, app.person("another@example.com"))
-	if status := w.NewUpload("import").TryAdd(file); status != http.StatusNotFound {
-		t.Fatalf("after another login: unexpected status %d", status)
+	expect("after the login of another user", w, http.StatusNotFound)
+	w.Click(w.Find(nagotest.Text("render")))
+	w.Find(nagotest.Text("count: 2"))
+	w.Find(nagotest.Text("user: p@example.com"))
+	expect("rendered again for the former user", w, http.StatusNotFound)
+
+	next := app.open()
+	next.Find(nagotest.Text("user: another@example.com"))
+	expect("a new page", next, http.StatusOK)
+
+	eventually(t, func() error {
+		if n := selected.Load(); n != 3 {
+			return fmt.Errorf("want 3 calls of OnSelect, got %d", n)
+		}
+
+		return nil
+	})
+}
+
+// After a logout, an open page shows, what an anonymous user may see. Its import belongs to nobody then.
+func TestTransferOfThePageAfterALogout(t *testing.T) {
+	t.Parallel()
+
+	app := serveUploads(t, core.ImportFilesOptions{OnSelect: func([]core.SelectedFile) {}})
+	w := app.open()
+	former := w.Pick("import", nagotest.DesktopFile{Path: "a"})
+	app.logout(sidP)
+	w.WaitFor(nagotest.Text("user: anonymous"), 5*time.Second)
+	if former.Known() {
+		t.Fatal("the upload of the former user must have ended")
 	}
 
-	if selected {
-		t.Fatal("OnSelect must not be called")
-	}
-
-	if status := app.open().NewUpload("import").TryAdd(file); status != http.StatusOK {
-		t.Fatalf("a new page: unexpected status %d", status)
+	if status := w.NewUpload("import").TryAdd(nagotest.DesktopFile{Path: "a"}); status != http.StatusOK {
+		t.Fatalf("unexpected status %d", status)
 	}
 }
 
