@@ -270,7 +270,15 @@ func (t *transfer) setErrorLocked(err error) {
 
 	p := xerror.PresentOrGeneric(t.sel.language, err)
 	t.title, t.message = p.Title, p.Message
-	slog.Error("cannot receive a file", "file", t.key, "token", p.Token(), "err", err)
+
+	// a refused file, e.g. because its name is taken, belongs to the normal operation. But even a recognized error may
+	// have a technical cause, thus it is still a warning.
+	level := slog.LevelError
+	if p.Recognized() {
+		level = slog.LevelWarn
+	}
+
+	slog.Log(t.sel.ctx, level, "cannot receive a file", "file", t.key, "token", p.Token(), "err", err)
 }
 
 // acceptPart gives the body with the bytes from the offset on to the receiver, unless another part is expected. The
