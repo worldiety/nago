@@ -15,23 +15,43 @@ import (
 )
 
 func applyStandardEntryOrder(repo Repository, seq iter.Seq[FID]) ([]FID, error) {
-	var tmp []File
+	files, err := loadEntries(repo, seq)
+	if err != nil {
+		return nil, err
+	}
+
+	return sortEntries(files), nil
+}
+
+// loadEntries returns the files of a directory. A stale reference is returned as a file, which only has an id, because
+// we must not purge it.
+func loadEntries(repo Repository, seq iter.Seq[FID]) ([]File, error) {
+	var files []File
 	for fid := range seq {
-		optFile, err := repo.FindByID(fid)
+		optFile, err := readFileStat(repo, fid)
 		if err != nil {
 			return nil, err
 		}
 
 		if optFile.IsNone() {
-			// stale file, but we must not purge the reference
-			tmp = append(tmp, File{ID: fid})
+			files = append(files, File{ID: fid})
 			continue
 		}
 
-		tmp = append(tmp, optFile.Unwrap())
+		files = append(files, optFile.Unwrap())
 	}
 
-	slices.SortFunc(tmp, func(a, b File) int {
+	return files, nil
+}
+
+// stale tells, that there is only a reference to the file, see [loadEntries].
+func (f File) stale() bool {
+	return f.repo == nil
+}
+
+// sortEntries returns the ids in the order, in which a directory keeps them: the directories first and then by name.
+func sortEntries(files []File) []FID {
+	slices.SortFunc(files, func(a, b File) int {
 		if a.IsDir() && !b.IsDir() {
 			return -1
 		}
@@ -43,10 +63,10 @@ func applyStandardEntryOrder(repo Repository, seq iter.Seq[FID]) ([]FID, error) 
 		return xstrings.CompareIgnoreCase(a.Name(), b.Name())
 	})
 
-	tmp2 := make([]FID, 0, len(tmp))
-	for _, file := range tmp {
-		tmp2 = append(tmp2, file.ID)
+	fids := make([]FID, 0, len(files))
+	for _, file := range files {
+		fids = append(fids, file.ID)
 	}
 
-	return tmp2, nil
+	return fids
 }

@@ -96,8 +96,10 @@ forwards websockets anyway, because long polling costs more requests.
   the session and the user of their window at the time they were created, and only while the window lives. Any
   other request gets 404. Following a link does not keep its window alive. A transfer which has started is aborted
   after 24 hours at the latest.
-- An upload request may not exceed the `MaxBytes` of its `core.ImportFilesOptions`, 512 MiB by default. A larger
-  one is answered with 413 and the import does not complete.
+- The browser uploads files in parts of 16 MiB with requests to `/api/nago/v1/transfer/`. Such a request may wait up to
+  40 seconds for its answer, thus a timeout of the proxy must be longer. The proxy must also allow request bodies of that size, e.g. with `client_max_body_size 32m;` for
+  nginx, which allows only 1 MiB by default, and should not store them, e.g. with `proxy_request_buffering off;`. A file
+  may not exceed the `MaxBytes` of its `core.ImportFilesOptions`, 512 MiB by default for `OnCompletion`.
 - Images and the program bundles of a window are delivered with `Cache-Control: private`. Use `cfg.SetImageAccess`
   to check who may load an image, see [Image Management](/docs/systems/image_management/).
 

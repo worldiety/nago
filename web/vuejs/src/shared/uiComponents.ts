@@ -25,6 +25,7 @@ import {
 	DatePicker,
 	Divider,
 	DnDArea,
+	FileDropArea,
 	DragHandle,
 	DragList,
 	DragScope,
@@ -88,6 +89,7 @@ const LazyUiDragList = defineAsyncComponent(() => import('@/components/dragdrop/
 const LazyUiDragScope = defineAsyncComponent(() => import('@/components/dragdrop/UiDragScope.vue'));
 const LazyUiPDF = defineAsyncComponent(() => import('@/components/pdf/UiPDF.vue'));
 const LazyUiFieldset = defineAsyncComponent(() => import('@/components/form/UiFieldset.vue'));
+const LazyUiFileDropArea = defineAsyncComponent(() => import('@/components/transfer/UiFileDropArea.vue'));
 const LazyUiFlowChart = defineAsyncComponent(() => import('@/components/flowchart/UiFlowChart.vue'));
 const LazyUiForm = defineAsyncComponent(() => import('@/components/form/UiForm.vue'));
 const LazyUiGrid = defineAsyncComponent(() => import('@/components/UiGrid.vue'));
@@ -209,6 +211,10 @@ export function vueComponentFor(ngc: NagoComponent): Component {
 
 	if (ngc instanceof Fieldset) {
 		return LazyUiFieldset;
+	}
+
+	if (ngc instanceof FileDropArea) {
+		return LazyUiFileDropArea;
 	}
 
 	if (ngc instanceof FlowChart) {

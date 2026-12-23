@@ -32,6 +32,18 @@ func (t *txWriter) Close() error {
 		return nil
 	}
 
+	if err := t.commit(); err != nil {
+		// otherwise, each interrupted upload would occupy the disk for ever
+		_ = t.File.Close()
+		_ = os.Remove(t.tmpFname)
+		return err
+	}
+
+	t.closed = true
+	return nil
+}
+
+func (t *txWriter) commit() error {
 	if t.ctx.Err() != nil {
 		return t.ctx.Err()
 	}
@@ -49,6 +61,8 @@ func (t *txWriter) Close() error {
 		return fmt.Errorf("cannot open tmp file for hashing '%s': %w", t.tmpFname, err)
 	}
 
+	defer tmpF.Close()
+
 	if _, err := io.Copy(hasher, tmpF); err != nil {
 		return fmt.Errorf("cannot hash tmp file '%s': %w", t.tmpFname, err)
 	}
@@ -57,6 +71,11 @@ func (t *txWriter) Close() error {
 	var ind inode
 	ind.Sha512 = hex.EncodeToString(hash)
 	targetFname := t.parent.filepath(ind.Sha512)
+
+	// A deletion of the last other reference to the same content removes the file, thus it must not happen between the
+	// rename and the update of the reference count.
+	t.parent.dirLock.Lock()
+	defer t.parent.dirLock.Unlock()
 
 	// ensure fan-out
 	if err := os.MkdirAll(filepath.Dir(targetFname), 0755); err != nil {
@@ -74,8 +93,6 @@ func (t *txWriter) Close() error {
 
 	// target file is physically at place, now update our db. If that doesn't work, we have at worst a stale file,
 	// not that bad, just a few wasted bytes but still consistent.
-	t.parent.dirLock.Lock()
-	defer t.parent.dirLock.Unlock()
 
 	// write the inode
 	indBuf, err := json.Marshal(ind)
@@ -112,8 +129,6 @@ func (t *txWriter) Close() error {
 	if err := t.parent.db.Set(t.parent.bucketNameRC, ifoKey, dataInfoBuf); err != nil {
 		return fmt.Errorf("cannot put dataInfo to bucket: %w", err)
 	}
-
-	t.closed = true
 
 	return nil
 }

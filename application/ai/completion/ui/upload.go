@@ -9,6 +9,7 @@ package uicompletion
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"slices"
@@ -21,8 +22,8 @@ import (
 	"go.wdy.de/nago/application/ai/provider"
 	"go.wdy.de/nago/application/ai/session"
 	"go.wdy.de/nago/auth"
-	"go.wdy.de/nago/pkg/data"
 	"go.wdy.de/nago/pkg/std"
+	"go.wdy.de/nago/pkg/xstrings"
 	"go.wdy.de/nago/presentation/core"
 	icons "go.wdy.de/nago/presentation/icons/flowbite/outline"
 	"go.wdy.de/nago/presentation/ui"
@@ -62,98 +63,142 @@ type stagedFile struct {
 	Data []byte
 	// pick identifies the file among the staged ones, because the same file may be picked twice
 	pick string
+	// receiving tells, that Data is still on its way
+	receiving bool
 }
 
-// uploadButton renders the "attach file" button. Picked files are read into memory and appended to the staged
-// state so they can be shown as chips and attached to the next message. It is only wired when
-// [ChatOptions.FileUpload] is set and the provider exposes a Files capability. A check, if any, refuses a file
-// right after it has been picked, e.g. a type the model cannot read; it runs on a goroutine of its own, because it
-// may ask the provider. The files are staged before the check, otherwise a message sent meanwhile would go without
-// them. The send must check them again, see [buildUploadContent].
-func uploadButton(wnd core.Window, staged *core.State[[]stagedFile], disabled bool, check func(sf stagedFile) error) core.View {
-	pick := func() {
-		wnd.ImportFiles(core.ImportFilesOptions{
-			Multiple: true,
-			MaxBytes: maxUploadBytes,
-			OnCompletion: func(fs []core.File) {
-				var picked []stagedFile
-				for _, f := range fs {
-					r, err := f.Open()
-					if err != nil {
-						wnd.Post(func() { alert.ShowBannerError(wnd, err) })
-						return
-					}
-					buf, err := io.ReadAll(r)
-					_ = r.Close()
-					if err != nil {
-						wnd.Post(func() { alert.ShowBannerError(wnd, err) })
-						return
-					}
+// attachOptions let the user pick or drop files, which are attached to the next message. A file is staged at once, so
+// that the user sees it and nothing is sent without it, but its content follows, see [stagedFile.receiving]. It is only
+// wired when [ChatOptions.FileUpload] is set and the provider exposes a Files capability. A check, if any, refuses a
+// file right after it has arrived, e.g. a type the model cannot read; it runs on a goroutine of its own, because it
+// may ask the provider. The send must check it again, see [buildUploadContent].
+//
+// If the user opens another conversation meanwhile, nothing is staged anymore, thus the content is dropped.
+func attachOptions(wnd core.Window, staged *core.State[[]stagedFile], check func(sf stagedFile) error) core.ImportFilesOptions {
+	return core.ImportFilesOptions{
+		ID:       staged.ID() + "-attach",
+		Multiple: true,
+		MaxBytes: maxUploadBytes,
+		OnSelect: func(files []core.SelectedFile) {
+			picked := make([]stagedFile, 0, len(files))
+			for _, f := range files {
+				picked = append(picked, stagedFile{Name: f.Name, Mime: detectUploadMime(f.Name, f.MimeType), pick: f.ID, receiving: true})
+			}
 
-					mimeStr, _ := f.MimeType()
-					picked = append(picked, stagedFile{Name: f.Name(), Mime: detectUploadMime(f.Name(), mimeStr), Data: buf, pick: data.RandIdent[string]()})
+			wnd.Post(func() {
+				staged.Set(append(slices.Clone(staged.Get()), picked...))
+			})
+
+			for i, f := range files {
+				r := &attachmentReceiver{wnd: wnd, staged: staged, check: check, file: picked[i]}
+				if err := f.Receive(r, core.ReceiveOptions{NeedsWindow: true}); err != nil {
+					r.Abort(err)
 				}
+			}
+		},
+	}
+}
 
-				// staged right away, so a send right after the pick takes the files along
-				wnd.Post(func() {
-					staged.Set(append(slices.Clone(staged.Get()), picked...))
-				})
+// attachmentReceiver keeps the content of a staged file in memory.
+type attachmentReceiver struct {
+	wnd    core.Window
+	staged *core.State[[]stagedFile]
+	check  func(sf stagedFile) error
+	file   stagedFile
+}
 
-				if check == nil {
-					return
-				}
+func (r *attachmentReceiver) Part(_ context.Context, offset int64, src io.Reader) error {
+	// a part comes again, if the connection got lost
+	buf := bytes.NewBuffer(r.file.Data[:offset])
+	_, err := buf.ReadFrom(src)
+	r.file.Data = buf.Bytes()
+	return err
+}
 
-				// the check may ask the provider for its models, which must not block the import
-				go func() {
-					for _, sf := range picked {
-						if err := check(sf); err != nil {
-							wnd.Post(func() { refuseStaged(wnd, staged, sf, err) })
-						}
-					}
-				}()
-			},
-		})
+func (r *attachmentReceiver) Complete(context.Context) error {
+	r.file.receiving = false
+	r.wnd.Post(func() {
+		files := slices.Clone(r.staged.Get())
+		if idx := indexStaged(files, r.file); idx >= 0 {
+			files[idx] = r.file
+			r.staged.Set(files)
+		}
+	})
+
+	if r.check != nil {
+		go func() {
+			if err := r.check(r.file); err != nil {
+				r.wnd.Post(func() { refuseStaged(r.wnd, r.staged, r.file, err) })
+			}
+		}()
 	}
 
-	return ui.SecondaryButton(pick).
+	return nil
+}
+
+// Abort takes back the file. The browser tells the reason.
+func (r *attachmentReceiver) Abort(error) {
+	r.wnd.Post(func() { removeStaged(r.staged, r.file) })
+}
+
+// attachButton opens the file dialog of the browser. Unlike dropping the files, it works everywhere.
+func attachButton(wnd core.Window, options core.ImportFilesOptions, disabled bool) core.View {
+	return ui.SecondaryButton(func() { wnd.ImportFiles(options) }).
 		PreIcon(icons.Upload).
 		AccessibilityLabel("Datei anhängen").
 		Title("Datei").
 		Enabled(!disabled)
 }
 
-// refuseStaged takes back a staged file, which the check has refused, and tells the user why. If the file is not staged
-// anymore, the user has removed it or sent it meanwhile, then the send refuses it with the same reason.
-func refuseStaged(wnd core.Window, staged *core.State[[]stagedFile], sf stagedFile, reason error) {
+// receivingStaged tells, whether the content of a staged file is still on its way.
+func receivingStaged(files []stagedFile) bool {
+	return slices.ContainsFunc(files, func(sf stagedFile) bool { return sf.receiving })
+}
+
+func indexStaged(files []stagedFile, sf stagedFile) int {
+	return slices.IndexFunc(files, func(other stagedFile) bool { return other.pick == sf.pick })
+}
+
+// removeStaged returns false, if the file is not staged anymore.
+func removeStaged(staged *core.State[[]stagedFile], sf stagedFile) bool {
 	files := staged.Get()
-	idx := slices.IndexFunc(files, func(other stagedFile) bool { return other.pick == sf.pick })
+	idx := indexStaged(files, sf)
 	if idx < 0 {
-		return
+		return false
 	}
 
 	staged.Set(slices.Delete(slices.Clone(files), idx, idx+1))
-	alert.ShowBannerError(wnd, reason)
+	return true
+}
+
+// refuseStaged takes back a staged file, which the check has refused, and tells the user why. If the file is not staged
+// anymore, the user has removed it or sent it meanwhile, then the send refuses it with the same reason.
+func refuseStaged(wnd core.Window, staged *core.State[[]stagedFile], sf stagedFile, reason error) {
+	if removeStaged(staged, sf) {
+		alert.ShowBannerError(wnd, reason)
+	}
 }
 
 // stagedChips renders the currently staged (not yet sent) files as removable chips.
-func stagedChips(staged *core.State[[]stagedFile], disabled bool) core.View {
+func stagedChips(wnd core.Window, staged *core.State[[]stagedFile], disabled bool) core.View {
 	files := staged.Get()
 	if len(files) == 0 {
 		return nil
 	}
 
 	chips := make([]core.View, 0, len(files))
-	for i, f := range files {
-		i := i
+	for _, f := range files {
+		label := fmt.Sprintf("%s (%s)", shortName(f.Name, maxChipName), xstrings.FormatByteSize(wnd.Locale(), int64(len(f.Data)), 1))
+		if f.receiving {
+			label = shortName(f.Name, maxChipName) + " wird übertragen …"
+		}
+
 		chips = append(chips, ui.HStack(
-			ui.Text(fmt.Sprintf("%s (%d B)", shortName(f.Name, maxChipName), len(f.Data))).Font(ui.Small),
-			ui.TertiaryButton(func() {
-				cur := staged.Get()
-				if i < 0 || i >= len(cur) {
-					return
-				}
-				staged.Set(append(append([]stagedFile{}, cur[:i]...), cur[i+1:]...))
-			}).PreIcon(icons.Close).AccessibilityLabel("Entfernen").Enabled(!disabled),
+			ui.Text(label).Font(ui.Small),
+			// the browser itself cancels a file, which is still on its way
+			ui.If(!f.receiving, ui.TertiaryButton(func() {
+				removeStaged(staged, f)
+			}).PreIcon(icons.Close).AccessibilityLabel("Entfernen").Enabled(!disabled)),
 		).Gap(ui.L4).Alignment(ui.Center).
 			BackgroundColor(ui.M3).
 			Border(ui.Border{}.Radius(ui.L8)).

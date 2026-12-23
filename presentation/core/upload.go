@@ -20,15 +20,14 @@ import (
 // and hands the ID and the returned scope over to its frontend part.
 //
 // The ID is required and replaces the former options with the same ID. The files are accepted as long as the window
-// lives, and only from the session which owns it. A window without a frontend returns an empty scope.
+// lives, and only from the session which owns it. A file, which has been announced before a rendering, still belongs to
+// the options at that moment. A window without a frontend returns an empty scope.
 func AcceptFiles(wnd Window, options ImportFilesOptions) proto.ScopeID {
 	if options.ID == "" {
 		panic("ID is required")
 	}
 
-	if options.OnCompletion == nil {
-		panic("OnCompletion is required")
-	}
+	options = options.check()
 
 	w, ok := wnd.(*scopeWindow)
 	if !ok {

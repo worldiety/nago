@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"time"
 
 	"go.wdy.de/nago/application"
 	"go.wdy.de/nago/presentation/core"
@@ -26,44 +25,49 @@ func main() {
 		cfg.Serve(vuejs.Dist())
 
 		cfg.RootView(".", func(wnd core.Window) core.View {
-			return VStack(
+			// The files are stored temporarily by the server. See the drive tutorial for files and folders of any size.
+			options := core.ImportFilesOptions{
+				ID:       "files",
+				Multiple: true,
+				OnCompletion: func(files []core.File) {
+					for _, file := range files {
+						if err := receive(file); err != nil {
+							alert.ShowBannerError(wnd, err)
+							return
+						}
+
+						alert.ShowBannerMessage(wnd, alert.Message{
+							Title:   "Uploaded",
+							Message: file.Name(),
+							Intent:  alert.IntentOk,
+						})
+					}
+				},
+			}
+
+			// the user either drops the files anywhere or picks them
+			return FileDropArea(VStack(
 				alert.BannerMessages(wnd),
-				PrimaryButton(func() {
-					wnd.ImportFiles(core.ImportFilesOptions{
-						Multiple: true,
-						OnCompletion: func(files []core.File) {
-							for _, file := range files {
-								r, err := file.Open()
-								if err != nil {
-									alert.ShowBannerError(wnd, err)
-									return
-								}
-
-								defer r.Close()
-
-								time.Sleep(time.Second)
-								if _, err := io.Copy(io.Discard, r); err != nil {
-									alert.ShowBannerError(wnd, err)
-									return
-								}
-
-								fmt.Println(file.Name())
-							}
-							alert.ShowBannerMessage(wnd, alert.Message{
-								Title:   "super",
-								Message: "das hat vll. geklappt",
-								Intent:  alert.IntentOk,
-							})
-						},
-					})
-				}).Title("Select Files"),
+				PrimaryButton(func() { wnd.ImportFiles(options) }).Title("Select Files"),
 			).Append(
 				slices.Collect(func(yield func(core.View) bool) {
 					for i := range 50 {
 						yield(Text(fmt.Sprintf("Line %d", i)))
 					}
 				})...,
-			).Frame(Frame{}.MatchScreen())
+			).FullWidth(), options).Frame(Frame{}.MatchScreen())
 		})
 	}).Run()
+}
+
+func receive(file core.File) error {
+	r, err := file.Open()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+
+	n, err := io.Copy(io.Discard, r)
+	fmt.Println(file.Name(), n)
+	return err
 }

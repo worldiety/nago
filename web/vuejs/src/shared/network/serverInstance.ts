@@ -7,6 +7,8 @@
  * SPDX-License-Identifier: Custom-License
  */
 
+import { beforeRestart } from '@/shared/transfer/transfers';
+
 /**
  * ServerInstance reloads the page, when a connection reaches another instance of the server than the first one,
  * e.g. after a deployment, because the frontend may not match anymore.
@@ -22,6 +24,7 @@ export default class ServerInstance {
 					this.id = data.id;
 				} else if (this.id !== data.id) {
 					console.log('Server instance changed, reloading page...');
+					beforeRestart();
 					window.location.reload();
 				}
 			})

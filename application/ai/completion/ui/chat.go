@@ -151,8 +151,8 @@ type ChatOptions struct {
 	// button) and the history is not kept beyond the running turn.
 	History bool
 
-	// FileUpload enables user file attachments: an upload button next to the input lets the user pick files
-	// that are attached to their next message (images/PDFs uploaded to the provider and referenced by id,
+	// FileUpload enables user file attachments: the user drops files onto the chat or picks them with a button next
+	// to the input. They are attached to their next message (images/PDFs uploaded to the provider and referenced by id,
 	// text files inlined). It additionally wires the provider's Files capability so file-providing tools can
 	// attach binaries. Both require and are ignored without a provider Files capability.
 	FileUpload bool
@@ -468,6 +468,8 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 			return uploadTargetFor(completion.MediaOf(subject, comps, agentModel)).checkUpload(sf)
 		}
 	}
+
+	attach := attachOptions(wnd, staged, pickCheck)
 
 	// uploaderFor uploads the files of the tools of a run on behalf of its session, so that they are deleted at
 	// the provider together with the session.
@@ -1011,6 +1013,11 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 			return
 		}
 
+		if receivingStaged(stagedFiles) {
+			// the button is disabled, but the enter key is not
+			return
+		}
+
 		cfg := resolveTurn()
 		situation := currentAgent().resolveSituation()
 
@@ -1336,7 +1343,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		}
 		var chips core.View
 		if uploadEnabled {
-			chips = stagedChips(staged, busy.Get())
+			chips = stagedChips(wnd, staged, busy.Get())
 		}
 		mic := microphone.view(busy.Get())
 
@@ -1354,14 +1361,14 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 				KeydownEnter(submit),
 			// the microphone takes the whole row, as long as it is active
 			ui.IfElse(microphone.active(), ui.HStack(mic).FullWidth(), ui.HStack(
-				ui.If(uploadEnabled, uploadButton(wnd, staged, busy.Get(), pickCheck)),
+				ui.If(uploadEnabled, attachButton(wnd, attach, busy.Get())),
 				ui.Spacer(),
 				mic,
 				// The keys keep a click, which refers to a former tree: the field sends its value when it loses the
 				// focus right before the click on "Senden", and a running answer renders the window all the time.
 				ui.IfElse(busy.Get(),
 					ui.SecondaryButton(stop).PreIcon(icons.Stop).Title("Stopp").Enabled(cancelRun.Get() != nil || attached.Get() != nil).Key("stop", prompt.ID()),
-					ui.SecondaryButton(microphone.unlessDoubleClick(submit)).PreIcon(icons.PaperPlane).Title("Senden").Key("send", prompt.ID()),
+					ui.SecondaryButton(microphone.unlessDoubleClick(submit)).PreIcon(icons.PaperPlane).Title("Senden").Enabled(!receivingStaged(staged.Get())).Key("send", prompt.ID()),
 				),
 			).Gap(ui.L8).FullWidth().Alignment(ui.Center)),
 			// below the buttons, a narrow panel would squeeze it between them
@@ -1435,7 +1442,7 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 		subDialog = childDialog(wnd, opts.Sessions, hv.files, childID, showChild)
 	}
 
-	return ui.VStack(
+	chat := ui.VStack(
 		ui.If(restoreDialog != nil, restoreDialog),
 		ui.If(subDialog != nil, subDialog),
 		ui.If(historyActions != nil, historyActions),
@@ -1445,6 +1452,15 @@ func chatBody(wnd core.Window, opts ChatOptions, height ui.Length) core.View {
 	).Gap(ui.L8).
 		Alignment(ui.Leading).
 		// the conversation shrinks, when the floating panel is limited by the height of the screen, see chatFrame
+		Frame(ui.Frame{Width: ui.Full, MinHeight: "0dp"})
+	if !uploadEnabled {
+		return chat
+	}
+
+	return ui.FileDropArea(chat, attach).
+		Label("Dateien hier ablegen, um sie anzuhängen").
+		// a pending decision takes the place of the input and of its attachments
+		Disabled(busy.Get() || cont != nil).
 		Frame(ui.Frame{Width: ui.Full, MinHeight: "0dp"})
 }
 

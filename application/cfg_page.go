@@ -649,6 +649,11 @@ func (c *Configurator) newHandler() http.Handler {
 		})(w, r)
 	}))
 
+	r.Mount(core.TransferEndpoint, app2.TransferHandler(func(r *http.Request) session.ID {
+		id, _ := c.sessionIDOf(r)
+		return session.ID(id)
+	}))
+
 	images := option.Must(c.ImageManagement())
 	if c.imageAccess == nil {
 		r.Mount(httpimage.Endpoint, httpimage.NewHandler(images.UseCases.LoadBestFit))
@@ -821,7 +826,8 @@ func uploadHandler(importOptions func(scopeID proto.ScopeID, uploadID string) (c
 
 		// look up the import before reading the body, so that an unknown import costs no temp space
 		importer, ok := importOptions(scopeID, uploadId)
-		if !ok {
+		if !ok || importer.OnCompletion == nil {
+			// a file for OnSelect must not be stored temporarily, see core.Application.TransferHandler
 			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 			return
 		}

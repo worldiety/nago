@@ -80,6 +80,13 @@ shots:
     path: /dnd
     out: content/docs/components/layout/dnd/dnd.webp
   - example: example/gallery/layout
+    path: /file-drop-area
+    out: content/docs/components/layout/file_drop_area/file-drop-area.webp
+    steps:
+      # like files, which are dragged over the area
+      - js: "setInterval(() => { const data = new DataTransfer(); data.items.add(new File(['x'], 'x.txt')); document.querySelector('button').dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, composed: true, dataTransfer: data})) }, 100); 0"
+      - wait: 500ms
+  - example: example/gallery/layout
     path: /drag-list
     out: content/docs/components/layout/drag_list/drag-list.webp
   - example: example/gallery/layout

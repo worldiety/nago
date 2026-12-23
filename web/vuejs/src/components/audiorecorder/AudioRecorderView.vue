@@ -36,7 +36,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CheckIcon from '@/assets/svg/check.svg';
 import CloseIcon from '@/assets/svg/close.svg';
 import MicrophoneIcon from '@/assets/svg/microphone.svg';
-import { useUploadRepository } from '@/api/upload/uploadRepository';
 import { startCapture } from '@/components/audiorecorder/capture';
 import { levelCount } from '@/components/audiorecorder/session';
 import { frameCSS } from '@/components/shared/frame';
@@ -44,13 +43,14 @@ import { bool2Str } from '@/components/shared/util';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import { nextRID } from '@/eventhandling';
 import { UpdateStateValueRequested } from '@/shared/proto/nprotoc_gen';
+import { fromFiles } from '@/shared/transfer/localFiles';
+import { transferFiles } from '@/shared/transfer/transfers';
 
 const props = defineProps<{
 	ui: AudioRecorder;
 }>();
 
 const serviceAdapter = useServiceAdapter();
-const uploadRepository = useUploadRepository();
 
 const root = ref<HTMLElement>();
 const shared = share();
@@ -100,20 +100,18 @@ async function upload(
 	const { id, scopeID } = target.ui;
 	if (!id || !scopeID) return false;
 
-	let received = false;
-	signal.addEventListener('abort', () => uploadRepository.abortUpload(id));
-	await uploadRepository.fetchUpload(
-		new File([recording], 'recording.wav', { type: recording.type }),
-		id,
-		0,
-		scopeID,
-		(_, loaded, total) => progress(total > 0 ? Math.round((loaded / total) * 100) : 0),
-		() => (received = true),
-		() => undefined,
-		(_, code) => console.warn('the recording has not been received', code),
-		true
+	const received = await transferFiles(
+		fromFiles([new File([recording], 'recording.wav', { type: recording.type })]),
+		{ scope: scopeID, receiver: id, directories: false, maxBytes: 0, accept: [] },
+		{
+			// the recorder shows the progress itself
+			quiet: true,
+			progress: (sent, total) => progress(total > 0 ? Math.round((sent / total) * 100) : 0),
+			signal,
+		}
 	);
-	return received;
+	if (received === 0) console.warn('the recording has not been received');
+	return received > 0;
 }
 
 function time(seconds: number): string {

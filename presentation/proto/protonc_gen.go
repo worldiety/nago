@@ -398,6 +398,7 @@ func (AudioRecorder) isComponent()      {}
 func (DragScope) isComponent()          {}
 func (DragList) isComponent()           {}
 func (DragHandle) isComponent()         {}
+func (FileDropArea) isComponent()       {}
 
 // NagoEvent is the union type of all allowed NAGO protocol events. Everything which goes through a NAGO channel must be an Event at the root level.
 type NagoEvent interface {
@@ -4213,24 +4214,26 @@ func (v *Img) read(r *BinaryReader) error {
 }
 
 // FileImportRequested asks the frontend to let the user pick some files.
-// Depending on the actual backend configuration, this may cause
-// a regular http multipart upload or some FFI calls providing data streams
-// or accessor URIs.
+// A MaxBytes of zero is no limit. The frontend announces the files and sends their content in parts over http, see
+// core.Application.TransferHandler.
 type FileImportRequested struct {
 	ID               Str
 	ScopeID          Str
 	Multiple         Bool
 	MaxBytes         Uint
 	AllowedMimeTypes Strings
+	// Directories tells, that the user may pick an entire folder.
+	Directories Bool
 }
 
 func (v *FileImportRequested) write(w *BinaryWriter) error {
-	var fields [6]bool
+	var fields [7]bool
 	fields[1] = !v.ID.IsZero()
 	fields[2] = !v.ScopeID.IsZero()
 	fields[3] = !v.Multiple.IsZero()
 	fields[4] = !v.MaxBytes.IsZero()
 	fields[5] = !v.AllowedMimeTypes.IsZero()
+	fields[6] = !v.Directories.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -4281,6 +4284,14 @@ func (v *FileImportRequested) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[6] {
+		if err := w.writeFieldHeader(uvarint, 6); err != nil {
+			return err
+		}
+		if err := v.Directories.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -4318,6 +4329,11 @@ func (v *FileImportRequested) read(r *BinaryReader) error {
 			}
 		case 5:
 			err := v.AllowedMimeTypes.read(r)
+			if err != nil {
+				return err
+			}
+		case 6:
+			err := v.Directories.read(r)
 			if err != nil {
 				return err
 			}
@@ -27517,6 +27533,199 @@ func (v *DragLayout) IsZero() bool {
 	return *v == 0
 }
 
+// FileDropArea is an area, onto which the user can drop files and folders of the desktop. The frontend announces them to
+// the import with the same id and sends them like the files of a FileImportRequested.
+type FileDropArea struct {
+	Content Component
+	Frame   Frame
+	// Id is the id of the element and of the import, which receives the files.
+	Id Str
+	// ScopeID is the window, which accepts the files. It is empty, while the area is disabled.
+	ScopeID  Str
+	Multiple Bool
+	// Directories tells, that the user may drop entire folders.
+	Directories Bool
+	// MaxBytes limits the size of each file. Zero is no limit.
+	MaxBytes         Uint
+	AllowedMimeTypes Strings
+	// Label is shown over the content, while the user drags files.
+	Label Str
+}
+
+func (v *FileDropArea) write(w *BinaryWriter) error {
+	var fields [10]bool
+	fields[1] = v.Content != nil && !v.Content.IsZero()
+	fields[2] = !v.Frame.IsZero()
+	fields[3] = !v.Id.IsZero()
+	fields[4] = !v.ScopeID.IsZero()
+	fields[5] = !v.Multiple.IsZero()
+	fields[6] = !v.Directories.IsZero()
+	fields[7] = !v.MaxBytes.IsZero()
+	fields[8] = !v.AllowedMimeTypes.IsZero()
+	fields[9] = !v.Label.IsZero()
+
+	fieldCount := byte(0)
+	for _, present := range fields {
+		if present {
+			fieldCount++
+		}
+	}
+	if err := w.writeByte(fieldCount); err != nil {
+		return err
+	}
+	if fields[1] {
+		// polymorphic field (enum) type encodes as polymorphic array
+		if err := w.writeFieldHeader(array, 1); err != nil {
+			return err
+		}
+		if err := w.writeUvarint(1); err != nil {
+			return err
+		}
+		if err := v.Content.writeTypeHeader(w); err != nil {
+			return err
+		}
+		if err := v.Content.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[2] {
+		if err := w.writeFieldHeader(record, 2); err != nil {
+			return err
+		}
+		if err := v.Frame.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[3] {
+		if err := w.writeFieldHeader(byteSlice, 3); err != nil {
+			return err
+		}
+		if err := v.Id.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[4] {
+		if err := w.writeFieldHeader(byteSlice, 4); err != nil {
+			return err
+		}
+		if err := v.ScopeID.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[5] {
+		if err := w.writeFieldHeader(uvarint, 5); err != nil {
+			return err
+		}
+		if err := v.Multiple.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[6] {
+		if err := w.writeFieldHeader(uvarint, 6); err != nil {
+			return err
+		}
+		if err := v.Directories.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[7] {
+		if err := w.writeFieldHeader(uvarint, 7); err != nil {
+			return err
+		}
+		if err := v.MaxBytes.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[8] {
+		if err := w.writeFieldHeader(array, 8); err != nil {
+			return err
+		}
+		if err := v.AllowedMimeTypes.write(w); err != nil {
+			return err
+		}
+	}
+	if fields[9] {
+		if err := w.writeFieldHeader(byteSlice, 9); err != nil {
+			return err
+		}
+		if err := v.Label.write(w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *FileDropArea) read(r *BinaryReader) error {
+	v.reset()
+	fieldCount, err := r.readByte()
+	if err != nil {
+		return err
+	}
+	for range fieldCount {
+		fh, err := r.readFieldHeader()
+		if err != nil {
+			return err
+		}
+		switch fh.fieldId {
+		case 1:
+			// polymorphic field type (enum) decodes as polymorphic array
+			count, err := r.readUvarint()
+			if err != nil {
+				return err
+			}
+			if count != 1 {
+				return fmt.Errorf("expected exact 1 element in enum field")
+			}
+			obj, err := Unmarshal(r)
+			if err != nil {
+				return err
+			}
+			v.Content = obj.(Component)
+		case 2:
+			err := v.Frame.read(r)
+			if err != nil {
+				return err
+			}
+		case 3:
+			err := v.Id.read(r)
+			if err != nil {
+				return err
+			}
+		case 4:
+			err := v.ScopeID.read(r)
+			if err != nil {
+				return err
+			}
+		case 5:
+			err := v.Multiple.read(r)
+			if err != nil {
+				return err
+			}
+		case 6:
+			err := v.Directories.read(r)
+			if err != nil {
+				return err
+			}
+		case 7:
+			err := v.MaxBytes.read(r)
+			if err != nil {
+				return err
+			}
+		case 8:
+			err := v.AllowedMimeTypes.read(r)
+			if err != nil {
+				return err
+			}
+		case 9:
+			err := v.Label.read(r)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 type Writeable interface {
 	write(*BinaryWriter) error
 	writeTypeHeader(*BinaryWriter) error
@@ -29510,6 +29719,12 @@ func Unmarshal(src *BinaryReader) (Readable, error) {
 			return nil, err
 		}
 		return &v, nil
+	case 354:
+		var v FileDropArea
+		if err := v.read(src); err != nil {
+			return nil, err
+		}
+		return &v, nil
 	default:
 		return nil, fmt.Errorf("unknown type in marshal: %d", tid)
 	}
@@ -30852,13 +31067,14 @@ func (v *FileImportRequested) reset() {
 	v.Multiple.reset()
 	v.MaxBytes.reset()
 	v.AllowedMimeTypes.reset()
+	v.Directories.reset()
 }
 
 func (v *FileImportRequested) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.ID.IsZero() && v.ScopeID.IsZero() && v.Multiple.IsZero() && v.MaxBytes.IsZero() && v.AllowedMimeTypes.IsZero()
+	return v.ID.IsZero() && v.ScopeID.IsZero() && v.Multiple.IsZero() && v.MaxBytes.IsZero() && v.AllowedMimeTypes.IsZero() && v.Directories.IsZero()
 }
 
 func (v *KeyboardOptions) reset() {
@@ -35218,6 +35434,25 @@ func (v *DragHandle) IsZero() bool {
 	return v.Item.IsZero() && isZeroComponent(v.Content)
 }
 
+func (v *FileDropArea) reset() {
+	v.Content = nil
+	v.Frame.reset()
+	v.Id.reset()
+	v.ScopeID.reset()
+	v.Multiple.reset()
+	v.Directories.reset()
+	v.MaxBytes.reset()
+	v.AllowedMimeTypes.reset()
+	v.Label.reset()
+}
+
+func (v *FileDropArea) IsZero() bool {
+	if v == nil {
+		return true
+	}
+	return isZeroComponent(v.Content) && v.Frame.IsZero() && v.Id.IsZero() && v.ScopeID.IsZero() && v.Multiple.IsZero() && v.Directories.IsZero() && v.MaxBytes.IsZero() && v.AllowedMimeTypes.IsZero() && v.Label.IsZero()
+}
+
 func (v *Box) writeTypeHeader(w *BinaryWriter) error {
 	if err := w.writeTypeHeader(record, 1); err != nil {
 		return err
@@ -37509,6 +37744,13 @@ func (v *DragHandle) writeTypeHeader(w *BinaryWriter) error {
 
 func (v *DragLayout) writeTypeHeader(w *BinaryWriter) error {
 	if err := w.writeTypeHeader(uvarint, 353); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *FileDropArea) writeTypeHeader(w *BinaryWriter) error {
+	if err := w.writeTypeHeader(record, 354); err != nil {
 		return err
 	}
 	return nil

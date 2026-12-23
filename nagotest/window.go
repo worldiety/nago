@@ -9,6 +9,8 @@ package nagotest
 
 import (
 	"fmt"
+	"io"
+	"net/http"
 	"sync"
 	"time"
 
@@ -174,7 +176,8 @@ type transport interface {
 	send(w *Window, evt proto.NagoEvent) error
 	// settle waits until the effects of all sent events have been received.
 	settle(w *Window) error
-	upload(w *Window, id string, files []core.File) error
+	// post sends a request with the session of the window to the application.
+	post(w *Window, path string, header http.Header, body io.Reader, length int64) (status int, answer []byte, err error)
 	close(w *Window)
 }
 

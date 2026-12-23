@@ -9,14 +9,13 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeMount, onMounted, onUnmounted, ref, watch } from 'vue';
-import UiUpload from '@/api/upload/UiUpload.vue';
-import { useUploadRepository } from '@/api/upload/uploadRepository';
 import SkipLink from '@/components/SkipLink.vue';
 import UIClipboardModal from '@/components/UIClipboardModal.vue';
 import UiPushPermissionSheet from '@/components/UiPushPermissionSheet.vue';
 import GenericUi from '@/components/UiGeneric.vue';
 import ConnectingChannelOverlay from '@/components/overlays/ConnectingChannelOverlay.vue';
 import ConnectionLostOverlay from '@/components/overlays/ConnectionLostOverlay.vue';
+import UiTransfers from '@/components/transfer/UiTransfers.vue';
 import { dockActive } from '@/components/shared/dockState';
 import { useServiceAdapter } from '@/composables/serviceAdapter';
 import {
@@ -150,7 +149,7 @@ async function applyConfiguration(): Promise<void> {
 		}
 
 		if (evt instanceof FileImportRequested) {
-			triggerFileUpload(uploadRepository, evt);
+			triggerFileUpload(evt);
 			return;
 		}
 
@@ -230,8 +229,6 @@ function fixHistoryInit() {
 	});
 	history.replaceState(new NavigationForwardToRequested(factoryId, new RootViewParameters(params)), '', null);
 }
-
-const uploadRepository = useUploadRepository();
 
 const activeBreakpoint = ref(-1);
 
@@ -371,7 +368,14 @@ function restoreFocus(id: string | undefined) {
 		style="--modal-z-index: 42"
 	></div>
 
-	<ui-upload></ui-upload>
+	<!-- the uploads: above dialogs, because they do not belong to what is rendered -->
+	<div
+		class="modal-container fixed inset-0 pointer-events-none"
+		:class="{ 'modal-container-docked': dockActive }"
+		style="--modal-z-index: 44"
+	>
+		<UiTransfers />
+	</div>
 
 	<div class="bg-M1 content-container min-h-screen" :class="{ 'content-container-docked': dockActive }">
 		<!--  <div>Dynamic page information: {{ page }}</div> -->

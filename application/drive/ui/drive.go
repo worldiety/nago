@@ -8,6 +8,7 @@
 package uidrive
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -40,6 +41,8 @@ var (
 	StrFileSize             = i18n.MustString("nago.drive.table.filesize", i18n.Values{language.English: "File size", language.German: "Größe"})
 	StrMyFiles              = i18n.MustString("nago.drive.my_files", i18n.Values{language.English: "My files", language.German: "Meine Dateien"})
 	StrAnonymous            = i18n.MustString("nago.drive.anonymous", i18n.Values{language.English: "Anonymous", language.German: "Anonym"})
+	StrUploadFolder         = i18n.MustString("nago.drive.upload_folder", i18n.Values{language.English: "Upload folder", language.German: "Ordner hochladen"})
+	StrUploadDropX          = i18n.MustVarString("nago.drive.upload_drop_x", i18n.Values{language.English: "Drop here to upload into “{name}”", language.German: "Hier ablegen, um in „{name}“ hochzuladen"})
 	StrUploadSuccessTitle   = i18n.MustString("nago.drive.upload.success_title", i18n.Values{language.English: "Upload success", language.German: "Upload erfolgreich"})
 	StrUploadSuccessX       = i18n.MustVarString("nago.drive.upload.success_x", i18n.Values{language.English: "File {name} has been uploaded successfully.", language.German: "Die Datei {name} wurde erfolgreich hochgeladen."})
 	StrDialogDeleteTitle    = i18n.MustString("nago.drive.dialog.delete_title", i18n.Values{language.English: "Deletes Files", language.German: "Dateien löschen"})
@@ -125,6 +128,10 @@ func (c TDrive) Root(fid drive.FID) TDrive {
 	return c
 }
 
+// ImportFilesOptions sets, what the user can upload with the buttons or by dropping it onto the drive. By default, these
+// are multiple files and entire folders of any size. The ID is ignored. Without a callback, the files are stored with
+// [drive.PutFiles]. With an OnCompletion, each file is stored temporarily, then OnCompletion is called and then it is put
+// into the current directory, but without its folder. An OnSelect replaces all of that.
 func (c TDrive) ImportFilesOptions(opts core.ImportFilesOptions) TDrive {
 	c.importOptions = opts
 	return c
@@ -204,7 +211,8 @@ func (c TDrive) autoInit(ctx core.RenderContext) TDrive {
 
 	if c.importOptions.IsZero() {
 		c.importOptions = core.ImportFilesOptions{
-			Multiple: true,
+			Multiple:    true,
+			Directories: true,
 		}
 	}
 
@@ -222,7 +230,9 @@ func (c TDrive) Render(ctx core.RenderContext) core.RenderNode {
 		return alert.BannerError(fmt.Errorf("drive management not found")).Render(ctx)
 	}
 
-	return ui.VStack(
+	upload := c.uploadOptions(wnd, uc, curDir)
+
+	return ui.FileDropArea(ui.VStack(
 
 		ui.HStack(c.viewBreadcrumbs(wnd, c.loadFiles(c.breadcrumbs...), c.onNavigate)).Alignment(ui.Leading).FullWidth(),
 
@@ -230,10 +240,15 @@ func (c TDrive) Render(ctx core.RenderContext) core.RenderNode {
 			ctx.Window(),
 			uc,
 			curDir,
+			upload,
 		),
 	).
 		Gap(ui.L16).
-		Frame(c.frame).Render(ctx)
+		FullWidth(), upload).
+		Label(StrUploadDropX.Get(wnd, i18n.String("name", c.titleOf(wnd, curDir)))).
+		Disabled(!c.canCreateFile(curDir)).
+		Frame(c.frame).
+		Render(ctx)
 }
 
 func (c TDrive) loadFiles(ids ...drive.FID) []drive.File {
@@ -271,7 +286,7 @@ func (c TDrive) loadFile(id drive.FID) option.Opt[drive.File] {
 	return optFile
 }
 
-func (c TDrive) viewListing(wnd core.Window, uc drive.UseCases, curDir drive.File) core.View {
+func (c TDrive) viewListing(wnd core.Window, uc drive.UseCases, curDir drive.File, upload core.ImportFilesOptions) core.View {
 
 	displyName, ok := core.FromContext[user.DisplayName](wnd.Context(), "")
 	if !ok {
@@ -415,46 +430,29 @@ func (c TDrive) viewListing(wnd core.Window, uc drive.UseCases, curDir drive.Fil
 				Icon: icons.Upload,
 				Name: StrUploadFile.Get(wnd),
 				Action: func() error {
-					targetDir := c.current.Get() // important: freeze our target, because it may change during upload
-					tmp := c.importOptions
-					tmp.OnCompletion = func(files []core.File) {
-						if c.importOptions.OnCompletion != nil {
-							c.importOptions.OnCompletion(files)
-						}
-
-						for _, file := range files {
-							reader, err := file.Open()
-							if err != nil {
-								alert.ShowBannerError(wnd, err)
-								continue
-							}
-
-							err = uc.Put(wnd.Subject(), targetDir, file.Name(), reader, drive.PutOptions{
-								OriginalFilename: file.Name(),
-								SourceHint:       drive.Upload,
-								KeepVersion:      true,
-							})
-
-							_ = reader.Close()
-
-							if err != nil {
-								alert.ShowBannerError(wnd, err)
-								continue
-							}
-
-							alert.ShowBannerMessage(wnd, alert.Message{
-								Title:   StrUploadSuccessTitle.Get(wnd),
-								Message: StrUploadSuccessX.Get(wnd, i18n.String("name", file.Name())),
-								Intent:  alert.IntentOk,
-							})
-						}
-					}
-
-					wnd.ImportFiles(tmp)
+					// the browser either picks files or a folder
+					files := upload
+					files.ID += "-files"
+					files.Directories = false
+					wnd.ImportFiles(files)
 					return nil
 				},
 				Visible: func() bool {
 					return canCreateFile
+				},
+			},
+
+			dataview.CreateOption{
+				Icon: icons.FolderOpen,
+				Name: StrUploadFolder.Get(wnd),
+				Action: func() error {
+					folder := upload
+					folder.ID += "-folder"
+					wnd.ImportFiles(folder)
+					return nil
+				},
+				Visible: func() bool {
+					return canCreateFile && upload.Directories
 				},
 			},
 		).
@@ -556,6 +554,11 @@ func (c TDrive) viewListing(wnd core.Window, uc drive.UseCases, curDir drive.Fil
 	).FullWidth()
 }
 
+// titleOf returns the name of the directory. A root has none by itself.
+func (c TDrive) titleOf(wnd core.Window, dir drive.File) string {
+	return cmp.Or(dir.Name(), c.rootName, StrMyFiles.Get(wnd))
+}
+
 func (c TDrive) viewBreadcrumbs(wnd core.Window, breadcrumbs []drive.File, onNavigate func(drive.File)) core.View {
 	if len(breadcrumbs) == 0 {
 		return nil
@@ -589,15 +592,7 @@ func (c TDrive) viewBreadcrumbs(wnd core.Window, breadcrumbs []drive.File, onNav
 			}
 		}
 
-		title := file.Name()
-		if title == "" {
-			title = c.rootName
-		}
-
-		if title == "" {
-			title = StrMyFiles.Get(wnd)
-		}
-
+		title := c.titleOf(wnd, file)
 		tmp = append(tmp, viewWithTitle{
 			title:  title,
 			view:   ui.TertiaryButton(action).Title(title).AccessibilityLabel(title),

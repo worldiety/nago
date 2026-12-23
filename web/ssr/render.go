@@ -82,6 +82,8 @@ func RenderComponent(c proto.Component) dom.FlowContent {
 		return renderSelect(v)
 	case *proto.DnDArea:
 		return renderDnDArea(v)
+	case *proto.FileDropArea:
+		return renderFileDropArea(v)
 	case *proto.DragScope:
 		return RenderComponent(v.Content)
 	case *proto.DragList:
@@ -1136,6 +1138,20 @@ func renderDnDArea(v *proto.DnDArea) dom.FlowContent {
 	d := dom.NewDiv()
 	d.SetAttr("data-ssr", "dnd-area")
 	renderChildren(d, v.Children)
+	return d
+}
+
+func renderFileDropArea(v *proto.FileDropArea) dom.FlowContent {
+	d := dom.NewDiv()
+	d.SetAttr("data-ssr", "file-drop-area")
+	if styles := FrameCSS(v.Frame); len(styles) > 0 {
+		d.SetAttr("style", JoinCSS(styles))
+	}
+
+	if content := RenderComponent(v.Content); content != nil {
+		d.AppendChild(content)
+	}
+
 	return d
 }
 

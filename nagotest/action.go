@@ -8,6 +8,7 @@
 package nagotest
 
 import (
+	"cmp"
 	"time"
 
 	"go.wdy.de/nago/presentation/proto"
@@ -134,20 +135,48 @@ func callbackOf(n Node, fields ...string) (proto.Ptr, Node) {
 			}
 		}
 
-		// an entry of a menu is no component of its own, so that its callback is only known to the menu
-		if menu, ok := c.(*proto.Menu); ok && i < len(n.Parents) {
+		// neither an entry of a menu nor a row of a table is a component of its own, so that its callback is only
+		// known to its parent
+		if i < len(n.Parents) {
 			child := n.Component
 			if i+1 < len(n.Parents) {
 				child = n.Parents[i+1]
 			}
 
-			if ptr := menuItemAction(menu, child); ptr != 0 {
+			var ptr proto.Ptr
+			switch c := c.(type) {
+			case *proto.Menu:
+				ptr = menuItemAction(c, child)
+			case *proto.Table:
+				ptr = tableAction(c, child)
+			}
+
+			if ptr != 0 {
 				return ptr, Node{Component: c, Parents: n.Parents[:i]}
 			}
 		}
 	}
 
 	return 0, Node{}
+}
+
+// tableAction returns the action of the cell or otherwise of its row.
+func tableAction(table *proto.Table, content proto.Component) proto.Ptr {
+	for _, column := range table.Header.Columns {
+		if column.Content == content {
+			return column.CellAction
+		}
+	}
+
+	for _, row := range table.Rows {
+		for _, cell := range row.Cells {
+			if cell.Content == content {
+				return cmp.Or(cell.Action, row.Action)
+			}
+		}
+	}
+
+	return 0
 }
 
 func menuItemAction(menu *proto.Menu, content proto.Component) proto.Ptr {

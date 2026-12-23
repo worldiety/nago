@@ -7,7 +7,6 @@
  * SPDX-License-Identifier: Custom-License
  */
 import { nextTick } from 'vue';
-import { UploadRepository } from '@/api/upload/uploadRepository';
 import { Channel } from '@/shared/network/serviceAdapter';
 import {
 	CallMediaDevicesEnumerate,
@@ -61,6 +60,8 @@ import {
 	WindowSizeClass,
 	WindowSizeClassValues,
 } from '@/shared/proto/nprotoc_gen';
+import { fromFiles } from '@/shared/transfer/localFiles';
+import { transferFiles } from '@/shared/transfer/transfers';
 import { deliver, openChannel } from '@/components/gostrict/channels';
 import { call as callProgram } from '@/components/gostrict/engine';
 import { type InputSample, listenInput } from '@/shared/inputEvents';
@@ -418,51 +419,33 @@ export function triggerFileDownload(evt: SendMultipleRequested): void {
 /**
  * triggerFileUpload applies some hack to simulate a user-requested file upload by inserting fake
  * nodes and showing the native browser file picker.
- * @param uploadRepository
  * @param evt
  */
-export async function triggerFileUpload(uploadRepository: UploadRepository, evt: FileImportRequested): Promise<void> {
+export function triggerFileUpload(evt: FileImportRequested): void {
 	const input = document.createElement('input');
 	input.className = 'hidden';
 	input.type = 'file';
-	input.id = evt.iD!;
-	input.multiple = evt.multiple!;
-	input.onchange = async (event) => {
+	// an area for dropping files may have the same id
+	if (!document.getElementById(evt.iD!)) input.id = evt.iD!;
+	input.multiple = !!evt.multiple;
+	// the browser can pick either files or a folder
+	input.webkitdirectory = !!evt.directories;
+	const accept = evt.allowedMimeTypes?.value ?? [];
+	input.onchange = () => {
 		document.body.removeChild(input);
+		if (!input.files?.length) return;
 
-		const item = event.target as HTMLInputElement;
-		if (!item.files) {
-			return;
-		}
-		for (let i = 0; i < item.files.length; i++) {
-			// design decision: disallow parallel uploads which complicates backend onCompletionHandler design for developers.
-			// Without serializing, the naive backend implementation will receive file handlers concurrently and in "no-time"
-			// but block a "decade" which results in a lot of (at least) logical data races caused by appending to
-			// slices.
-			await uploadRepository.fetchUpload(
-				item.files[i],
-				evt.iD!,
-				0,
-				evt.scopeID!,
-				(uploadId: string, progress: number, total: number) => {
-					console.log('upload progress', uploadId, 'progress', progress, 'total', total);
-				},
-				(uploadId) => {
-					console.debug('upload finished', uploadId);
-				},
-				(uploadId) => {
-					console.debug('upload aborted', uploadId);
-				},
-				(uploadId) => {
-					console.log('upload failed', uploadId);
-				}
-			);
-		}
+		void transferFiles(fromFiles(Array.from(input.files)), {
+			scope: evt.scopeID!,
+			receiver: evt.iD!,
+			directories: !!evt.directories,
+			maxBytes: evt.maxBytes ?? 0,
+			// the picker of the browser has already filtered them, but not those of a folder
+			accept: evt.directories ? accept : [],
+		});
 	};
 	input.oncancel = () => document.body.removeChild(input);
-	if (evt.allowedMimeTypes?.value) {
-		input.accept = evt.allowedMimeTypes.value.join(',');
-	}
+	if (accept.length > 0) input.accept = accept.join(',');
 	document.body.appendChild(input);
 	input.showPicker();
 	//	input.click() // this does not work properly on safari

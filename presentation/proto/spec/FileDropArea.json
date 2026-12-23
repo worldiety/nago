@@ -1,0 +1,47 @@
+{
+  "kind": "Record",
+  "id": 354,
+  "fields": {
+    "1": {
+      "name": "Content",
+      "type": "Component"
+    },
+    "2": {
+      "name": "Frame",
+      "type": "Frame"
+    },
+    "3": {
+      "doc": "Id is the id of the element and of the import, which receives the files.",
+      "name": "Id",
+      "type": "Str"
+    },
+    "4": {
+      "doc": "ScopeID is the window, which accepts the files. It is empty, while the area is disabled.",
+      "name": "ScopeID",
+      "type": "Str"
+    },
+    "5": {
+      "name": "Multiple",
+      "type": "Bool"
+    },
+    "6": {
+      "doc": "Directories tells, that the user may drop entire folders.",
+      "name": "Directories",
+      "type": "Bool"
+    },
+    "7": {
+      "doc": "MaxBytes limits the size of each file. Zero is no limit.",
+      "name": "MaxBytes",
+      "type": "Uint"
+    },
+    "8": {
+      "name": "AllowedMimeTypes",
+      "type": "Strings"
+    },
+    "9": {
+      "doc": "Label is shown over the content, while the user drags files.",
+      "name": "Label",
+      "type": "Str"
+    }
+  }
+}

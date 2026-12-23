@@ -8,8 +8,10 @@
 package uicompletion_test
 
 import (
+	"bytes"
 	"context"
 	"iter"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -195,5 +197,87 @@ func TestChat_SendDuringTheCheckRefusesAnUnreadableFile(t *testing.T) {
 
 	if n, sent := remote.count(), messages(); n != 0 || sent != nil {
 		t.Fatalf("the file must not be sent, got %d files and %v", n, sent)
+	}
+}
+
+// dropArea returns the id, with which the browser announces the files, which the user drops onto the chat.
+func dropArea(t *testing.T, w *nagotest.Window) string {
+	t.Helper()
+
+	area := w.Find(nagotest.Where("the drop area", func(n nagotest.Node) bool {
+		_, ok := n.Component.(*proto.FileDropArea)
+		return ok
+	})).Node().Component.(*proto.FileDropArea)
+	if area.ScopeID == "" {
+		t.Fatal("the drop area is disabled")
+	}
+
+	return string(area.Id)
+}
+
+// A dropped file is visible at once, but a message is not sent before its content has arrived, otherwise the model
+// would answer without it.
+func TestChat_DroppedFileBelongsToTheNextMessage(t *testing.T) {
+	w, remote, gate, messages := slowUploadChat(t)
+	close(gate)
+
+	png := append([]byte("\x89PNG\r\n\x1a\nnot really a png"), make([]byte, 20<<20)...)
+	u := w.Pick(dropArea(t, w), nagotest.DesktopFile{Path: "logo.png", Content: png}, nagotest.DesktopFile{Path: "notes.txt", Content: []byte("hello")})
+	w.WaitFor(nagotest.Text("logo.png wird übertragen …"), 5*time.Second)
+	w.Find(nagotest.Text("notes.txt wird übertragen …")).Exactly(1)
+
+	w.Type(w.Find(nagotest.Label("Nachricht")), "Was siehst du?")
+	if !slices.ContainsFunc(w.Find(nagotest.Text("Senden")).Node().Parents, func(parent proto.Component) bool {
+		button, ok := parent.(*proto.Stack)
+		return ok && bool(button.Disabled)
+	}) {
+		t.Fatal("the button must be disabled")
+	}
+	w.PressEnter(w.Find(nagotest.Label("Nachricht")))
+	if sent := messages(); sent != nil {
+		t.Fatalf("the message must wait for the file, got %v", sent)
+	}
+
+	// the second one overtakes the first one, whose connection gets lost, but the order stays
+	u.LosePart(0, 5000)
+	u.SendPart(1)
+	u.Send()
+	w.Click(w.Find(nagotest.Text("Senden")))
+	w.WaitFor(richText("ok"), 5*time.Second)
+
+	content := messages()[0].Content
+	if media, ok := content[0].(completion.Media); !ok || media.Name != "logo.png" || len(content) != 3 {
+		t.Fatalf("the model must get the image first, got %v", content)
+	}
+
+	remote.mutex.Lock()
+	defer remote.mutex.Unlock()
+	for _, got := range remote.files {
+		if !bytes.Equal(got, png) {
+			t.Fatalf("the provider must get the whole image, got %d bytes", len(got))
+		}
+	}
+}
+
+// A canceled file does not block the next message.
+func TestChat_CanceledFileIsTakenBack(t *testing.T) {
+	w, _, gate, messages := slowUploadChat(t)
+	close(gate)
+
+	u := w.Pick(dropArea(t, w), nagotest.DesktopFile{Path: "logo.png", Size: 20 << 20}, nagotest.DesktopFile{Path: "photo.png", Size: 20 << 20})
+	u.SendPart(0)
+	w.WaitFor(nagotest.Text("photo.png wird übertragen …"), 5*time.Second)
+	u.Cancel()
+	for deadline := time.Now().Add(5 * time.Second); w.FindAll(nagotest.TextContains("wird übertragen")).Len() > 0; w.Settle() {
+		if time.Now().After(deadline) {
+			t.Fatal("the canceled files are still staged")
+		}
+	}
+
+	w.Type(w.Find(nagotest.Label("Nachricht")), "Hallo")
+	w.Click(w.Find(nagotest.Text("Senden")))
+	w.WaitFor(richText("ok"), 5*time.Second)
+	if content := messages()[0].Content; len(content) != 1 {
+		t.Fatalf("the model must only get the text, got %v", content)
 	}
 }

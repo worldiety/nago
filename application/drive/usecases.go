@@ -16,7 +16,9 @@ import (
 	"os"
 	"regexp"
 	"sync"
+	"time"
 
+	"github.com/worldiety/i18n"
 	"github.com/worldiety/option"
 	"go.wdy.de/nago/application/group"
 	"go.wdy.de/nago/application/permission"
@@ -42,6 +44,9 @@ type FileInfo struct {
 	Sha3H256         Sha3H256 `json:"sha3"`
 	Size             int64    `json:"size"` // in bytes
 	MimeType         string   `json:"mime"` //e.g. video/mp4
+
+	// Modified is the time of the last change of the source, e.g. of the file on the computer of the user, or zero.
+	Modified xtime.UnixMilliseconds `json:"modified,omitempty"`
 }
 
 type ShareID string
@@ -125,11 +130,35 @@ type PutOptions struct {
 	Mode        os.FileMode // only the perm bits are used. If zero, the perm bits from the parent is used.
 	Owner       user.ID     // only used when created, otherwise use [Chown]. If empty, the parent Owner is used.
 	Group       group.ID    // only used when created, otherwise use [Chgrp]. If empty, the parent Group is used.
+	Modified    time.Time   // the last change of the source, see [FileInfo].Modified. Optional.
 }
 
 // Put either creates a new file entry or re-uses an existing one and stores a new version inside the given
 // parent directory.
 type Put func(subject auth.Subject, parent FID, name string, src io.Reader, opts PutOptions) error
+
+type PutFilesOptions struct {
+	// PutOptions are used for each file. OriginalFilename and Modified are set automatically, and the default of the
+	// SourceHint is [Upload].
+	PutOptions PutOptions
+	// MkDirOptions are used for each new directory.
+	MkDirOptions MkDirOptions
+	// Language of the errors, which the user sees, e.g. the window. The default is the one of the subject.
+	Language i18n.Bundler
+	// OnChange is called after a file or a directory has been entered. Files arrive at the same time, thus it is called
+	// from different goroutines.
+	OnChange func()
+}
+
+// PutFiles stores the files, which the user has picked or dropped, including all of their directories, inside the given
+// parent directory, see [core.ImportFilesOptions.OnSelect]. It decides about each file and returns, while the
+// content is still on its way: it is streamed directly from the browser into the blob store. A file is skipped, if there
+// is already one with the same path, the same size and the same time of the last change. Any other existing file gets a
+// new version, like with [Put]. The user sees the progress and the errors in the browser.
+//
+// There is no limit for the size of the tree. However, each change of a directory reads all of its entries, thus some
+// 10,000 files within a single directory slow down the upload and the other changes of all drives.
+type PutFiles func(subject auth.Subject, parent FID, files []core.SelectedFile, opts PutFilesOptions)
 
 type MkDirOptions struct {
 	User  user.ID     // if empty, uses the global named lookup. If the user is set, it is assigned as the owner and this denotes a private drive.
@@ -287,6 +316,7 @@ type UseCases struct {
 	Delete           Delete
 	WalkDir          WalkDir
 	Put              Put
+	PutFiles         PutFiles
 	Get              Get
 	Zip              Zip
 	Rename           Rename
@@ -301,16 +331,19 @@ func NewUseCases(bus events.Bus, repo Repository, globalRootRepo NamedRootReposi
 	var mutex sync.Mutex
 
 	walkDirFn := NewWalkDir(repo)
+	dirs := newDirectories(&mutex, bus, repo, rdb)
+	put := newPut(dirs, fileBlobs)
 
 	return UseCases{
 		OpenDrive:        NewOpenDrive(&mutex, repo, globalRootRepo, userRootRepo),
 		Stat:             NewStat(repo),
 		ReadDrives:       NewReadDrives(globalRootRepo, userRootRepo),
 		FindDrive:        NewFindDrive(repo, globalRootRepo, userRootRepo),
-		MkDir:            NewMkDir(&mutex, bus, repo, rdb),
+		MkDir:            newMkDir(dirs),
 		Delete:           NewDelete(&mutex, bus, repo, walkDirFn, fileBlobs, rdb),
 		WalkDir:          walkDirFn,
-		Put:              NewPut(&mutex, bus, repo, fileBlobs, rdb),
+		Put:              put,
+		PutFiles:         newPutFiles(dirs, put),
 		Get:              NewGet(repo, fileBlobs),
 		Zip:              NewZip(repo, fileBlobs, walkDirFn),
 		Rename:           NewRename(&mutex, bus, repo),

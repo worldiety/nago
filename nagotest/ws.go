@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strings"
@@ -233,56 +232,33 @@ func settle(w *Window, write func(evt proto.NagoEvent) error) error {
 	return w.connError()
 }
 
-// upload posts the files to the upload endpoint, just like the frontend.
-func (c *wsTransport) upload(w *Window, id string, files []core.File) error {
-	return upload(&c.client, c.base, w, id, files)
+func (c *wsTransport) post(w *Window, path string, header http.Header, body io.Reader, length int64) (int, []byte, error) {
+	return post(&c.client, c.base, w, path, header, body, length)
 }
 
-// upload posts the files to the upload endpoint of the server at base, just like the frontend.
-func upload(client *http.Client, base *url.URL, w *Window, id string, files []core.File) error {
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	for i, file := range files {
-		part, err := mw.CreateFormFile(fmt.Sprintf("file%d", i), file.Name())
-		if err != nil {
-			return err
-		}
-
-		if _, err := file.Transfer(part); err != nil {
-			return err
-		}
-	}
-
-	if err := mw.Close(); err != nil {
-		return err
-	}
-
+// post sends a request with the cookies of the window to the server at base.
+func post(client *http.Client, base *url.URL, w *Window, path string, header http.Header, body io.Reader, length int64) (int, []byte, error) {
 	u := *base
-	u.Path = "/api/ora/v1/upload"
-	req, err := http.NewRequest(http.MethodPost, u.String(), &body)
+	u.Path = path
+	req, err := http.NewRequest(http.MethodPost, u.String(), body)
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
 
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("x-scope", string(w.scopeID))
-	req.Header.Set("x-receiver", url.PathEscape(id)) // like encodeURIComponent of the frontend
+	req.ContentLength = length
+	req.Header = header
 	for _, name := range w.opts.cookieNames() {
 		req.AddCookie(&http.Cookie{Name: name, Value: w.opts.sessionID})
 	}
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, resp.Body)
 
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("upload failed with status %d", resp.StatusCode)
-	}
-
-	return nil
+	answer, err := io.ReadAll(resp.Body)
+	return resp.StatusCode, answer, err
 }
 
 func (c *wsTransport) close(w *Window) {

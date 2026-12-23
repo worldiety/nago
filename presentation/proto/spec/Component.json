@@ -58,6 +58,7 @@
     "AudioRecorder",
     "DragScope",
     "DragList",
-    "DragHandle"
+    "DragHandle",
+    "FileDropArea"
   ]
 }

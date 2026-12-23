@@ -8,6 +8,7 @@
 package nagotest
 
 import (
+	"bytes"
 	"mime"
 	"path/filepath"
 	"reflect"
@@ -29,25 +30,35 @@ func File(name string, buf []byte) core.File {
 }
 
 // Upload completes the file import request with the given ID, like a user who picks the files in the
-// browser dialog. See also [core.Window.ImportFiles] and [Window.Imports]. The window settles afterward.
+// browser dialog. See also [core.Window.ImportFiles] and [Window.Imports]. The window settles afterward. The test fails,
+// if the application refuses a file, see [Window.Pick] for anything else.
 func (w *Window) Upload(id string, files ...core.File) {
 	w.t.Helper()
 
-	start := time.Now()
 	for _, req := range w.Imports() {
 		if string(req.ID) == id && !bool(req.Multiple) && len(files) > 1 {
 			w.t.Fatalf("nagotest: file import %q accepts only a single file", id)
 		}
 	}
 
-	if err := w.tr.upload(w, id, files); err != nil {
-		w.t.Fatalf("nagotest: cannot upload: %v", err)
+	picked := make([]DesktopFile, 0, len(files))
+	for _, file := range files {
+		var content bytes.Buffer
+		if _, err := file.Transfer(&content); err != nil {
+			w.t.Fatalf("nagotest: cannot read the file %q: %v", file.Name(), err)
+		}
+
+		mimeType, _ := file.MimeType()
+		picked = append(picked, DesktopFile{Path: file.Name(), MimeType: mimeType, Content: append([]byte{}, content.Bytes()...)})
 	}
 
-	// the completion ran outside the event loop, thus request a render to receive its effects
-	w.dispatch(&proto.RootViewRenderingRequested{RID: w.nextRID()})
-	w.Settle()
-	w.observe("upload", id, start)
+	u := w.Pick(id, picked...)
+	u.Send()
+	for i, file := range picked {
+		if s := u.Status(i); s.State == "failed" {
+			w.t.Fatalf("nagotest: cannot upload %q: %s %s", file.Path, s.Title, s.Message)
+		}
+	}
 }
 
 type listener struct {

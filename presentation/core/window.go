@@ -21,25 +21,74 @@ import (
 	"golang.org/x/text/language"
 )
 
+// ImportFilesOptions describe an import of files, which the user picks, see [Window.ImportFiles], or drops onto an area
+// of the window. Either OnCompletion or OnSelect is required.
 type ImportFilesOptions struct {
 	// ID of your import request. If empty, an automatic ID based on your structure
 	// is created, which may work. If your structure changes between renderings,
 	// consider using a unique static ID.
 	ID       string
 	Multiple bool
-	// MaxBytes limits the size of each file. The upload endpoint of a server rejects a larger
-	// request with 413 and does not call OnCompletion. Zero defaults to 512MiB.
+	// Directories lets the user select entire folders with all of their files, see [SelectedFile.Path]. A large folder
+	// arrives step by step, thus OnSelect is called multiple times. The dialog of a browser offers either files or
+	// folders, thus [Window.ImportFiles] lets the user pick a single folder then, while an area accepts both.
+	Directories bool
+	// MaxBytes limits the size of each file. The browser refuses a larger one and explains it to the user, and the
+	// server rejects it anyway. Zero defaults to 512MiB for OnCompletion and means no limit for OnSelect.
 	MaxBytes         int64
 	AllowedMimeTypes []string
 	// OnCompletion may be performance optimized and thus may be called from
 	// a non-ui goroutine. Thus, be careful of data races, when modifying your state.
 	// Note, that keeping the file reference is illegal and may cause anything from resource
 	// leaks to mal functions. Process data (e.g. by copying) within the completion handler entirely.
+	//
+	// The server stores each file temporarily before. Use OnSelect for files, which may not fit there.
 	OnCompletion func(files []File)
+	// OnSelect is called with the files, which the user has selected, before any content has been transferred. It
+	// decides about each of them, see [SelectedFile], and may receive them without storing them temporarily, see
+	// [ReceiveStreams]. It is called from a non-ui goroutine, with at most 100 files each time, and always belongs to
+	// the options at the moment of the selection, no matter what has been rendered in the meantime.
+	OnSelect func(files []SelectedFile)
+	// DecideWithin is how long a file waits for the decision after OnSelect. Then it is rejected, because undecided
+	// files block those behind them in a large folder. Zero defaults to 10 minutes. A form, which receives its files
+	// not before the user submits it, needs more.
+	DecideWithin time.Duration
 }
 
+// defaultDecideWithin is the default of [ImportFilesOptions.DecideWithin].
+const defaultDecideWithin = 10 * time.Minute
+
+// defaultMaxImportBytes is the limit of a file for [ImportFilesOptions.OnCompletion], which is stored temporarily.
+const defaultMaxImportBytes = 512 << 20
+
 func (o ImportFilesOptions) IsZero() bool {
-	return o.ID == "" && !o.Multiple && o.MaxBytes == 0 && len(o.AllowedMimeTypes) == 0 && o.OnCompletion == nil
+	return o.ID == "" && !o.Multiple && !o.Directories && o.MaxBytes == 0 && len(o.AllowedMimeTypes) == 0 && o.OnCompletion == nil && o.OnSelect == nil
+}
+
+// check panics, if the options are not usable, and applies the defaults.
+func (o ImportFilesOptions) check() ImportFilesOptions {
+	if (o.OnCompletion == nil) == (o.OnSelect == nil) {
+		panic("either OnCompletion or OnSelect is required")
+	}
+
+	if o.DecideWithin <= 0 {
+		o.DecideWithin = defaultDecideWithin
+	}
+
+	o.MaxBytes = o.Limit()
+	return o
+}
+
+// Limit is the greatest size of a file or zero, if there is no limit, see MaxBytes.
+func (o ImportFilesOptions) Limit() int64 {
+	switch {
+	case o.MaxBytes > 0:
+		return o.MaxBytes
+	case o.OnCompletion != nil:
+		return defaultMaxImportBytes
+	default:
+		return 0
+	}
 }
 
 type ExportFilesOptions struct {

@@ -9,7 +9,12 @@ package nagotest
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"time"
 
 	"go.wdy.de/nago/application/session"
@@ -40,9 +45,16 @@ type localTransport struct {
 }
 
 func (l *localTransport) connect(w *Window) error {
-	l.scope = l.app.core.Connect(&channel{w: w, roundTrip: l.app.opts.roundTrip}, w.scopeID)
 	l.app.windows.Put(w.scopeID, w)
-	return l.send(w, &proto.SessionAssigned{SessionID: proto.Str(w.opts.sessionID)})
+
+	// the session has to own the window, otherwise it cannot upload into it
+	scope, ok := l.app.core.ConnectSession(&channel{w: w, roundTrip: l.app.opts.roundTrip}, w.scopeID, session.ID(w.opts.sessionID))
+	if !ok {
+		return errors.New("the window belongs to another session")
+	}
+
+	l.scope = scope
+	return nil
 }
 
 func (l *localTransport) send(w *Window, evt proto.NagoEvent) error {
@@ -75,15 +87,44 @@ func (l *localTransport) settle(w *Window) error {
 	return w.connError()
 }
 
-func (l *localTransport) upload(w *Window, id string, files []core.File) error {
-	opts, ok := l.scope.ImportFilesOptions(id)
-	if !ok {
-		return fmt.Errorf("no file import requested with id %q", id)
+func (l *localTransport) post(w *Window, path string, header http.Header, body io.Reader, length int64) (int, []byte, error) {
+	broken := &brokenBody{Reader: body}
+	req, err := http.NewRequest(http.MethodPost, "http://localhost"+path, broken)
+	if err != nil {
+		return 0, nil, err
 	}
 
-	// like the HTTP upload handler, the completion is invoked outside the event loop
-	opts.OnCompletion(files)
-	return nil
+	req.ContentLength = length
+	req.Header = header
+
+	rec := httptest.NewRecorder()
+	l.app.core.TransferHandler(func(*http.Request) session.ID { return session.ID(w.opts.sessionID) }).ServeHTTP(rec, req)
+	return rec.Code, rec.Body.Bytes(), broken.lost()
+}
+
+// brokenBody remembers, that the connection got lost, because the client gets no answer then.
+type brokenBody struct {
+	io.Reader
+	mutex sync.Mutex
+	err   error
+}
+
+func (b *brokenBody) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	if err != nil && err != io.EOF {
+		b.mutex.Lock()
+		b.err = err
+		b.mutex.Unlock()
+	}
+
+	return n, err
+}
+
+func (b *brokenBody) lost() error {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+
+	return b.err
 }
 
 func (l *localTransport) close(w *Window) {

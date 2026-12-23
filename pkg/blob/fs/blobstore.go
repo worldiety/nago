@@ -15,9 +15,11 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sync"
 
 	"github.com/worldiety/option"
@@ -86,7 +88,32 @@ func NewBlobStore(baseDir string) (*BlobStore, error) {
 		name:            path.Base(baseDir),
 	}
 
+	// The index is locked, thus nobody else writes into this directory.
+	b.removeStaleFiles()
+
 	return b, nil
+}
+
+// tmpFilename matches the temporary files of [BlobStore.NewWriter].
+var tmpFilename = regexp.MustCompile(`^[0-9a-f]{32}\.tmp$`)
+
+// removeStaleFiles removes the temporary files of a former process, which has ended while writing.
+func (b *BlobStore) removeStaleFiles() {
+	files, err := os.ReadDir(b.baseDir)
+	if err != nil {
+		slog.Error("cannot look for stale temporary files", "dir", b.baseDir, "err", err)
+		return
+	}
+
+	for _, file := range files {
+		if !file.Type().IsRegular() || !tmpFilename.MatchString(file.Name()) {
+			continue
+		}
+
+		if err := os.Remove(filepath.Join(b.baseDir, file.Name())); err != nil {
+			slog.Error("cannot remove a stale temporary file", "file", file.Name(), "err", err)
+		}
+	}
 }
 
 func (b *BlobStore) Name() string {

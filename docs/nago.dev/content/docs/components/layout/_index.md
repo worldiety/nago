@@ -15,7 +15,8 @@ navigation splits [TwoColumn](twocolumn/) and [ThreeColumn](threecolumn/).
 
 For interaction, a [Hover Group](hover_group/) swaps its content while the pointer is over it, a
 [Drag List](drag_list/) lets the user sort entries, also in a grid or between the columns of a board, and a
-[Drag and Drop Area](dnd/) lets the user drag views onto each other.
+[Drag and Drop Area](dnd/) lets the user drag views onto each other. A [File Drop Area](file_drop_area/) receives the
+files and folders which the user drags from the desktop.
 
 Styling values like [Padding](../utility/padding/), [Border](../utility/border/) and
 [Length](../utility/length/) are described under [Utility](../utility/).

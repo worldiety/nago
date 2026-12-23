@@ -428,16 +428,10 @@ func (s *scopeWindow) ImportFiles(options ImportFilesOptions) {
 		panic("you must not call ImportFiles from the render loop, only from action or post is allowed")
 	}
 
-	if options.OnCompletion == nil {
-		panic("OnCompletion is required")
-	}
+	options = options.check()
 
 	if options.ID == "" {
 		options.ID = fmt.Sprintf("auto-%d", s.parent.ids.nextFile())
-	}
-
-	if options.MaxBytes == 0 {
-		options.MaxBytes = 1024 * 1024 * 512 // defaults to 512MiB
 	}
 
 	s.parent.putImportFiles(options)
@@ -448,6 +442,7 @@ func (s *scopeWindow) ImportFiles(options ImportFilesOptions) {
 		Multiple:         proto.Bool(options.Multiple),
 		MaxBytes:         proto.Uint(options.MaxBytes),
 		AllowedMimeTypes: intoStrSlice[string, proto.Str](options.AllowedMimeTypes),
+		Directories:      proto.Bool(options.Directories),
 	})
 }
 

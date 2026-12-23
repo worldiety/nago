@@ -195,8 +195,8 @@ func (c *httpTransport) settle(w *Window) error {
 	return settle(w, func(evt proto.NagoEvent) error { return c.write(w, evt) })
 }
 
-func (c *httpTransport) upload(w *Window, id string, files []core.File) error {
-	return upload(&c.client, c.base, w, id, files)
+func (c *httpTransport) post(w *Window, path string, header http.Header, body io.Reader, length int64) (int, []byte, error) {
+	return post(&c.client, c.base, w, path, header, body, length)
 }
 
 func (c *httpTransport) close(w *Window) {

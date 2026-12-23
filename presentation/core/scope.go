@@ -99,7 +99,7 @@ type Scope struct {
 	background atomic.Int64
 	// the uploads and downloads of the current window, which are looked up by HTTP handlers
 	filesMutex  sync.Mutex
-	importFiles map[string]ImportFilesOptions
+	importFiles map[string]importEntry
 	exportFiles map[string]exportEntry
 
 	// tickQueued is true, while a function of the update ticker is posted but not yet executed.
@@ -220,29 +220,40 @@ func (s *Scope) exportFilesOptions(id, token string, requester session.ID) (Expo
 // ImportFilesOptions returns the upload of the current window with the given id. It may be called from any
 // goroutine, e.g. by an HTTP handler.
 func (s *Scope) ImportFilesOptions(id string) (ImportFilesOptions, bool) {
+	entry, ok := s.importEntry(id)
+	return entry.options, ok
+}
+
+func (s *Scope) importEntry(id string) (importEntry, bool) {
 	s.Tick() // keep this scope alive
 
 	s.filesMutex.Lock()
-	files, ok := s.importFiles[id]
+	entry, ok := s.importFiles[id]
 	s.filesMutex.Unlock()
 
 	if !ok {
 		slog.Error("unknown import file", slog.Any("id", id))
-		return ImportFilesOptions{}, false
+		return importEntry{}, false
 	}
 
-	return files, true
+	return entry, true
 }
 
+// only for event loop
 func (s *Scope) putImportFiles(options ImportFilesOptions) {
 	s.filesMutex.Lock()
 	defer s.filesMutex.Unlock()
 
 	if s.importFiles == nil {
-		s.importFiles = map[string]ImportFilesOptions{}
+		s.importFiles = map[string]importEntry{}
 	}
 
-	s.importFiles[options.ID] = options
+	s.importFiles[options.ID] = importEntry{
+		options: options,
+		owner:   s.app.ownerOf(s.sessionID),
+		locale:  languageOf{s.bundle},
+		alive:   func() bool { return !s.destroyed.Load() },
+	}
 }
 
 // putExportFiles keeps the download for the owner of the window and returns the token of its link. A download with

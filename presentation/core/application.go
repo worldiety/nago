@@ -61,6 +61,7 @@ type Application struct {
 	onSendFiles              func(scope *Scope, token string, options ExportFilesOptions) error
 	onShareStream            func(*Scope, func() (io.Reader, error)) (URI, error)
 	downloads                downloads
+	transfers                transfers
 	onWindowCreatedObservers []OnWindowCreatedObserver
 	destructors              *concurrent.LinkedList[func()]
 	colorsMutex              sync.RWMutex // protects colorSets, which windows read while the theme may change
@@ -122,6 +123,7 @@ func NewApplication(
 // sessionLoggedOut shows the open windows of the session as logged out, e.g. after a logout in another tab or a
 // failed single sign-on refresh in the background. Otherwise, a window keeps its subject until its next navigation.
 func (a *Application) sessionLoggedOut(evt session.LoggedOut) {
+	a.transfers.end(func(s *selection) bool { return s.owner.session == evt.Session })
 	a.scopes.scopes.Each(func(_ proto.ScopeID, scope *Scope) bool {
 		scope.sessionLoggedOut(evt.Session)
 		return true
@@ -276,6 +278,8 @@ func (a *Application) Scope(id proto.ScopeID) (*Scope, bool) {
 
 // DestroyScope removes the scope of the given id and destroys it. It returns false, if no such scope exists.
 func (a *Application) DestroyScope(id proto.ScopeID) bool {
+	// nobody can send the files anymore
+	a.transfers.end(func(s *selection) bool { return s.scope == id })
 	return a.scopes.Remove(id)
 }
 
@@ -340,21 +344,38 @@ func RequestReload(c Channel) error {
 }
 
 // ImportFilesOptions returns the pending upload of the scope with the given id, if the requesting session owns
-// the scope, see [Application.ConnectSession]. Otherwise, it reports false like for an unknown upload, without
-// keeping the scope alive. A scope connected without a session accepts no upload of a request.
+// the scope, see [Application.ConnectSession], and if its login is still the one, for which the window has been
+// rendered. Otherwise, it reports false like for an unknown upload, without keeping the scope alive. A scope connected
+// without a session accepts no upload of a request.
 func (a *Application) ImportFilesOptions(scopeId proto.ScopeID, uploadId string, requester session.ID) (ImportFilesOptions, bool) {
+	entry, ok := a.importEntry(scopeId, uploadId, requester)
+	return entry.options, ok
+}
+
+func (a *Application) importEntry(scopeId proto.ScopeID, uploadId string, requester session.ID) (importEntry, bool) {
 	scope, ok := a.scopes.Get(scopeId)
 	if !ok {
 		slog.Error("no such scope to import files", "scope", logging.Secret(string(scopeId)))
-		return ImportFilesOptions{}, false
+		return importEntry{}, false
 	}
 
 	if !scope.ownedBy(requester) {
 		slog.Warn("refused an upload of another session", "scope", logging.Secret(string(scopeId)))
-		return ImportFilesOptions{}, false
+		return importEntry{}, false
 	}
 
-	return scope.ImportFilesOptions(uploadId)
+	entry, ok := scope.importEntry(uploadId)
+	if !ok {
+		return importEntry{}, false
+	}
+
+	if entry.owner != a.ownerOf(requester) {
+		// the window may still know the subject of the former login
+		slog.Warn("refused an upload after a logout or another login", "scope", logging.Secret(string(scopeId)))
+		return importEntry{}, false
+	}
+
+	return entry, true
 }
 
 func (a *Application) AddDestructor(f func()) {
@@ -365,6 +386,8 @@ func (a *Application) Destroy() {
 	//a.mutex.Lock() probably unneeded locks
 	//defer a.mutex.Unlock()
 
+	// a receiver may still need what the destructors close, e.g. a store
+	a.transfers.destroy()
 	for _, destructor := range a.destructors.Values() {
 		destructor()
 	}

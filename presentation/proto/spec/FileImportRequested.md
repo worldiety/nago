@@ -1,4 +1,3 @@
 FileImportRequested asks the frontend to let the user pick some files.
-Depending on the actual backend configuration, this may cause
-a regular http multipart upload or some FFI calls providing data streams
-or accessor URIs.
+A MaxBytes of zero is no limit. The frontend announces the files and sends their content in parts over http, see
+core.Application.TransferHandler.

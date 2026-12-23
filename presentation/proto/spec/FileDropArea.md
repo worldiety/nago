@@ -1,0 +1,2 @@
+FileDropArea is an area, onto which the user can drop files and folders of the desktop. The frontend announces them to
+the import with the same id and sends them like the files of a FileImportRequested.
