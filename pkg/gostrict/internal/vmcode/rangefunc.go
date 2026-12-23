@@ -82,8 +82,7 @@ func (l *fnLower) rangeFunc(s *ast.RangeStmt, label string) {
 	inner.rng = &rangeCtx{label: label}
 	vars := []ast.Expr{s.Key, s.Value}
 	var assigns []stmt
-	for i := range yield.Params().Len() {
-		pt := inner.f.params.elems[i]
+	for i, p := range inner.params() {
 		var x ast.Expr
 		if i < len(vars) {
 			x = vars[i]
@@ -91,12 +90,11 @@ func (l *fnLower) rangeFunc(s *ast.RangeStmt, label string) {
 		id, _ := x.(*ast.Ident)
 		switch {
 		case x == nil || (id != nil && id.Name == "_"):
-			inner.newLocal("_", pt)
+			// the body does not use it
 		case s.Tok == token.DEFINE:
-			inner.param(l.info.Defs[id], id.Name, pt)
+			inner.bindParam(p, l.info.Defs[id], id.Name)
 		default:
-			p := inner.newLocal("$p", pt)
-			assigns = append(assigns, &sAssign{lhs: []lval{inner.lvalue(x, false)}, rhs: []expr{&eLocal{t: pt, v: p}}})
+			assigns = append(assigns, &sAssign{lhs: []lval{inner.lvalue(x, false)}, rhs: []expr{&eLocal{t: p.t, v: p}}})
 		}
 	}
 	inner.body = append(inner.body, assigns...)

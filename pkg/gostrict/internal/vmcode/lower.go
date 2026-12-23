@@ -384,8 +384,8 @@ func (c *compiler) funcFor(fn *types.Func, recvArgs, targs []types.Type) *Func {
 			names = append(names, fieldNames(decl.Recv)...)
 		}
 		names = append(names, fieldNames(decl.Type.Params)...)
-		for i, id := range names {
-			l.param(d.pkg.Info.Defs[id], id.Name, f.params.elems[i])
+		for i, p := range l.params() {
+			l.bindParam(p, d.pkg.Info.Defs[names[i]], names[i].Name)
 		}
 		l.namedResults(decl.Type.Results)
 		l.stmts(decl.Body.List)

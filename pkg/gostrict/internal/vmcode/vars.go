@@ -210,8 +210,8 @@ func (l *fnLower) funcLit(lit *ast.FuncLit) expr {
 	sig := l.sub(l.info.TypeOf(lit)).(*types.Signature)
 	inner := l.child(sig, "func")
 	names := fieldNames(lit.Type.Params)
-	for i, id := range names {
-		inner.param(l.info.Defs[id], id.Name, inner.f.params.elems[i])
+	for i, p := range inner.params() {
+		inner.bindParam(p, l.info.Defs[names[i]], names[i].Name)
 	}
 	inner.namedResults(lit.Type.Results)
 	inner.stmts(lit.Body.List)
@@ -246,19 +246,28 @@ func (inner *fnLower) finish(t *tinfo) expr {
 	return &eClosure{t: t, fn: f, caps: caps}
 }
 
-// param binds a parameter, which the caller writes into the next slots of the frame: a parameter in a cell is
-// copied into a new cell.
-func (l *fnLower) param(obj types.Object, name string, t *tinfo) {
-	raw := l.newLocal(name, t)
+// params returns the slots at the beginning of the frame, into which the caller writes the parameters one after
+// another. Nothing may lie between them, thus they are reserved all at once, before any other variable exists.
+func (l *fnLower) params() []*local {
+	var ps []*local
+	for _, t := range l.f.params.elems {
+		ps = append(ps, l.newLocal("_", t))
+	}
+	return ps
+}
+
+// bindParam gives a parameter of params its name: a parameter in a cell is copied into a new cell.
+func (l *fnLower) bindParam(p *local, obj types.Object, name string) {
+	p.name = name
 	if obj == nil || name == "_" {
 		return
 	}
 	if !l.cells[obj] {
-		l.vars[obj] = raw
+		l.vars[obj] = p
 		return
 	}
-	v := l.newVar(obj, name, t)
-	l.emit(l.initVar(v, &eLocal{t: t, v: raw}))
+	v := l.newVar(obj, name, p.t)
+	l.emit(l.initVar(v, &eLocal{t: p.t, v: p}))
 }
 
 // namedResults declares the named results with their zero values, which a bare return returns.
