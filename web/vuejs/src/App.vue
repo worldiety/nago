@@ -69,6 +69,7 @@ import {
 	Str,
 	ThemeRequested,
 } from '@/shared/proto/nprotoc_gen';
+import { RenderingCatchUp } from '@/shared/renderingCatchUp';
 import { useThemeManager } from '@/shared/themeManager';
 
 enum State {
@@ -84,6 +85,8 @@ const ui = ref<Component>();
 const copy_component_text = ref('');
 
 const connected = ref(true);
+
+const catchUp = new RenderingCatchUp(lastRID, (rid) => serviceAdapter.sendEvent(new RootViewRenderingRequested(rid)));
 
 //TODO: Torben baut zukünftig /health ein, der einen 200er und eine json-response zurückgibt, wenn der Service grundsätzlich läuft
 
@@ -120,9 +123,11 @@ async function applyConfiguration(): Promise<void> {
 					'received',
 					evt.rID
 				);
+				catchUp.discarded();
 				return;
 			}
 
+			catchUp.settled();
 			rendered(evt.rID);
 			const focusedID = document.activeElement?.id;
 			ui.value = evt.root;
@@ -268,6 +273,8 @@ function addEventListeners(): void {
 function onConnectionChange(connectionState: ConnectionState): void {
 	connected.value = connectionState.connected;
 	console.log('connection changed', connected.value);
+	// nothing can be requested without a connection, and a new one requests a rendering anyway
+	catchUp.settled();
 	if (connected.value) {
 		console.log('websocket connected, poke server');
 		// always send the window info changed, otherwise if the server lost its state, the rendering
@@ -290,6 +297,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	catchUp.settled();
 	serviceAdapter.teardown();
 	// TODO we have seen weired side effects, which cannot normally occur. Perhaps we have multiple instances of the same App or still registered listeners?
 	ConnectionHandler.reset();
