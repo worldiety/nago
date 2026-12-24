@@ -8,6 +8,7 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -42,6 +43,10 @@ const (
 
 	// maxSelections is how many selections with unfinished files a window may have at the same time.
 	maxSelections = 32
+
+	// maxWatched is how many selections a page may watch by a single request. It has more than those of its window, if
+	// the window has been replaced after an interruption.
+	maxWatched = 4 * maxSelections
 
 	// maxEndedTokens is how many tokens of ended selections are remembered.
 	maxEndedTokens = 10_000
@@ -246,12 +251,36 @@ type selectResponse struct {
 
 type statusRequest struct {
 	Files []string `json:"files"`
+	// Wait is like that of watchRequest, which has replaced it. Only a page, which has been loaded before, still uses it.
+	Wait int64 `json:"wait"`
+}
+
+type statusResponse struct {
+	Files []fileStatus `json:"files"`
+}
+
+// watchRequest asks for files of several selections. A single request for all of them tells a decision of the
+// application at once, no matter how many selections wait for one.
+type watchRequest struct {
+	Selections []watchedSelection `json:"selections"`
 	// Wait is, for how many milliseconds the answer may take, until at least one file does not wait for the
 	// application anymore.
 	Wait int64 `json:"wait"`
 }
 
-type statusResponse struct {
+type watchedSelection struct {
+	Token string   `json:"token"`
+	Files []string `json:"files"`
+}
+
+// watchResponse has the selections in the order of the request.
+type watchResponse struct {
+	Selections []watchedStatus `json:"selections"`
+}
+
+type watchedStatus struct {
+	// Ended is the answer to an unknown selection.
+	Ended bool         `json:"ended,omitempty"`
 	Files []fileStatus `json:"files"`
 }
 
@@ -337,8 +366,41 @@ func (a *Application) TransferHandler(requester func(r *http.Request) session.ID
 			return
 		}
 
-		hold := time.Duration(min(max(req.Wait, 0), transferHold.Milliseconds())) * time.Millisecond
-		writeJSON(w, statusResponse{Files: s.await(r.Context(), req.Files, hold, fileStatus.waiting)})
+		writeJSON(w, statusResponse{Files: s.await(r.Context(), req.Files, holdOf(req.Wait), fileStatus.waiting)})
+	})
+
+	mux.HandleFunc("POST "+TransferEndpoint+"watch", func(w http.ResponseWriter, r *http.Request) {
+		var req watchRequest
+		if !readJSON(w, r, &req) {
+			return
+		}
+
+		if len(req.Selections) > maxWatched || slices.ContainsFunc(req.Selections, func(s watchedSelection) bool { return len(s.Files) > maxPending }) {
+			refuse(w, errTooManyFiles)
+			return
+		}
+
+		selections := make([]*selection, len(req.Selections))
+		for i, watched := range req.Selections {
+			selections[i], _ = find(r, watched.Token)
+		}
+
+		// an ended selection does not wait for anything
+		if hold := holdOf(req.Wait); hold > 0 && !slices.Contains(selections, nil) {
+			awaitAny(r.Context(), selections, req.Selections, hold)
+		}
+
+		res := watchResponse{Selections: make([]watchedStatus, len(selections))}
+		for i, s := range selections {
+			if s == nil {
+				res.Selections[i].Ended = true
+				continue
+			}
+
+			res.Selections[i].Files = s.await(r.Context(), req.Selections[i].Files, 0, fileStatus.waiting)
+		}
+
+		writeJSON(w, res)
 	})
 
 	mux.HandleFunc("POST "+TransferEndpoint+"part", func(w http.ResponseWriter, r *http.Request) {
@@ -404,6 +466,32 @@ func (a *Application) TransferHandler(requester func(r *http.Request) session.ID
 	})
 
 	return mux
+}
+
+// holdOf returns for how long a request may wait, which asks for the given milliseconds.
+func holdOf(wait int64) time.Duration {
+	return time.Duration(min(max(wait, 0), transferHold.Milliseconds())) * time.Millisecond
+}
+
+// awaitAny returns, as soon as the frontend can go on with any of the watched files, at the latest after the hold time.
+func awaitAny(ctx context.Context, selections []*selection, watched []watchedSelection, hold time.Duration) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var group sync.WaitGroup
+	for i, s := range selections {
+		if len(watched[i].Files) == 0 {
+			// this one only gives a sign of life
+			continue
+		}
+
+		group.Go(func() {
+			defer cancel()
+			s.await(ctx, watched[i].Files, hold, fileStatus.waiting)
+		})
+	}
+
+	group.Wait()
 }
 
 // partBody is the body of a request, whose reads end after a while without any byte or at once by an interrupt.

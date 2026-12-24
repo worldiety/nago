@@ -18,6 +18,7 @@ import type {
 	LocalSelection,
 	Target,
 	TransferApi,
+	Watched,
 } from '../src/shared/transfer/transferQueue.ts';
 import { accepts, backoff, pageSize, TransferError, TransferQueue } from '../src/shared/transfer/transferQueue.ts';
 
@@ -74,7 +75,16 @@ class FakeServer implements TransferApi {
 	/** closed ends everything, what a test has left behind. */
 	closed = false;
 
+	/** separate tells the files of different selections apart. Otherwise, this server knows only one selection. */
+	separate = false;
+	/** gone are the tokens of ended selections. */
+	gone = new Set<string>();
+
 	private counts = new Map<string, number>();
+
+	key(token: string, id: string): string {
+		return this.separate ? `${token}/${id}` : id;
+	}
 
 	private async answer<T>(request: string, signal: AbortSignal | undefined, act: () => T | Promise<T>): Promise<T> {
 		await new Promise((resolve) => setTimeout(resolve, 0));
@@ -93,16 +103,16 @@ class FakeServer implements TransferApi {
 		return res;
 	}
 
-	select(_: string, to: Target, files: AnnouncedFile[], signal: AbortSignal) {
+	select(token: string, to: Target, files: AnnouncedFile[], signal: AbortSignal) {
 		return this.answer('select', signal, () => {
 			this.pages.push(files.length);
 			this.targets.push(to);
 			for (const file of files) {
-				if (this.files.has(file.id)) continue;
+				if (this.files.has(this.key(token, file.id))) continue;
 
 				const decision = this.decide(file);
 				const status = typeof decision === 'string' ? { state: decision } : { ...decision };
-				this.files.set(file.id, {
+				this.files.set(this.key(token, file.id), {
 					...file,
 					received: [],
 					status: { id: file.id, state: 'receiving', offset: 0, partSize: this.partSize, ...status },
@@ -115,20 +125,40 @@ class FakeServer implements TransferApi {
 		});
 	}
 
-	status(_: string, files: string[], wait: number, signal: AbortSignal) {
-		return this.answer('status', signal, async () => {
-			const known = files.map((id) => this.files.get(id)).filter((f) => !!f);
-			while (wait > 0 && known.length > 0 && known.every((f) => isWaiting(f.status))) {
+	private known(token: string, files: string[]): ServerFile[] {
+		return files.map((id) => this.files.get(this.key(token, id))).filter((f) => !!f);
+	}
+
+	status(token: string, files: string[], signal: AbortSignal) {
+		return this.answer('status', signal, () => this.known(token, files).map((f) => ({ ...f.status })));
+	}
+
+	watch(selections: Watched[], wait: number, signal: AbortSignal) {
+		return this.answer('watch', signal, async () => {
+			const known = selections.flatMap(({ token, files }) => this.known(token, files));
+			const ended = () => selections.some(({ token }) => this.gone.has(token));
+			while (wait > 0 && known.length > 0 && !ended() && known.every((f) => isWaiting(f.status))) {
 				if (signal.aborted) throw new TransferError('network', 'aborted');
 				if (this.closed) throw new TransferError('gone');
 				await new Promise((resolve) => setTimeout(resolve, 1));
 			}
 
-			return known.map((f) => ({ ...f.status }));
+			return selections.map(({ token, files }) =>
+				this.gone.has(token)
+					? { ended: true, files: [] }
+					: { files: this.known(token, files).map((f) => ({ ...f.status })) }
+			);
 		});
 	}
 
-	part(_: string, id: string, offset: number, body: ArrayBuffer, progress: (n: number) => void, signal: AbortSignal) {
+	part(
+		token: string,
+		id: string,
+		offset: number,
+		body: ArrayBuffer,
+		progress: (n: number) => void,
+		signal: AbortSignal
+	) {
 		return this.answer(`part ${id}@${offset}`, signal, async () => {
 			this.running.add(id);
 			this.maxRunning = Math.max(this.maxRunning, this.running.size);
@@ -139,7 +169,7 @@ class FakeServer implements TransferApi {
 				throw new TransferError('network', 'aborted');
 			}
 
-			const file = this.files.get(id);
+			const file = this.files.get(this.key(token, id));
 			assert.ok(file, `unknown file ${id}`);
 			if (!this.occupied.has(id) && this.occupied.size >= this.parallel) throw new TransferError('busy');
 
@@ -284,7 +314,7 @@ describe('TransferQueue', () => {
 		assert.ok(queue.snapshot().active.length <= 4);
 
 		// a pending request for the status is not aborted by each file
-		const requests = server.requests.filter((r) => r === 'status').length;
+		const requests = server.requests.filter((r) => r === 'watch').length;
 		assert.ok(requests < 40, `${requests} requests`);
 
 		server.complete = async () => undefined;
@@ -310,6 +340,7 @@ describe('TransferQueue', () => {
 			if (request === 'select' && count <= 2) return count === 1 ? 'before' : 'after';
 			if (request === 'part 0@10' && count <= 3) return 'before';
 			if (request === 'part 0@20' && count === 1) return 'after';
+			if (request === 'watch' && count === 1) return 'before';
 			if (request === 'status' && count === 2) return 'before';
 			return undefined;
 		};
@@ -612,19 +643,64 @@ describe('TransferQueue', () => {
 	test('waits for the application, as long as it takes', async () => {
 		server.decide = () => 'waiting';
 		const added = queue.add(selected(file('a', 5)), target);
-		await until(() => server.requests.includes('status'));
+		await until(() => server.requests.includes('watch'));
 		assert.equal(queue.snapshot().undecided, true);
 		await new Promise((resolve) => setTimeout(resolve, 20));
-		assert.equal(server.requests.filter((r) => r === 'status').length, 1, 'a pending request is enough');
+		assert.equal(server.requests.filter((r) => r === 'watch').length, 1, 'a pending request is enough');
 		server.files.get('0')!.status.state = 'receiving';
 		assert.equal(await added, 1);
 		assert.equal(queue.snapshot().undecided, false);
 	});
 
+	test('a single request watches many selections, so that each decision takes effect at once', async () => {
+		server.separate = true;
+		server.decide = () => 'waiting';
+		const added = Array.from({ length: 32 }, (_, i) => queue.add(selected(file(`f${i}`, 5)), target));
+		await until(() => server.files.size === 32);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		const before = server.requests.filter((r) => r === 'watch').length;
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		assert.equal(server.requests.filter((r) => r === 'watch').length, before, 'the last request is pending');
+
+		// one of the last ones is decided first
+		server.files.get('token31/0')!.status.state = 'receiving';
+		assert.equal(await added[30], 1);
+		assert.ok(server.requests.filter((r) => r === 'watch').length <= before + 2);
+		assert.equal(queue.snapshot().finished, 1);
+
+		// another one has ended by itself, which does not concern the others
+		server.gone.add('token2');
+		assert.equal(await added[1], 0);
+		assert.deepEqual(queue.snapshot().failures, [{ path: 'f1', problem: 'ended' }]);
+		assert.equal(queue.snapshot().finished, 2);
+
+		for (const f of server.files.values()) if (f.status.state === 'waiting') f.status.state = 'receiving';
+		assert.equal((await Promise.all(added)).filter((n) => n === 1).length, 31);
+	});
+
+	test('a canceled selection does not disturb the others, and the last one ends the request', async () => {
+		server.separate = true;
+		server.decide = () => 'waiting';
+		const abort = new AbortController();
+		const first = queue.add(selected(file('a', 5)), target, { signal: abort.signal });
+		const second = queue.add(selected(file('b', 5)), target);
+		await until(() => server.files.size === 2 && server.requests.at(-1) === 'watch');
+		abort.abort();
+		assert.equal(await first, 0);
+		server.files.get('token2/0')!.status.state = 'receiving';
+		assert.equal(await second, 1);
+
+		const third = queue.add(selected(file('c', 5)), target);
+		await until(() => server.files.size === 3 && server.requests.at(-1) === 'watch');
+		queue.cancelAll();
+		assert.equal(await third, 0);
+		assert.deepEqual([queue.snapshot().running, queue.snapshot().offline], [false, false]);
+	});
+
 	test('files, which are added meanwhile, do not wait for the pending request', async () => {
 		server.decide = (f) => (f.path === 'slow' ? 'waiting' : 'receiving');
 		const slow = queue.add(selected(file('slow', 5)), target);
-		await until(() => server.requests.includes('status'));
+		await until(() => server.requests.includes('watch'));
 		// this server knows only one selection, so the id must be another one
 		const fast = queue.add(
 			selected(file('noise', 0, { dir: true, problem: 'unreadable' }), file('fast', 5)),
@@ -743,8 +819,8 @@ describe('TransferQueue', () => {
 		server.hold = () => new Promise(() => undefined);
 		void queue.add(selected(file('a', 5), file('b', 5), file('c', 5)), target);
 		await until(() => server.running.size === 2);
-		const before = server.requests.filter((r) => r === 'status').length;
-		await until(() => server.requests.filter((r) => r === 'status').length > before + 1);
+		const before = server.requests.filter((r) => r === 'watch').length;
+		await until(() => server.requests.filter((r) => r === 'watch').length > before + 1);
 		assert.ok(clock.time < 1_000_000 + 60 * 60_000);
 	});
 });

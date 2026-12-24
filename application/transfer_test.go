@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -632,6 +633,129 @@ func TestTransferOnlyByItsSession(t *testing.T) {
 	u.Send()
 	if got := of("a.bin").got(); len(got) != 11 {
 		t.Fatalf("the transfer must not notice anything: %q", got)
+	}
+}
+
+// TestTransferWatchesAllSelections checks, that a single request tells the decision about any of many selections at once.
+func TestTransferWatchesAllSelections(t *testing.T) {
+	t.Parallel()
+
+	var mutex sync.Mutex
+	undecided := map[string]core.SelectedFile{}
+	app := serveUploads(t, core.ImportFilesOptions{Multiple: true, OnSelect: func(files []core.SelectedFile) {
+		mutex.Lock()
+		defer mutex.Unlock()
+
+		for _, file := range files {
+			undecided[file.Name] = file
+		}
+	}})
+
+	type selection struct {
+		Token string   `json:"token"`
+		Files []string `json:"files"`
+	}
+
+	// watch returns the states of all selections, separated by a space, and how long it took
+	watch := func(sid session.ID, wait time.Duration, selections ...selection) (string, time.Duration) {
+		body, err := json.Marshal(map[string]any{"selections": selections, "wait": wait.Milliseconds()})
+		if err != nil {
+			t.Error(err)
+			return "", 0
+		}
+
+		start := time.Now()
+		status, _, resp, err := newBrowser(t, app.base, sid).post(core.TransferEndpoint+"watch", nil, nil, body)
+		if err != nil || status != http.StatusOK {
+			return fmt.Sprint(status, err), time.Since(start)
+		}
+
+		var res struct {
+			Selections []struct {
+				Ended bool                    `json:"ended"`
+				Files []nagotest.UploadStatus `json:"files"`
+			} `json:"selections"`
+		}
+		if err := json.Unmarshal(resp, &res); err != nil {
+			t.Error(err)
+		}
+
+		var states []string
+		for _, s := range res.Selections {
+			state := "-"
+			if s.Ended {
+				state = "ended"
+			}
+
+			for _, file := range s.Files {
+				state = file.State
+			}
+
+			states = append(states, state)
+		}
+
+		return strings.Join(states, " "), time.Since(start)
+	}
+
+	w := app.open()
+	var uploads []*nagotest.Upload
+	var all []selection
+	for i := range 31 {
+		u := w.Pick("import", nagotest.DesktopFile{Path: strconv.Itoa(i), Size: 10})
+		uploads = append(uploads, u)
+		all = append(all, selection{Token: u.Token(), Files: []string{"0"}})
+	}
+
+	// this one has nothing to ask for, but wants to stay known
+	idle := w.NewUpload("import")
+	idle.Add()
+	all = append(all, selection{Token: idle.Token(), Files: []string{}})
+
+	waiting := func(n int) string { return strings.TrimSpace(strings.Repeat("waiting ", n)) }
+	if got, took := watch(sidP, 200*time.Millisecond, all...); got != waiting(31)+" -" || took < 200*time.Millisecond {
+		t.Fatalf("nothing is decided, got %q after %v", got, took)
+	}
+
+	// the decision about the last one ends the waiting
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		mutex.Lock()
+		defer mutex.Unlock()
+		undecided["30"].Reject(nil)
+	}()
+	if got, took := watch(sidP, 4*time.Second, all...); got != waiting(30)+" skipped -" || took > 2*time.Second {
+		t.Fatalf("the last one is decided, got %q after %v", got, took)
+	}
+
+	// so does the end of one
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		uploads[0].Cancel()
+	}()
+	if got, took := watch(sidP, 4*time.Second, all[:3]...); got != "failed waiting waiting" || took > 2*time.Second {
+		t.Fatalf("the first one has ended, got %q after %v", got, took)
+	}
+
+	// an ended one is told at once, even if the others wait
+	if got, took := watch(sidP, 4*time.Second, all[:3]...); got != "ended waiting waiting" || took > 2*time.Second {
+		t.Fatalf("the first one has ended, got %q after %v", got, took)
+	}
+
+	// another session gets the answer to unknown selections and ends nothing
+	for _, sid := range []session.ID{sidP2, sidQ, sidAnon, ""} {
+		if got, _ := watch(sid, 0, all[1:3]...); got != "ended ended" {
+			t.Errorf("session %q: got %q", sid, got)
+		}
+	}
+	if got, _ := watch(sidP, 0, all[1:3]...); got != "waiting waiting" {
+		t.Errorf("the selections must not notice anything, got %q", got)
+	}
+
+	if got, _ := watch(sidP, 0, slices.Repeat(all[1:2], 129)...); got != "429 <nil>" {
+		t.Errorf("too many selections, got %q", got)
+	}
+	if got, _ := watch(sidP, 0, selection{Token: all[1].Token, Files: slices.Repeat([]string{"0"}, 401)}); got != "429 <nil>" {
+		t.Errorf("too many files, got %q", got)
 	}
 }
 

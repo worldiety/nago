@@ -6,7 +6,7 @@
  *
  * SPDX-License-Identifier: Custom-License
  */
-import type { ErrorKind, FileStatus, TransferApi } from './transferQueue';
+import type { ErrorKind, FileStatus, TransferApi, WatchedStatus } from './transferQueue';
 import { holdMillis, TransferError } from './transferQueue';
 
 /** endpoint is core.TransferEndpoint. */
@@ -84,9 +84,14 @@ export const httpTransferApi: TransferApi = {
 		return post('select', { token, headers: json, body, signal });
 	},
 
-	async status(token, files, wait, signal) {
-		const body = JSON.stringify({ files, wait });
+	async status(token, files, signal) {
+		const body = JSON.stringify({ files });
 		return (await post<{ files: FileStatus[] }>('status', { token, headers: json, body, signal })).files;
+	},
+
+	async watch(selections, wait, signal) {
+		const body = JSON.stringify({ selections, wait });
+		return (await post<{ selections: WatchedStatus[] }>('watch', { headers: json, body, signal })).selections;
 	},
 
 	async part(token, file, offset, body, progress, signal) {

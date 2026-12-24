@@ -104,10 +104,24 @@ function kindOf(error: unknown): ErrorKind {
 	return error instanceof TransferError ? error.kind : 'network';
 }
 
+/** Watched are files of a selection, about which only the backend knows how to go on. */
+export interface Watched {
+	token: string;
+	files: string[];
+}
+
+export interface WatchedStatus {
+	/** ended tells, that the backend does not know the selection anymore. */
+	ended?: boolean;
+	files: FileStatus[];
+}
+
 /** TransferApi are the requests to the backend, see core.Application.TransferHandler. All reject by a TransferError. */
 export interface TransferApi {
 	select(token: string, target: Target, files: AnnouncedFile[], signal: AbortSignal): Promise<{ parallel: number }>;
-	status(token: string, files: string[], waitMillis: number, signal: AbortSignal): Promise<FileStatus[]>;
+	status(token: string, files: string[], signal: AbortSignal): Promise<FileStatus[]>;
+	/** watch answers in the same order, as soon as any file does not wait anymore, at the latest after the time. */
+	watch(selections: Watched[], waitMillis: number, signal: AbortSignal): Promise<WatchedStatus[]>;
 	part(
 		token: string,
 		file: string,
@@ -188,6 +202,9 @@ export const pageSize = 100;
 
 /** holdMillis is how long the backend may take to answer, that something has changed. */
 export const holdMillis = 20_000;
+
+/** maxWatched is how many selections are watched at once. The backend accepts no more. */
+const maxWatched = 128;
 
 /** keepAliveMillis is how often the backend hears at least of a selection, which it forgets after half an hour. */
 const keepAliveMillis = 5 * 60_000;
@@ -436,6 +453,8 @@ export class TransferQueue {
 
 		selection.abort.abort();
 		this.selections.delete(selection);
+		// nobody needs the pending request anymore
+		if (this.selections.size === 0) this.poked.abort();
 		this.change(selection);
 		return selection.succeeded;
 	}
@@ -733,7 +752,10 @@ export class TransferQueue {
 		this.onChange();
 	}
 
-	/** poll asks for all files, which wait for the application. There is only one such request at the same time. */
+	/**
+	 * poll asks for all files, which wait for the application. There is only one such request at the same time, no matter
+	 * how many selections there are, because a browser has only a few connections.
+	 */
 	private poll(): void {
 		this.poked.abort();
 		this.poked = new AbortController();
@@ -748,39 +770,47 @@ export class TransferQueue {
 		while (this.selections.size > 0) {
 			const poked = this.poked.signal;
 			const now = this.clock.now();
-			const due = [...this.selections].filter(
-				(s) => !s.ended && s.opened && (s.waiting().length > 0 || now - s.contact >= keepAliveMillis)
-			);
+			const due = [...this.selections]
+				.filter((s) => !s.ended && s.opened && (s.waiting().length > 0 || now - s.contact >= keepAliveMillis))
+				.sort((a, b) => a.contact - b.contact)
+				.slice(0, maxWatched);
 			if (due.length === 0) {
 				await this.clock.sleep(keepAliveMillis / 5, poked);
 				continue;
 			}
 
-			for (const selection of due) {
-				const waiting = selection.waiting();
-				this.settling = [...selection.files.values()].some((t) => t.status.state === 'completing');
-				const hold = waiting.length === 0 ? 0 : due.length > 1 || this.settling ? 1000 : holdMillis;
-				const { signal, release } = either(poked, selection.abort.signal);
-				try {
-					const answer = await this.api.status(selection.token, waiting, hold, signal);
-					attempt = 0;
-					this.trouble(this, false);
-					selection.contact = this.clock.now();
-					this.apply(selection, waiting, answer);
-				} catch (e) {
-					if (signal.aborted) continue;
+			const watched = due.map((s) => ({ token: s.token, files: s.waiting() }));
+			this.settling = due.some((s) => [...s.files.values()].some((t) => t.status.state === 'completing'));
+			const hold = watched.every((w) => w.files.length === 0) ? 0 : this.settling ? 1000 : holdMillis;
+			try {
+				const answers = await this.api.watch(watched, hold, poked);
+				attempt = 0;
+				this.trouble(this, false);
+				due.forEach((selection, i) => {
+					// it may have ended in the meantime
+					if (selection.ended) return;
 
-					if (!temporary(kindOf(e))) {
+					const answer = answers[i];
+					if (!answer || answer.ended) {
 						this.lose(selection, 'ended');
-						continue;
+						return;
 					}
 
-					this.trouble(this, true);
-					await this.pause(backoff(attempt++), signal);
-				} finally {
-					this.settling = false;
-					release();
+					selection.contact = this.clock.now();
+					this.apply(selection, watched[i].files, answer.files);
+				});
+			} catch (e) {
+				if (poked.aborted) continue;
+
+				if (!temporary(kindOf(e))) {
+					for (const selection of due) this.lose(selection, 'ended');
+					continue;
 				}
+
+				this.trouble(this, true);
+				await this.pause(backoff(attempt++), poked);
+			} finally {
+				this.settling = false;
 			}
 		}
 
@@ -934,7 +964,7 @@ export class TransferQueue {
 		// in the middle of the part. Then the backend answers and closes the connection, while the browser still sends,
 		// which looks like a lost connection.
 		const answer = await this.persist(selection, abort.signal, () =>
-			this.api.status(selection.token, [id], 0, abort.signal)
+			this.api.status(selection.token, [id], abort.signal)
 		);
 		if (!answer) return;
 
