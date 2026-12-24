@@ -9,6 +9,9 @@ package core
 
 import (
 	"bytes"
+	"encoding/binary"
+	"math"
+	"strings"
 	"testing"
 )
 
@@ -108,4 +111,94 @@ func TestOffsets(t *testing.T) {
 	if got := Slice(data, 1<<40, 1<<41); got != nil {
 		t.Fatalf("Slice beyond the end is %q", got)
 	}
+}
+
+// TestVarint compares both encodings with package encoding/binary.
+func TestVarint(t *testing.T) {
+	values := []uint64{0, 1, 127, 128, 300, math.MaxUint32, 1 << 63, math.MaxUint64}
+	for shift := range 64 {
+		values = append(values, 1<<shift-1, 1<<shift, 0x9e3779b97f4a7c15>>shift)
+	}
+	for _, v := range values {
+		signed := int64(v)
+		want := binary.AppendVarint(binary.AppendUvarint(nil, v), signed)
+		b := NewBuffer(0, 0)
+		b.AppendUvarint(v)
+		b.AppendVarint(signed)
+		if !bytes.Equal(b.Bytes(), want) {
+			t.Fatalf("%d is %x, want %x", v, b.Bytes(), want)
+		}
+		r := NewReader(want)
+		if u, i := r.Uvarint(), r.Varint(); u != v || i != signed || r.Remaining() != 0 || r.Failed() {
+			t.Fatalf("%x is %d and %d, want %d and %d, %s", want, u, i, v, signed, r.Close())
+		}
+	}
+	for v, want := range map[int64]byte{0: 0, -1: 1, 1: 2, -2: 3} {
+		b := NewBuffer(0, 0)
+		b.AppendVarint(v)
+		if !bytes.Equal(b.Bytes(), []byte{want}) {
+			t.Errorf("%d is %x, want %02x", v, b.Bytes(), want)
+		}
+	}
+}
+
+// TestVarintFailure checks, that a failure leaves the reader, where the varint begins, and that all further reads
+// return 0.
+func TestVarintFailure(t *testing.T) {
+	ff := func(n int, more ...byte) []byte { return append(bytes.Repeat([]byte{0xff}, n), more...) }
+	cases := []struct {
+		name string
+		data []byte
+		want string
+	}{
+		{"empty", nil, "bin: reading a varint exceeds the length 1 at offset 1"},
+		{"the end after a continuation bit", ff(1), "bin: reading a varint exceeds the length 2 at offset 1"},
+		{"10th byte beyond 1", ff(9, 2, 7, 7), "bin: a varint exceeds 64 bits at offset 1"},
+		{"11 bytes", ff(10, 1, 7, 7), "bin: a varint exceeds 64 bits at offset 1"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := NewReader(append([]byte{0xa0}, c.data...))
+			// the varint begins at the next whole byte
+			if v := r.Bits(3); v != 5 {
+				t.Fatalf("the bits are %d", v)
+			}
+			if u, i, next := r.Uvarint(), r.Varint(), r.U8(); u != 0 || i != 0 || next != 0 {
+				t.Errorf("the reads returned %d, %d and %d", u, i, next)
+			}
+			if got := r.Close(); got != c.want {
+				t.Errorf("the reason is %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestVarintLimit checks, that a varint beyond the limit of the host is not cut.
+func TestVarintLimit(t *testing.T) {
+	b := NewBuffer(0, 4)
+	b.AppendUvarint(300)
+	b.AppendUvarint(math.MaxUint32)
+	if !bytes.Equal(b.Bytes(), []byte{0xac, 0x02}) {
+		t.Fatalf("the buffer has %x", b.Bytes())
+	}
+	if _, reason := b.Freeze(); !strings.Contains(reason, "exceeds its limit") {
+		t.Fatalf("the reason is %q", reason)
+	}
+}
+
+// FuzzUvarint compares any bytes with package encoding/binary.
+func FuzzUvarint(f *testing.F) {
+	f.Add([]byte{0xac, 0x02})
+	f.Add(bytes.Repeat([]byte{0x80}, 11))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		want, n := binary.Uvarint(data)
+		r := NewReader(data)
+		if got := r.Uvarint(); got != want && n > 0 || n <= 0 && got != 0 || r.Failed() != (n <= 0) || r.Pos() != int64(max(n, 0)) {
+			t.Fatalf("%x is %d at %d, want %d at %d", data, got, r.Pos(), want, n)
+		}
+		signed, n := binary.Varint(data)
+		if got := NewReader(data).Varint(); n > 0 && got != signed || n <= 0 && got != 0 {
+			t.Fatalf("%x is %d, want %d", data, got, signed)
+		}
+	})
 }

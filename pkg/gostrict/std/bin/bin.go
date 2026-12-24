@@ -280,6 +280,18 @@ func (r Reader) I64BE() int64 { return r.c().I64BE() }
 //gostrict:js (r) => $i64($bin_u64(r, true))
 func (r Reader) I64LE() int64 { return r.c().I64LE() }
 
+// Uvarint reads an unsigned integer of 1 to 10 bytes in base 128 with the lowest 7 bits first, e.g. of Protocol Buffers.
+// More than 10 bytes or a value beyond 64 bits is a failure like a read beyond the end.
+//
+//gostrict:js (r) => $bin_uvarint(r)
+func (r Reader) Uvarint() uint64 { return r.c().Uvarint() }
+
+// Varint reads a signed integer like [Reader.Uvarint] in the zigzag encoding, which keeps small negative values short:
+// 0, -1, 1, -2 are 0, 1, 2, 3. This is a sint64 of Protocol Buffers, while its int64 has no zigzag: int64(r.Uvarint()).
+//
+//gostrict:js (r) => $bin_varint(r)
+func (r Reader) Varint() int64 { return r.c().Varint() }
+
 // F32BE reads a big endian float of 32 bits.
 //
 //gostrict:js (r) => $bin_f32($bin_un(r, 4, false))
@@ -490,6 +502,16 @@ func (b Buffer) AppendU64BE(v uint64) { b.c().AppendU64BE(v) }
 //
 //gostrict:js (b, v) => $bin_append64(b, true, v)
 func (b Buffer) AppendU64LE(v uint64) { b.c().AppendU64LE(v) }
+
+// AppendUvarint appends v as 1 to 10 bytes in base 128 with the lowest 7 bits first, see [Reader.Uvarint].
+//
+//gostrict:js (b, v) => $bin_appendUvarint(b, v)
+func (b Buffer) AppendUvarint(v uint64) { b.c().AppendUvarint(v) }
+
+// AppendVarint appends v as 1 to 10 bytes in the zigzag encoding, see [Reader.Varint].
+//
+//gostrict:js (b, v) => $bin_appendUvarint(b, (v << 1n) ^ (v >> 63n))
+func (b Buffer) AppendVarint(v int64) { b.c().AppendVarint(v) }
 
 // AppendF32BE appends v as a float of 32 bits in big endian.
 //

@@ -249,6 +249,32 @@ func (r *Reader) U64LE() uint64 {
 func (r *Reader) I64BE() int64 { return int64(r.U64BE()) }
 func (r *Reader) I64LE() int64 { return int64(r.U64LE()) }
 
+// Uvarint reads an unsigned integer in base 128 with the lowest 7 bits first. A failure names the offset, at which the
+// integer begins.
+func (r *Reader) Uvarint() uint64 {
+	r.Align()
+	if r.failed() {
+		return 0
+	}
+	v, n := binary.Uvarint(r.data[r.pos:])
+	if n == 0 {
+		r.Fail(fmt.Sprintf("reading a varint exceeds the length %d", len(r.data)))
+		return 0
+	}
+	if n < 0 {
+		r.Fail("a varint exceeds 64 bits")
+		return 0
+	}
+	r.pos += n
+	return v
+}
+
+// Varint reads a signed integer in the zigzag encoding.
+func (r *Reader) Varint() int64 {
+	u := r.Uvarint()
+	return int64(u>>1) ^ -int64(u&1)
+}
+
 func (r *Reader) F32BE() float64 { return float64(math.Float32frombits(r.U32BE())) }
 func (r *Reader) F32LE() float64 { return float64(math.Float32frombits(r.U32LE())) }
 func (r *Reader) F64BE() float64 { return math.Float64frombits(r.U64BE()) }
@@ -485,6 +511,15 @@ func (b *Buffer) AppendU64LE(v uint64) {
 		binary.LittleEndian.PutUint64(p, v)
 	}
 }
+
+// AppendUvarint appends v in base 128 with the lowest 7 bits first.
+func (b *Buffer) AppendUvarint(v uint64) {
+	var p [binary.MaxVarintLen64]byte
+	b.AppendBytes(p[:binary.PutUvarint(p[:], v)])
+}
+
+// AppendVarint appends v in the zigzag encoding.
+func (b *Buffer) AppendVarint(v int64) { b.AppendUvarint(uint64(v)<<1 ^ uint64(v>>63)) }
 
 func (b *Buffer) AppendF32BE(v float64) { b.AppendU32BE(math.Float32bits(float32(v))) }
 func (b *Buffer) AppendF32LE(v float64) { b.AppendU32LE(math.Float32bits(float32(v))) }

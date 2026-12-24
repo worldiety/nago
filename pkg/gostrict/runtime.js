@@ -631,6 +631,35 @@ function $bin_u64(r, le) {
 	return v;
 }
 
+// $bin_uvarint follows encoding/binary.Uvarint. The first 7 groups are exact in a Number, so a small value needs a
+// single BigInt.
+function $bin_uvarint(r) {
+	$bin_align(r);
+	if ($bin_failed(r)) return 0n;
+	let lo = 0;
+	let hi = 0;
+	for (let i = 0; r.p + i < r.b.length; i++) {
+		const c = r.b[r.p + i];
+		if (i === 10 || (i === 9 && c > 1 && c < 128)) {
+			$bin_fail(r, "a varint exceeds 64 bits");
+			return 0n;
+		}
+		if (i < 7) lo += (c & 127) * $M.pow(128, i);
+		else hi += (c & 127) * $M.pow(128, i - 7);
+		if (c < 128) {
+			r.p += i + 1;
+			return hi === 0 ? $B(lo) : ($B(hi) << 49n) | $B(lo);
+		}
+	}
+	$bin_fail(r, "reading a varint exceeds the length " + r.b.length);
+	return 0n;
+}
+
+function $bin_varint(r) {
+	const u = $bin_uvarint(r);
+	return (u & 1n) === 0n ? u >> 1n : -(u >> 1n) - 1n;
+}
+
 function $bin_f32(u) {
 	const d = new DataView(new ArrayBuffer(4));
 	d.setUint32(0, u);
@@ -758,6 +787,13 @@ function $bin_append(b, n, le, v) {
 function $bin_append64(b, le, v) {
 	const at = $bin_reserve(b, 8);
 	$bin_put64(b.a, at, le, v);
+}
+
+function $bin_appendUvarint(b, v) {
+	for (; v > 9007199254740991n; v >>= 7n) $bin_append(b, 1, false, $N(v & 127n) | 128);
+	let n = $N(v);
+	for (; n > 127; n = $M.floor(n / 128)) $bin_append(b, 1, false, (n % 128) | 128);
+	$bin_append(b, 1, false, n);
 }
 
 function $bin_set(b, i, n, le, v) {

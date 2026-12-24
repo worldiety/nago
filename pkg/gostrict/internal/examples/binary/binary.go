@@ -160,6 +160,53 @@ func LittleBits(v uint64, n uint32) (uint64, string, error) {
 	return got, data.Base64(), nil
 }
 
+// Varints writes both numbers after 3 bits and reads them again.
+func Varints(u uint64, i int64) (string, uint64, int64, int64, error) {
+	b := bin.NewBuffer(0)
+	b.AppendBits(5, 3)
+	b.AppendUvarint(u)
+	b.AppendVarint(i)
+	data, err := b.Freeze()
+	if err != nil {
+		return "", 0, 0, 0, err
+	}
+	var gotU uint64
+	var gotI int64
+	pos, err := bin.Decode(data, func(r bin.Reader) int64 {
+		_ = r.Bits(3)
+		gotU = r.Uvarint()
+		gotI = r.Varint()
+		return r.Pos()
+	})
+	if err != nil {
+		return "", 0, 0, 0, err
+	}
+	return data.Hex(), gotU, gotI, pos, nil
+}
+
+// ReadVarint reads a number in both encodings and one more byte. It returns also what the reads returned after a
+// failure and the position of the reader.
+func ReadVarint(hex string) (uint64, int64, uint32, int64, string) {
+	data, ok := bin.FromHex(hex)
+	if !ok {
+		return 0, 0, 0, 0, "not hexadecimal"
+	}
+	var i int64
+	var u uint64
+	var next uint32
+	pos, err := bin.Decode(data, func(r bin.Reader) int64 {
+		i = r.Varint()
+		r.Seek(0)
+		u = r.Uvarint()
+		next = r.U8()
+		return r.Pos() + r.Varint()
+	})
+	if err != nil {
+		return u, i, next, -1, err.Error()
+	}
+	return u, i, next, pos, ""
+}
+
 // Records writes n records of a timestamp, a channel and a measured value and sums them up again.
 func Records(n int32) (int64, error) {
 	b := bin.NewBuffer(int64(n) * 14)
