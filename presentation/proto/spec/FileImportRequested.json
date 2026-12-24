@@ -26,6 +26,11 @@
       "doc": "Directories tells, that the user may pick an entire folder.",
       "name": "Directories",
       "type": "Bool"
+    },
+    "7": {
+      "doc": "Revision tells, which options of the import the user answers, see FileDropArea.",
+      "name": "Revision",
+      "type": "Uint"
     }
   }
 }

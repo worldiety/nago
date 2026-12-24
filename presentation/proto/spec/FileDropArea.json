@@ -42,6 +42,11 @@
       "doc": "Label is shown over the content, while the user drags files.",
       "name": "Label",
       "type": "Str"
+    },
+    "10": {
+      "doc": "Revision tells, which options of the import the user sees. The frontend sends it with the files, because the area may have been rendered again with other options in the meantime.",
+      "name": "Revision",
+      "type": "Uint"
     }
   }
 }

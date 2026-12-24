@@ -27,13 +27,14 @@ const styles = computed<string>(() => frameCSS(props.ui.frame).join(';'));
 // always the target of the latest rendering
 const area: FileDropTarget = {
 	get target() {
-		const { id, scopeID, directories, maxBytes, allowedMimeTypes } = props.ui;
+		const { id, scopeID, revision, directories, maxBytes, allowedMimeTypes } = props.ui;
 		// without a scope, the area is disabled
 		if (!id || !scopeID) return undefined;
 
 		return {
 			scope: scopeID,
 			receiver: id,
+			revision: revision ?? 0,
 			directories: !!directories,
 			maxBytes: maxBytes ?? 0,
 			accept: allowedMimeTypes?.value ?? [],

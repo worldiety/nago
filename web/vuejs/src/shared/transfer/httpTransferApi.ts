@@ -79,8 +79,9 @@ const json = { 'Content-Type': 'application/json' };
 
 /** httpTransferApi sends the requests to core.Application.TransferHandler. */
 export const httpTransferApi: TransferApi = {
-	select(token, { scope, receiver }, files, signal) {
-		return post('select', { token, headers: json, body: JSON.stringify({ scope, receiver, files }), signal });
+	select(token, { scope, receiver, revision }, files, signal) {
+		const body = JSON.stringify({ scope, receiver, revision, files });
+		return post('select', { token, headers: json, body, signal });
 	},
 
 	async status(token, files, wait, signal) {

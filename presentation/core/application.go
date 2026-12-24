@@ -343,16 +343,16 @@ func RequestReload(c Channel) error {
 	return c.Publish(buf.Bytes())
 }
 
-// ImportFilesOptions returns the pending upload of the scope with the given id, if the requesting session owns
+// ImportFilesOptions returns the latest upload of the scope with the given id, if the requesting session owns
 // the scope, see [Application.ConnectSession], and if its login is still the one, for which the window has been
 // rendered. Otherwise, it reports false like for an unknown upload, without keeping the scope alive. A scope connected
 // without a session accepts no upload of a request.
 func (a *Application) ImportFilesOptions(scopeId proto.ScopeID, uploadId string, requester session.ID) (ImportFilesOptions, bool) {
-	entry, ok := a.importEntry(scopeId, uploadId, requester)
+	entry, ok := a.importEntry(scopeId, uploadId, 0, requester)
 	return entry.options, ok
 }
 
-func (a *Application) importEntry(scopeId proto.ScopeID, uploadId string, requester session.ID) (importEntry, bool) {
+func (a *Application) importEntry(scopeId proto.ScopeID, uploadId string, revision int64, requester session.ID) (importEntry, bool) {
 	scope, ok := a.scopes.Get(scopeId)
 	if !ok {
 		slog.Error("no such scope to import files", "scope", logging.Secret(string(scopeId)))
@@ -364,7 +364,7 @@ func (a *Application) importEntry(scopeId proto.ScopeID, uploadId string, reques
 		return importEntry{}, false
 	}
 
-	entry, ok := scope.importEntry(uploadId)
+	entry, ok := scope.importEntry(uploadId, revision)
 	if !ok {
 		return importEntry{}, false
 	}

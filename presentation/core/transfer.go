@@ -592,8 +592,8 @@ type transferOwner struct {
 	authenticatedAt int64 // nanoseconds, because a [time.Time] is not comparable
 }
 
-// selection are the files, which a user has picked or dropped at once. Its options are those of the moment of the
-// selection: a later rendering may replace the options of the same id, e.g. with those of another folder.
+// selection are the files, which a user has picked or dropped at once. Its options are those, which the user has seen
+// at that moment: a later rendering may replace the options of the same id, e.g. with those of another folder.
 type selection struct {
 	token    string // a secret of the frontend
 	owner    transferOwner

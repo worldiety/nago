@@ -99,7 +99,7 @@ type Scope struct {
 	background atomic.Int64
 	// the uploads and downloads of the current window, which are looked up by HTTP handlers
 	filesMutex  sync.Mutex
-	importFiles map[string]importEntry
+	imports     imports
 	exportFiles map[string]exportEntry
 
 	// tickQueued is true, while a function of the update ticker is posted but not yet executed.
@@ -217,22 +217,23 @@ func (s *Scope) exportFilesOptions(id, token string, requester session.ID) (Expo
 	return entry.options, true
 }
 
-// ImportFilesOptions returns the upload of the current window with the given id. It may be called from any
+// ImportFilesOptions returns the latest upload of the current window with the given id. It may be called from any
 // goroutine, e.g. by an HTTP handler.
 func (s *Scope) ImportFilesOptions(id string) (ImportFilesOptions, bool) {
-	entry, ok := s.importEntry(id)
+	entry, ok := s.importEntry(id, 0)
 	return entry.options, ok
 }
 
-func (s *Scope) importEntry(id string) (importEntry, bool) {
+// importEntry returns the import with the revision, or the latest one, if the revision is zero.
+func (s *Scope) importEntry(id string, revision int64) (importEntry, bool) {
 	s.Tick() // keep this scope alive
 
 	s.filesMutex.Lock()
-	entry, ok := s.importFiles[id]
+	entry, ok := s.imports.find(id, revision, time.Now())
 	s.filesMutex.Unlock()
 
 	if !ok {
-		slog.Error("unknown import file", slog.Any("id", id))
+		slog.Warn("refused an upload, whose area or dialog is not known anymore", "id", id, "revision", revision)
 		return importEntry{}, false
 	}
 
@@ -252,21 +253,52 @@ func (s *Scope) importOwner() transferOwner {
 	return owner
 }
 
-// only for event loop
-func (s *Scope) putImportFiles(options ImportFilesOptions) {
+// importSource describes, what the window shows now.
+func (s *Scope) importSource() *importSource {
+	return &importSource{
+		owner:  s.importOwner(),
+		locale: languageOf{s.bundle},
+		alive:  func() bool { return !s.destroyed.Load() },
+	}
+}
+
+// putRenderedImport adds an import to the current rendering and returns its revision. Only for the event loop.
+func (s *Scope) putRenderedImport(options ImportFilesOptions) int64 {
 	s.filesMutex.Lock()
 	defer s.filesMutex.Unlock()
 
-	if s.importFiles == nil {
-		s.importFiles = map[string]importEntry{}
-	}
+	// starts at random, so that a former scope with the same id has not used it
+	revision := s.ids.nextFile()
+	s.imports.put(&s.imports.rendering, s.importSource, options, revision)
 
-	s.importFiles[options.ID] = importEntry{
-		options: options,
-		owner:   s.importOwner(),
-		locale:  languageOf{s.bundle},
-		alive:   func() bool { return !s.destroyed.Load() },
-	}
+	return revision
+}
+
+// putDialogImport replaces the import of the dialog and returns its revision. Only for the event loop.
+func (s *Scope) putDialogImport(options ImportFilesOptions) int64 {
+	s.filesMutex.Lock()
+	defer s.filesMutex.Unlock()
+
+	revision := s.ids.nextFile()
+	s.imports.supersede(&s.imports.dialog, time.Now())
+	s.imports.put(&s.imports.dialog, s.importSource, options, revision)
+
+	return revision
+}
+
+// supersedeImports has to be called, before the window is rendered. Only for the event loop.
+func (s *Scope) supersedeImports(now time.Time) {
+	s.filesMutex.Lock()
+	defer s.filesMutex.Unlock()
+
+	s.imports.supersede(&s.imports.rendering, now)
+}
+
+func (s *Scope) pruneImports(now time.Time) {
+	s.filesMutex.Lock()
+	defer s.filesMutex.Unlock()
+
+	s.imports.prune(now)
 }
 
 // putExportFiles keeps the download for the owner of the window and returns the token of its link. A download with
@@ -299,7 +331,7 @@ func (s *Scope) clearFiles() {
 		s.app.downloads.remove(entry.token)
 	}
 
-	s.importFiles = nil
+	s.imports = imports{}
 	s.exportFiles = nil
 }
 
@@ -592,8 +624,9 @@ func (s *Scope) updateTick(now time.Time) {
 		if s.hasDirtyStates() {
 			s.forceRender(0)
 		} else if s.allocatedRootView.IsSome() {
-			// an idle window must not keep the keys of its former trees
+			// an idle window must not keep the keys and the imports of its former trees
 			s.allocatedRootView.Unwrap().pruneFormer(now)
+			s.pruneImports(now)
 		}
 	})
 

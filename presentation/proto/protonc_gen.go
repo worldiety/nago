@@ -4224,16 +4224,19 @@ type FileImportRequested struct {
 	AllowedMimeTypes Strings
 	// Directories tells, that the user may pick an entire folder.
 	Directories Bool
+	// Revision tells, which options of the import the user answers, see FileDropArea.
+	Revision Uint
 }
 
 func (v *FileImportRequested) write(w *BinaryWriter) error {
-	var fields [7]bool
+	var fields [8]bool
 	fields[1] = !v.ID.IsZero()
 	fields[2] = !v.ScopeID.IsZero()
 	fields[3] = !v.Multiple.IsZero()
 	fields[4] = !v.MaxBytes.IsZero()
 	fields[5] = !v.AllowedMimeTypes.IsZero()
 	fields[6] = !v.Directories.IsZero()
+	fields[7] = !v.Revision.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -4292,6 +4295,14 @@ func (v *FileImportRequested) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[7] {
+		if err := w.writeFieldHeader(uvarint, 7); err != nil {
+			return err
+		}
+		if err := v.Revision.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -4334,6 +4345,11 @@ func (v *FileImportRequested) read(r *BinaryReader) error {
 			}
 		case 6:
 			err := v.Directories.read(r)
+			if err != nil {
+				return err
+			}
+		case 7:
+			err := v.Revision.read(r)
 			if err != nil {
 				return err
 			}
@@ -27550,10 +27566,12 @@ type FileDropArea struct {
 	AllowedMimeTypes Strings
 	// Label is shown over the content, while the user drags files.
 	Label Str
+	// Revision tells, which options of the import the user sees. The frontend sends it with the files, because the area may have been rendered again with other options in the meantime.
+	Revision Uint
 }
 
 func (v *FileDropArea) write(w *BinaryWriter) error {
-	var fields [10]bool
+	var fields [11]bool
 	fields[1] = v.Content != nil && !v.Content.IsZero()
 	fields[2] = !v.Frame.IsZero()
 	fields[3] = !v.Id.IsZero()
@@ -27563,6 +27581,7 @@ func (v *FileDropArea) write(w *BinaryWriter) error {
 	fields[7] = !v.MaxBytes.IsZero()
 	fields[8] = !v.AllowedMimeTypes.IsZero()
 	fields[9] = !v.Label.IsZero()
+	fields[10] = !v.Revision.IsZero()
 
 	fieldCount := byte(0)
 	for _, present := range fields {
@@ -27652,6 +27671,14 @@ func (v *FileDropArea) write(w *BinaryWriter) error {
 			return err
 		}
 	}
+	if fields[10] {
+		if err := w.writeFieldHeader(uvarint, 10); err != nil {
+			return err
+		}
+		if err := v.Revision.write(w); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -27718,6 +27745,11 @@ func (v *FileDropArea) read(r *BinaryReader) error {
 			}
 		case 9:
 			err := v.Label.read(r)
+			if err != nil {
+				return err
+			}
+		case 10:
+			err := v.Revision.read(r)
 			if err != nil {
 				return err
 			}
@@ -31068,13 +31100,14 @@ func (v *FileImportRequested) reset() {
 	v.MaxBytes.reset()
 	v.AllowedMimeTypes.reset()
 	v.Directories.reset()
+	v.Revision.reset()
 }
 
 func (v *FileImportRequested) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return v.ID.IsZero() && v.ScopeID.IsZero() && v.Multiple.IsZero() && v.MaxBytes.IsZero() && v.AllowedMimeTypes.IsZero() && v.Directories.IsZero()
+	return v.ID.IsZero() && v.ScopeID.IsZero() && v.Multiple.IsZero() && v.MaxBytes.IsZero() && v.AllowedMimeTypes.IsZero() && v.Directories.IsZero() && v.Revision.IsZero()
 }
 
 func (v *KeyboardOptions) reset() {
@@ -35444,13 +35477,14 @@ func (v *FileDropArea) reset() {
 	v.MaxBytes.reset()
 	v.AllowedMimeTypes.reset()
 	v.Label.reset()
+	v.Revision.reset()
 }
 
 func (v *FileDropArea) IsZero() bool {
 	if v == nil {
 		return true
 	}
-	return isZeroComponent(v.Content) && v.Frame.IsZero() && v.Id.IsZero() && v.ScopeID.IsZero() && v.Multiple.IsZero() && v.Directories.IsZero() && v.MaxBytes.IsZero() && v.AllowedMimeTypes.IsZero() && v.Label.IsZero()
+	return isZeroComponent(v.Content) && v.Frame.IsZero() && v.Id.IsZero() && v.ScopeID.IsZero() && v.Multiple.IsZero() && v.Directories.IsZero() && v.MaxBytes.IsZero() && v.AllowedMimeTypes.IsZero() && v.Label.IsZero() && v.Revision.IsZero()
 }
 
 func (v *Box) writeTypeHeader(w *BinaryWriter) error {

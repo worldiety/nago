@@ -102,7 +102,7 @@ async function upload(
 
 	const received = await transferFiles(
 		fromFiles([new File([recording], 'recording.wav', { type: recording.type })]),
-		{ scope: scopeID, receiver: id, directories: false, maxBytes: 0, accept: [] },
+		{ scope: scopeID, receiver: id, revision: 0, directories: false, maxBytes: 0, accept: [] },
 		{
 			// the recorder shows the progress itself
 			quiet: true,

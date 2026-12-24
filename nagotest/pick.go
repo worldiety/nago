@@ -78,15 +78,18 @@ func (s UploadStatus) Finished() bool {
 
 // Upload are the files, which a user has picked or dropped at once, see [Window.Pick].
 type Upload struct {
-	w     *Window
-	id    string
-	token string
-	files []DesktopFile
+	w        *Window
+	id       string
+	revision proto.Uint
+	token    string
+	files    []DesktopFile
 }
 
 // Pick selects the files for the import with the given ID, like a user who picks them in the browser dialog or drops
 // them onto an area of the window. See also [core.Window.ImportFiles]. The content of the files has not been sent yet,
 // see [Upload.Send].
+//
+// The files belong to the area or dialog, which the window shows at this moment, no matter what is rendered afterward.
 func (w *Window) Pick(id string, files ...DesktopFile) *Upload {
 	w.t.Helper()
 
@@ -95,9 +98,32 @@ func (w *Window) Pick(id string, files ...DesktopFile) *Upload {
 	return u
 }
 
-// NewUpload is like [Window.Pick], but the application knows nothing before the first [Upload.Add].
+// NewUpload is like [Window.Pick], but the application knows nothing before the first [Upload.Add]. So it is like a
+// browser, which still looks for the files of a dropped folder or has lost its connection. Without any files, Add only
+// binds the upload to its area.
 func (w *Window) NewUpload(id string) *Upload {
-	return &Upload{w: w, id: id, token: string(proto.NewScopeID())}
+	return &Upload{w: w, id: id, revision: w.importRevision(id), token: string(proto.NewScopeID())}
+}
+
+// importRevision returns the revision of the area or of the dialog with the id, whichever is newer. It is zero for a
+// component, which sends its files to the latest import with the id, see [core.AcceptFiles].
+func (w *Window) importRevision(id string) proto.Uint {
+	var revision proto.Uint
+	for _, req := range w.Imports() {
+		if string(req.ID) == id {
+			revision = max(revision, req.Revision)
+		}
+	}
+
+	walk(w.Tree(), nil, func(n Node) bool {
+		if area, ok := n.Component.(*proto.FileDropArea); ok && string(area.Id) == id {
+			revision = max(revision, area.Revision)
+		}
+
+		return true
+	})
+
+	return revision
 }
 
 // Token is the secret of the browser for its requests, which belong to these files.
@@ -139,7 +165,7 @@ func (u *Upload) TryAdd(files ...DesktopFile) int {
 		announced = append(announced, a)
 	}
 
-	status, _ := u.request("select", map[string]any{"scope": u.w.scopeID, "receiver": u.id, "files": announced}, nil)
+	status, _ := u.request("select", map[string]any{"scope": u.w.scopeID, "receiver": u.id, "revision": u.revision, "files": announced}, nil)
 	return status
 }
 

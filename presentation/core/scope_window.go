@@ -121,7 +121,9 @@ func (s *scopeWindow) reset() {
 	// scope and never reused, so that a stale tree of the frontend can never invoke a callback of a newer tree,
 	// e.g. the second click of a double click which would otherwise hit whatever is at the same position now.
 	// Only a call with a key may be redirected, see [MountKeyedCallback].
-	s.supersedeCallbacks(time.Now())
+	now := time.Now()
+	s.supersedeCallbacks(now)
+	s.parent.supersedeImports(now)
 
 	// note that we are not clearing the async callbacks here to survive any render cycle.
 	// see also the core.DestroyObserverOption to distinguish between reset and destroy life cycle states.
@@ -434,7 +436,7 @@ func (s *scopeWindow) ImportFiles(options ImportFilesOptions) {
 		options.ID = fmt.Sprintf("auto-%d", s.parent.ids.nextFile())
 	}
 
-	s.parent.putImportFiles(options)
+	revision := s.parent.putDialogImport(options)
 
 	s.parent.Publish(&proto.FileImportRequested{
 		ID:               proto.Str(options.ID),
@@ -443,6 +445,7 @@ func (s *scopeWindow) ImportFiles(options ImportFilesOptions) {
 		MaxBytes:         proto.Uint(options.MaxBytes),
 		AllowedMimeTypes: intoStrSlice[string, proto.Str](options.AllowedMimeTypes),
 		Directories:      proto.Bool(options.Directories),
+		Revision:         proto.Uint(revision),
 	})
 }
 

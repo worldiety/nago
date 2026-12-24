@@ -4429,13 +4429,17 @@ export class FileImportRequested implements Writeable, Readable, NagoEvent {
 	// Directories tells, that the user may pick an entire folder.
 	public directories?: Bool;
 
+	// Revision tells, which options of the import the user answers, see FileDropArea.
+	public revision?: Uint;
+
 	constructor(
 		iD: Str | undefined = undefined,
 		scopeID: Str | undefined = undefined,
 		multiple: Bool | undefined = undefined,
 		maxBytes: Uint | undefined = undefined,
 		allowedMimeTypes: Strings | undefined = undefined,
-		directories: Bool | undefined = undefined
+		directories: Bool | undefined = undefined,
+		revision: Uint | undefined = undefined
 	) {
 		this.iD = iD;
 		this.scopeID = scopeID;
@@ -4443,6 +4447,7 @@ export class FileImportRequested implements Writeable, Readable, NagoEvent {
 		this.maxBytes = maxBytes;
 		this.allowedMimeTypes = allowedMimeTypes;
 		this.directories = directories;
+		this.revision = revision;
 	}
 
 	read(reader: BinaryReader): void {
@@ -4476,6 +4481,10 @@ export class FileImportRequested implements Writeable, Readable, NagoEvent {
 					this.directories = readBool(reader);
 					break;
 				}
+				case 7: {
+					this.revision = readInt(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -4491,6 +4500,7 @@ export class FileImportRequested implements Writeable, Readable, NagoEvent {
 			this.maxBytes !== undefined,
 			this.allowedMimeTypes !== undefined && !this.allowedMimeTypes.isZero(),
 			this.directories !== undefined,
+			this.revision !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -4518,6 +4528,10 @@ export class FileImportRequested implements Writeable, Readable, NagoEvent {
 			writer.writeFieldHeader(Shapes.UVARINT, 6);
 			writeBool(writer, this.directories!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[7]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 7);
+			writeInt(writer, this.revision!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -4527,7 +4541,8 @@ export class FileImportRequested implements Writeable, Readable, NagoEvent {
 			this.multiple === undefined &&
 			this.maxBytes === undefined &&
 			(this.allowedMimeTypes === undefined || this.allowedMimeTypes.isZero()) &&
-			this.directories === undefined
+			this.directories === undefined &&
+			this.revision === undefined
 		);
 	}
 
@@ -4538,6 +4553,7 @@ export class FileImportRequested implements Writeable, Readable, NagoEvent {
 		this.maxBytes = undefined;
 		this.allowedMimeTypes = undefined;
 		this.directories = undefined;
+		this.revision = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {
@@ -28417,6 +28433,9 @@ export class FileDropArea implements Writeable, Readable, Component {
 	// Label is shown over the content, while the user drags files.
 	public label?: Str;
 
+	// Revision tells, which options of the import the user sees. The frontend sends it with the files, because the area may have been rendered again with other options in the meantime.
+	public revision?: Uint;
+
 	constructor(
 		content: Component | undefined = undefined,
 		frame: Frame | undefined = undefined,
@@ -28426,7 +28445,8 @@ export class FileDropArea implements Writeable, Readable, Component {
 		directories: Bool | undefined = undefined,
 		maxBytes: Uint | undefined = undefined,
 		allowedMimeTypes: Strings | undefined = undefined,
-		label: Str | undefined = undefined
+		label: Str | undefined = undefined,
+		revision: Uint | undefined = undefined
 	) {
 		this.content = content;
 		this.frame = frame;
@@ -28437,6 +28457,7 @@ export class FileDropArea implements Writeable, Readable, Component {
 		this.maxBytes = maxBytes;
 		this.allowedMimeTypes = allowedMimeTypes;
 		this.label = label;
+		this.revision = revision;
 	}
 
 	read(reader: BinaryReader): void {
@@ -28488,6 +28509,10 @@ export class FileDropArea implements Writeable, Readable, Component {
 					this.label = readString(reader);
 					break;
 				}
+				case 10: {
+					this.revision = readInt(reader);
+					break;
+				}
 				default:
 					throw new Error(`Unknown field ID: ${fieldHeader.fieldId}`);
 			}
@@ -28506,6 +28531,7 @@ export class FileDropArea implements Writeable, Readable, Component {
 			this.maxBytes !== undefined,
 			this.allowedMimeTypes !== undefined && !this.allowedMimeTypes.isZero(),
 			this.label !== undefined,
+			this.revision !== undefined,
 		];
 		let fieldCount = fields.reduce((count, present) => count + (present ? 1 : 0), 0);
 		writer.writeByte(fieldCount);
@@ -28548,6 +28574,10 @@ export class FileDropArea implements Writeable, Readable, Component {
 			writer.writeFieldHeader(Shapes.BYTESLICE, 9);
 			writeString(writer, this.label!); // typescript linters cannot see, that we already checked this properly above
 		}
+		if (fields[10]) {
+			writer.writeFieldHeader(Shapes.UVARINT, 10);
+			writeInt(writer, this.revision!); // typescript linters cannot see, that we already checked this properly above
+		}
 	}
 
 	isZero(): boolean {
@@ -28560,7 +28590,8 @@ export class FileDropArea implements Writeable, Readable, Component {
 			this.directories === undefined &&
 			this.maxBytes === undefined &&
 			(this.allowedMimeTypes === undefined || this.allowedMimeTypes.isZero()) &&
-			this.label === undefined
+			this.label === undefined &&
+			this.revision === undefined
 		);
 	}
 
@@ -28574,6 +28605,7 @@ export class FileDropArea implements Writeable, Readable, Component {
 		this.maxBytes = undefined;
 		this.allowedMimeTypes = undefined;
 		this.label = undefined;
+		this.revision = undefined;
 	}
 
 	writeTypeHeader(dst: BinaryWriter): void {

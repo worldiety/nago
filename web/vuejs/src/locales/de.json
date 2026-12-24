@@ -318,6 +318,7 @@
 			"unreadable": "Der Browser kann das nicht lesen.",
 			"changed": "Die Datei wurde während des Uploads geändert, gelöscht oder ist nicht mehr erreichbar.",
 			"refused": "Die Anwendung nimmt die Datei hier nicht an.",
+			"outdated": "Die Seite hat sich inzwischen geändert. Bitte versuchen Sie es noch einmal, notfalls nach dem Neuladen der Seite.",
 			"blocked": "Eine Zwischenstation im Netzwerk lässt so große Anfragen nicht durch. Bitte wenden Sie sich an den Betreiber der Anwendung.",
 			"ended": "Der Upload wurde beendet, z. B. durch eine Abmeldung oder eine zu lange Unterbrechung.",
 			"restarted": "Abgebrochen, weil der Server neu gestartet wurde. Bitte laden Sie die Datei erneut hoch.",

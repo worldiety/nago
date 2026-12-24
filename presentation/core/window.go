@@ -42,12 +42,14 @@ type ImportFilesOptions struct {
 	// Note, that keeping the file reference is illegal and may cause anything from resource
 	// leaks to mal functions. Process data (e.g. by copying) within the completion handler entirely.
 	//
-	// The server stores each file temporarily before. Use OnSelect for files, which may not fit there.
+	// The server stores each file temporarily before. Use OnSelect for files, which may not fit there. See [PathOf] for
+	// the folder of a file.
 	OnCompletion func(files []File)
 	// OnSelect is called with the files, which the user has selected, before any content has been transferred. It
 	// decides about each of them, see [SelectedFile], and may receive them without storing them temporarily, see
-	// [ReceiveStreams]. It is called from a non-ui goroutine, with at most 100 files each time, and always belongs to
-	// the options at the moment of the selection, no matter what has been rendered in the meantime.
+	// [ReceiveStreams]. It is called from a non-ui goroutine, with at most 100 files each time. Like OnCompletion, it
+	// always belongs to what the user has seen at the moment of the selection, no matter what has been rendered in the
+	// meantime, even with the same ID.
 	OnSelect func(files []SelectedFile)
 	// DecideWithin is how long a file waits for the decision after OnSelect. Then it is rejected, because undecided
 	// files block those behind them in a large folder. Zero defaults to 10 minutes. A form, which receives its files

@@ -31,6 +31,19 @@ type File interface {
 	Open() (io.ReadCloser, error)
 }
 
+// PathOf returns the name of the file including the folders, which the user has picked or dropped, see
+// [SelectedFile.Path]. It is the same as the name, if there is no folder or if none is known. Another [File] may have a
+// path as well, by a method Path() string, which is ignored, if the path is not relative or leaves its root.
+func PathOf(file File) string {
+	if f, ok := file.(interface{ Path() string }); ok {
+		if p := f.Path(); validPath(p) {
+			return p
+		}
+	}
+
+	return file.Name()
+}
+
 type ReaderFile struct {
 	open func() (io.ReadCloser, error)
 	mime string

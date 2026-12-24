@@ -438,6 +438,7 @@ export function triggerFileUpload(evt: FileImportRequested): void {
 		void transferFiles(fromFiles(Array.from(input.files)), {
 			scope: evt.scopeID!,
 			receiver: evt.iD!,
+			revision: evt.revision ?? 0,
 			directories: !!evt.directories,
 			maxBytes: evt.maxBytes ?? 0,
 			// the picker of the browser has already filtered them, but not those of a folder

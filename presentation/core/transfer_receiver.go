@@ -223,6 +223,7 @@ func (f *spooledFile) remove() {
 }
 
 func (f *spooledFile) Name() string        { return f.SelectedFile.Name }
+func (f *spooledFile) Path() string        { return f.SelectedFile.Path }
 func (f *spooledFile) Size() (int64, bool) { return f.SelectedFile.Size, true }
 
 // MimeType is never empty, like the type of a file within a form.

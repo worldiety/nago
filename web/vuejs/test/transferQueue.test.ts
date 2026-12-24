@@ -57,6 +57,7 @@ class FakeServer implements TransferApi {
 		undefined;
 	requests: string[] = [];
 	pages: number[] = [];
+	targets: Target[] = [];
 	ended: string[][] = [];
 	running = new Set<string>();
 	/** occupied are the files, which keep others from being sent. */
@@ -90,9 +91,10 @@ class FakeServer implements TransferApi {
 		return res;
 	}
 
-	select(_: string, _target: Target, files: AnnouncedFile[], signal: AbortSignal) {
+	select(_: string, to: Target, files: AnnouncedFile[], signal: AbortSignal) {
 		return this.answer('select', signal, () => {
 			this.pages.push(files.length);
+			this.targets.push(to);
 			for (const file of files) {
 				if (this.files.has(file.id)) continue;
 
@@ -198,7 +200,7 @@ function selected(...files: LocalFile[]): LocalSelection {
 	};
 }
 
-const target: Target = { scope: 'scope', receiver: 'import', directories: true, maxBytes: 0, accept: [] };
+const target: Target = { scope: 'scope', receiver: 'import', revision: 0, directories: true, maxBytes: 0, accept: [] };
 
 async function until(condition: () => boolean): Promise<void> {
 	for (let i = 0; i < 2000; i++) {
@@ -573,8 +575,55 @@ describe('TransferQueue', () => {
 		await queue.add(selected(file('a', 50)), target);
 		assert.deepEqual(
 			queue.snapshot().failures.map((f) => f.problem),
+			['outdated']
+		);
+
+		server.fault = (request) => (request === 'select' ? 'refused' : undefined);
+		await queue.add(selected(file('a', 50)), target);
+		assert.deepEqual(
+			queue.snapshot().failures.map((f) => f.problem),
 			['refused']
 		);
+	});
+
+	test('the backend knows the area of the drop, before the first file is found', async () => {
+		let found = () => {};
+		const searching = new Promise<void>((resolve) => (found = resolve));
+		const slow: LocalSelection = {
+			async *files() {
+				await searching;
+				yield file('a', 5);
+			},
+		};
+		const dropped = { ...target, revision: 7 };
+		const added = queue.add(slow, dropped);
+		await until(() => queue.tokens().length === 1);
+		assert.deepEqual([server.pages, server.targets], [[0], [dropped]]);
+		found();
+		assert.equal(await added, 1);
+		assert.deepEqual(
+			[server.pages, server.targets],
+			[
+				[0, 1],
+				[dropped, dropped],
+			]
+		);
+	});
+
+	test('the files are lost at once, if the area of the drop is outdated', async () => {
+		server.fault = (request) => (request === 'select' ? 'gone' : undefined);
+		const added = queue.add(selected(file('a', 5), file('b', 5)), { ...target, revision: 7 });
+		assert.equal(await added, 0);
+		const { failed, failures } = queue.snapshot();
+		assert.equal(failed, 2);
+		assert.ok(failures.every((f) => f.problem === 'outdated'));
+		assert.deepEqual(queue.tokens(), []);
+	});
+
+	test('an area, which has nothing to announce, is closed again', async () => {
+		await queue.add(selected(file('large', 5)), { ...target, revision: 7, maxBytes: 1 });
+		await until(() => server.ended.length === 1);
+		assert.deepEqual(queue.tokens(), []);
 	});
 
 	test('a quiet file neither shows up nor waits', async () => {

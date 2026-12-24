@@ -23,9 +23,9 @@ type TFileDropArea struct {
 }
 
 // FileDropArea lets the user drop files of the desktop onto the content, which they are imported from, like those of
-// [core.Window.ImportFiles]. The ID of the options is required and must be unique within the window. If the target of
-// the files changes, e.g. because the user opens another folder, use another ID: files, which are already on their way,
-// always belong to the options, which have been rendered at the moment of the drop.
+// [core.Window.ImportFiles]. The ID of the options is required and must be unique within the window. The files always
+// belong to the options, which the user has seen at the moment of the drop, even if the area with the same ID has been
+// rendered with another target in the meantime, e.g. because the user has opened another folder.
 //
 // Nobody can drop a file by a keyboard, a screen reader or on a phone. Thus, always offer a button as well, which calls
 // [core.Window.ImportFiles] with the same options.
@@ -70,7 +70,9 @@ func (c TFileDropArea) Render(ctx core.RenderContext) core.RenderNode {
 	}
 
 	if !c.disabled {
-		area.ScopeID = proto.Str(core.AcceptFiles(ctx.Window(), c.options))
+		scope, revision := core.AcceptRevision(ctx.Window(), c.options)
+		area.ScopeID = proto.Str(scope)
+		area.Revision = revision
 		area.MaxBytes = proto.Uint(c.options.Limit())
 	}
 

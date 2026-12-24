@@ -58,14 +58,6 @@ const transferHold = 20 * time.Second
 // could occupy whatever the receiver needs for its part for ever.
 const partSilence = time.Minute
 
-// importEntry are the options of an import and the language of its window at the moment, when they were set.
-type importEntry struct {
-	options ImportFilesOptions
-	owner   transferOwner // the login, for which the window has been rendered, see importOwner
-	locale  languageOf
-	alive   func() bool // tells, whether the window still exists
-}
-
 // transfers are all selections of an application, whose files are not transferred completely yet. They do not belong
 // to their scope, which ends a minute after the connection of its window got lost.
 type transfers struct {
@@ -237,10 +229,13 @@ func (a *Application) ownerOf(id session.ID) transferOwner {
 	}
 }
 
-// selectRequest announces files, which the user has selected. The first request with a token starts the selection.
+// selectRequest announces files, which the user has selected. The first request with a token starts the selection. It
+// may have no files yet, so that the selection already belongs to its import, while the browser still looks for them.
 type selectRequest struct {
-	Scope    proto.ScopeID   `json:"scope"`
-	Receiver string          `json:"receiver"`
+	Scope    proto.ScopeID `json:"scope"`
+	Receiver string        `json:"receiver"`
+	// Revision is the one, which the user has seen, see [AcceptRevision]. Zero is the latest one.
+	Revision int64           `json:"revision"`
 	Files    []announcedFile `json:"files"`
 }
 
@@ -468,7 +463,7 @@ func (a *Application) openSelection(token string, req selectRequest, requester s
 		return nil, errBadPart
 	}
 
-	entry, ok := a.importEntry(req.Scope, req.Receiver, requester)
+	entry, ok := a.importEntry(req.Scope, req.Receiver, req.Revision, requester)
 	if !ok {
 		return nil, ErrTransferEnded
 	}

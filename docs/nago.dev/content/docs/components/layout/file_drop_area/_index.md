@@ -64,7 +64,7 @@ OnSelect: func(files []core.SelectedFile) {
 - With `Directories`, the user drops entire folders, and `file.Path` contains the folder. A large one arrives step by
   step, so `OnSelect` is called multiple times with at most 100 files each. Files like `.DS_Store` or `Thumbs.db` are
   left out. The file dialog of a browser offers either files or a folder, so use two buttons, whose options have
-  different IDs.
+  different IDs. For `OnCompletion`, `core.PathOf(file)` returns the path.
 - A file, which is neither received nor rejected within `DecideWithin`, 10 minutes by default, is rejected.
 - `OnSelect` and its receivers do not run on the event loop of the window. Use `wnd.Post` or a state to show their results.
 - Name, path, size and type are claimed by the browser. Check the permission of the subject and the content as usual.
@@ -80,8 +80,10 @@ An upload does not depend on what is rendered. It goes on, while the user naviga
 interruption of the connection of up to 30 minutes. It ends, when the user cancels it, closes or reloads the page, logs in
 or out, or when the server restarts. The browser asks the user before it closes the page.
 
-If the target of the files changes, e.g. because the user opens another folder, give the options another `ID`. Files
-which are already on their way always belong to the options at the moment of the drop.
+The files always belong to the options, which the user has seen at the moment of the drop. It does not matter, if the view
+has been rendered with another target in the meantime, e.g. because the user has opened another folder, not even with the
+same `ID`. In the rare case that the server does not know these options anymore, e.g. after a long interruption, the
+files are refused, and the user is asked to try it again.
 
 The files are sent in parts of 16 MiB to `/api/nago/v1/transfer/`. See [Deployment](/docs/concepts/deployment/) for
 the settings of a proxy.

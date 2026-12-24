@@ -216,6 +216,7 @@
 			"unreadable": "The browser cannot read this.",
 			"changed": "The file has been changed or deleted during the upload or is not available anymore.",
 			"refused": "The application does not accept the file here.",
+			"outdated": "The page has changed in the meantime. Please try again, if necessary after reloading the page.",
 			"blocked": "A station within the network does not let such large requests pass. Please contact the operator of the application.",
 			"ended": "The upload has ended, e.g. by a logout or a too long interruption.",
 			"restarted": "Aborted, because the server has been restarted. Please upload the file again.",

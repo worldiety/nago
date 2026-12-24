@@ -30,7 +30,7 @@ func TestLogLevelOfAFailedFile(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			logs := captureWarnings(t)
-			sel := newSelection(t.Context(), "token", importEntry{})
+			sel := newSelection(t.Context(), "token", importEntry{importSource: &importSource{}})
 			defer sel.cancel()
 
 			file := &transfer{sel: sel, key: "1", state: transferWaiting}

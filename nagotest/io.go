@@ -49,7 +49,7 @@ func (w *Window) Upload(id string, files ...core.File) {
 		}
 
 		mimeType, _ := file.MimeType()
-		picked = append(picked, DesktopFile{Path: file.Name(), MimeType: mimeType, Content: append([]byte{}, content.Bytes()...)})
+		picked = append(picked, DesktopFile{Path: core.PathOf(file), MimeType: mimeType, Content: append([]byte{}, content.Bytes()...)})
 	}
 
 	u := w.Pick(id, picked...)

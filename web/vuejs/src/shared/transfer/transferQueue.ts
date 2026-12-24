@@ -31,6 +31,11 @@ export interface LocalSelection {
 export interface Target {
 	scope: string;
 	receiver: string;
+	/**
+	 * revision tells, which options of the import the user has seen, because it may have been rendered again with other
+	 * ones in the meantime. Zero stands for the latest ones.
+	 */
+	revision: number;
 	directories: boolean;
 	/** maxBytes is zero without a limit. */
 	maxBytes: number;
@@ -45,6 +50,8 @@ export type Problem =
 	| 'unreadable'
 	| 'changed'
 	| 'refused'
+	/** the page has changed, before the backend got to know the selection */
+	| 'outdated'
 	/** a proxy between the browser and the backend does not let it pass */
 	| 'blocked'
 	| 'ended'
@@ -302,6 +309,8 @@ class Selection {
 	readonly announcing = new AbortController();
 	parallel = 1;
 	announced = 0;
+	/** opened tells, that the backend knows the selection, but not necessarily any file. */
+	opened = false;
 	/** walked tells, that all files are announced. */
 	walked = false;
 	/** ended tells, that the backend does not know the selection anymore. */
@@ -347,7 +356,9 @@ class Selection {
 	}
 }
 
-function problemOfKind(kind: ErrorKind): Problem {
+function problemOfKind(kind: ErrorKind, selection: Selection): Problem {
+	if (kind === 'gone') return selection.opened ? 'ended' : 'outdated';
+
 	return kind === 'blocked' ? 'blocked' : 'refused';
 }
 
@@ -403,6 +414,7 @@ export class TransferQueue {
 		const counted = options.quiet ? undefined : this.count(selected, selection);
 
 		this.change(selection);
+		if (target.revision) void this.open(selection);
 		await this.announceAll(selected, selection);
 		selection.walked = true;
 		while (selection.files.size > 0) await selection.changed.next();
@@ -457,7 +469,7 @@ export class TransferQueue {
 
 	/** tokens are the secrets of all selections, which the backend may still know. */
 	tokens(): string[] {
-		return [...this.selections].filter((s) => !s.ended && s.announced > 0).map((s) => s.token);
+		return [...this.selections].filter((s) => !s.ended && s.opened).map((s) => s.token);
 	}
 
 	/** reconnect tries everything again, which is waiting for its next attempt. */
@@ -563,6 +575,21 @@ export class TransferQueue {
 		else this.totals.canceled += rest;
 	}
 
+	/**
+	 * open lets the backend know the selection, before there is any file to announce. It may take a while to walk through
+	 * a folder, but the backend soon forgets an area, which is not rendered anymore.
+	 */
+	private async open(selection: Selection): Promise<void> {
+		const { signal } = selection.announcing;
+		const answer = await this.persist(selection, signal, () =>
+			this.api.select(selection.token, selection.target, [], signal)
+		);
+		if (!answer) return;
+
+		selection.opened = true;
+		this.poll();
+	}
+
 	private async announceAll(selected: LocalSelection, selection: Selection): Promise<void> {
 		let page: Transfer[] = [];
 		const over = () => selection.ended || selection.announcing.signal.aborted;
@@ -632,6 +659,7 @@ export class TransferQueue {
 		if (!answer) return;
 
 		for (const t of page) t.announced = true;
+		selection.opened = true;
 		selection.announced += files.length;
 		selection.parallel = Math.max(1, answer.parallel);
 		this.poll();
@@ -658,10 +686,7 @@ export class TransferQueue {
 
 					const kind = kindOf(e);
 					if (!temporary(kind)) {
-						this.lose(
-							selection,
-							kind === 'gone' && selection.announced > 0 ? 'ended' : problemOfKind(kind)
-						);
+						this.lose(selection, problemOfKind(kind, selection));
 						return undefined;
 					}
 
@@ -707,7 +732,7 @@ export class TransferQueue {
 			const poked = this.poked.signal;
 			const now = this.clock.now();
 			const due = [...this.selections].filter(
-				(s) => !s.ended && s.announced > 0 && (s.waiting().length > 0 || now - s.contact >= keepAliveMillis)
+				(s) => !s.ended && s.opened && (s.waiting().length > 0 || now - s.contact >= keepAliveMillis)
 			);
 			if (due.length === 0) {
 				await this.clock.sleep(keepAliveMillis / 5, poked);
@@ -873,7 +898,10 @@ export class TransferQueue {
 
 			if (!temporary(kind)) {
 				void this.end(selection, [id]);
-				this.finish(selection, transfer, 'failed', { path: file.path, problem: problemOfKind(kind) });
+				this.finish(selection, transfer, 'failed', {
+					path: file.path,
+					problem: problemOfKind(kind, selection),
+				});
 				return;
 			}
 
