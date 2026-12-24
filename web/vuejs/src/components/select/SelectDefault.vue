@@ -39,7 +39,7 @@
 	</div>
 </template>
 <script lang="ts" setup>
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import type { Select } from '@/shared/proto/nprotoc_gen';
 import ArrowDownIcon from '@/assets/svg/chevron-down.svg';
 import UiGeneric from '@/components/UiGeneric.vue';
@@ -49,31 +49,14 @@ interface Props {
 	id: string;
 }
 
-interface Emits {
-	(e: 'update:modelValue', value: string | undefined): void;
-}
-
 const props = defineProps<Props>();
-const emit = defineEmits<Emits>();
+// this only changes by the parent, thus it emits nothing but the selections of the user
+const selectedValue = defineModel<string>();
 
 const leading = useTemplateRef('leading');
-const selectedValue = ref(props.ui.value);
 
 const paddingLeft = computed<number | undefined>(() => {
 	return leading.value?.offsetWidth;
-});
-
-watch(
-	() => props.ui.value,
-	(newValue) => {
-		if (selectedValue.value !== newValue) {
-			selectedValue.value = newValue;
-		}
-	}
-);
-
-watch(selectedValue, () => {
-	emit('update:modelValue', selectedValue.value);
 });
 </script>
 <style scoped>

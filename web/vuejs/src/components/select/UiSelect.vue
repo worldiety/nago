@@ -21,18 +21,19 @@
 				<SelectORA
 					v-if="ui.oRADropdown"
 					:id="id"
-					v-model="selectedValue"
 					:class="styleClass"
 					:ui="ui"
 					:style="inputStyle"
+					@update:model-value="select"
 				/>
 				<SelectDefault
 					v-else
 					:id="id"
-					v-model="selectedValue"
+					:model-value="selectedValue"
 					:class="styleClass"
 					:ui="ui"
 					:style="inputStyle"
+					@update:model-value="select"
 				/>
 			</div>
 		</InputWrapper>
@@ -106,7 +107,14 @@ watch(
 	}
 );
 
-watch(selectedValue, () => {
-	serviceAdapter.sendEvent(new UpdateStateValueRequested(props.ui.inputValue, 0, nextRID(), selectedValue.value));
-});
+/**
+ * select sends, what the user has selected. A value of the server must never be sent back: an accordion shows its content
+ * twice to measure it, so the server would get it twice as well, and it could overwrite a newer selection.
+ */
+function select(value: string | undefined): void {
+	if (selectedValue.value === value) return;
+
+	selectedValue.value = value;
+	serviceAdapter.sendEvent(new UpdateStateValueRequested(props.ui.inputValue, 0, nextRID(), value));
+}
 </script>

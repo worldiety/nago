@@ -127,14 +127,15 @@ func (c TDropdown[ID]) Label(label string) TDropdown[ID] {
 	return c
 }
 
-// Value sets the initial value of the select.
+// Value sets the shown value of the select. It is not written into the state of [TDropdown.InputValue]: a preselected
+// value must be set there as well, if it shall count as selected.
 func (c TDropdown[ID]) Value(value ID) TDropdown[ID] {
 	c.value = value
 	return c
 }
 
 // InputValue binds the select to an external value state,
-// allowing it to be controlled from outside the component.
+// allowing it to be controlled from outside the component. The state only receives what the user selects.
 func (c TDropdown[ID]) InputValue(input *core.State[ID]) TDropdown[ID] {
 	c.inputValue = input
 	return c
