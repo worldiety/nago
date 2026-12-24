@@ -8,7 +8,7 @@
  */
 import { shallowRef } from 'vue';
 import { fromDrop } from './localFiles';
-import type { Target } from './transferQueue';
+import type { Failure, Target } from './transferQueue';
 import { transferFiles, transferQueue } from './transfers';
 
 /** FileDropTarget is an area of the page, which receives the files of the desktop. */
@@ -74,13 +74,13 @@ function onDrop(event: DragEvent): void {
 	if (!area || !target) return;
 
 	const dropped = fromDrop(event.dataTransfer!, target.directories);
-	if (dropped.count > 1 && !area.multiple) {
-		transferQueue.refuse({ path: '', problem: 'onlyOne' });
+	if (dropped.names.length > 1 && !area.multiple) {
+		transferQueue.refuse(...dropped.names.map((path): Failure => ({ path, problem: 'onlyOne' })));
 		return;
 	}
 
 	// a copy, because the area may belong to another target after the next rendering
-	if (dropped.count > 0) void transferFiles(dropped, { ...target });
+	if (dropped.names.length > 0) void transferFiles(dropped, { ...target });
 }
 
 function onDragLeave(event: DragEvent): void {

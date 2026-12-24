@@ -99,17 +99,19 @@ test('fromDrop does not read a folder, if folders are not possible', async () =>
 			item(entryOf('photos', { 'a.txt': 'hello' })),
 			item(entryOf('b.txt', 'b')),
 			item(null, new File(['c'], 'c.txt')),
+			item(null, new File([''], 'a\u0308.txt')),
 			{ kind: 'string' },
 		],
 	} as unknown as DataTransfer;
 
 	const dropped = fromDrop(data, true);
-	assert.equal(dropped.count, 3);
-	assert.deepEqual((await all(dropped.files())).map(describeFile), ['photos/a.txt', 'b.txt', 'c.txt']);
+	assert.deepEqual(dropped.names, ['photos', 'b.txt', 'c.txt', '\u00e4.txt']);
+	assert.deepEqual((await all(dropped.files())).map(describeFile), ['photos/a.txt', 'b.txt', 'c.txt', '\u00e4.txt']);
 	assert.deepEqual((await all(fromDrop(data, false).files())).map(describeFile), [
 		'photos dir noFolders',
 		'b.txt',
 		'c.txt',
+		'\u00e4.txt',
 	]);
 });
 

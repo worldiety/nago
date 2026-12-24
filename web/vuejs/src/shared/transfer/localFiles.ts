@@ -56,8 +56,8 @@ export function fromFiles(files: File[]): LocalSelection {
 
 /** Dropped is what the user has dropped onto the page. */
 export interface Dropped extends LocalSelection {
-	/** count is the number of files and folders without the content of the folders. */
-	count: number;
+	/** names are those of the files and folders without the content of the folders. */
+	names: string[];
 }
 
 /**
@@ -74,7 +74,7 @@ export function fromDrop(data: DataTransfer, directories: boolean): Dropped {
 	}
 
 	return {
-		count: roots.length,
+		names: roots.map((root) => root.name.normalize('NFC')),
 		async *files() {
 			for (const root of roots) {
 				if (root instanceof File) yield localFile(root, root.name);
