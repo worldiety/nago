@@ -169,6 +169,11 @@ export interface Snapshot {
 	counting: boolean;
 	/** offline tells, that the backend does not answer, but it is tried again. */
 	offline: boolean;
+	/**
+	 * queued tells, that the backend does not take some files yet, because the window has too many unfinished ones. The
+	 * application does not know them, thus nobody else tells the user.
+	 */
+	queued: boolean;
 	/** progress is between 0 and 1. */
 	progress: number;
 	/** remainingSeconds is zero, if unknown. */
@@ -311,6 +316,8 @@ class Selection {
 	announced = 0;
 	/** opened tells, that the backend knows the selection, but not necessarily any file. */
 	opened = false;
+	/** queued tells, that the backend does not take the files yet, because the window has too many unfinished ones. */
+	queued = false;
 	/** walked tells, that all files are announced. */
 	walked = false;
 	/** ended tells, that the backend does not know the selection anymore. */
@@ -523,6 +530,7 @@ export class TransferQueue {
 			sent,
 			counting: this.counting > 0,
 			offline: this.troubled.size > 0,
+			queued: visible.some((s) => s.queued),
 			progress: total > 0 ? done / total : 0,
 			remainingSeconds: speed > 0 ? (total - done) / speed : 0,
 			failures: [...failures],
@@ -680,6 +688,7 @@ export class TransferQueue {
 				try {
 					const answer = await request();
 					selection.contact = this.clock.now();
+					this.queue(selection, false);
 					return answer;
 				} catch (e) {
 					if (signal.aborted || selection.ended) return undefined;
@@ -691,6 +700,7 @@ export class TransferQueue {
 					}
 
 					this.trouble(request_, kind === 'network');
+					this.queue(selection, kind === 'busy');
 					await this.pause(kind === 'busy' ? busyMillis : backoff(attempt), signal);
 				}
 			}
@@ -713,6 +723,13 @@ export class TransferQueue {
 
 		if (troubled) this.troubled.add(cause);
 		else this.troubled.delete(cause);
+		this.onChange();
+	}
+
+	private queue(selection: Selection, queued: boolean): void {
+		if (queued === selection.queued) return;
+
+		selection.queued = queued;
 		this.onChange();
 	}
 
@@ -905,18 +922,26 @@ export class TransferQueue {
 				return;
 			}
 
-			this.trouble(transfer, kind === 'network');
+			// the first time, only the status tells, whether the connection is really lost
+			this.trouble(transfer, kind === 'network' && attempt > 0);
 			if (kind === 'busy') retryMillis = busyMillis;
 		}
 
 		this.progress(selection, transfer, offset);
-		await this.pause(retryMillis, abort.signal);
+		const reconnected = this.retry.signal;
 
-		// the backend may have received the part, even though its answer got lost
+		// The backend may have received the part, even though its answer got lost. Or the application has refused the file
+		// in the middle of the part. Then the backend answers and closes the connection, while the browser still sends,
+		// which looks like a lost connection.
 		const answer = await this.persist(selection, abort.signal, () =>
 			this.api.status(selection.token, [id], 0, abort.signal)
 		);
-		if (answer) this.update(selection, transfer, answer[0]);
+		if (!answer) return;
+
+		this.update(selection, transfer, answer[0]);
+		if (transfer.finished || isWaiting(transfer.status) || transfer.status.offset > offset) return;
+
+		if (!reconnected.aborted) await this.pause(retryMillis, abort.signal);
 	}
 
 	private progress(selection: Selection, transfer: Transfer, sent: number): void {

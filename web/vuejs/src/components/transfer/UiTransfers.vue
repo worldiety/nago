@@ -31,8 +31,11 @@ const askCancel = ref(false);
 const hovered = ref(false);
 
 const s = transferSnapshot;
-const running = computed(() => s.value.running && !s.value.undecided);
-const ended = computed(() => !s.value.running && s.value.finished + s.value.failed > 0);
+// the application itself shows the files, about which it has not decided yet, but it does not know the queued ones
+const running = computed(() => s.value.running && (!s.value.undecided || s.value.queued));
+const ended = computed(() => !running.value && s.value.finished + s.value.failed > 0);
+/** queued tells, that nothing happens, until the backend takes the next files. */
+const queued = computed(() => s.value.queued && s.value.active.length === 0);
 const percent = computed(() => Math.floor(s.value.progress * 100));
 const uploaded = computed(() => Math.max(0, s.value.finished - s.value.skipped - s.value.canceled - s.value.failed));
 
@@ -53,6 +56,7 @@ const details = computed(() => {
 	const parts: string[] = [];
 	if (running.value) {
 		if (offline) return t('transfer.offline');
+		if (queued.value) return t('transfer.queued');
 
 		parts.push(t('transfer.amount', { sent: size(sent), bytes: size(bytes) }));
 		if (counting) parts.push(t('transfer.counting'));
@@ -71,8 +75,9 @@ const details = computed(() => {
 /** announcement is for a screen reader, which must not repeat each percent. */
 const announcement = computed(() => {
 	if (!visible.value) return '';
-	if (running.value) return t(s.value.offline ? 'transfer.offline' : 'transfer.started');
-	return title.value;
+	if (!running.value) return title.value;
+	if (s.value.offline) return t('transfer.offline');
+	return t(queued.value ? 'transfer.queued' : 'transfer.started');
 });
 
 let showTimer: ReturnType<typeof setTimeout> | undefined;
@@ -102,7 +107,7 @@ watch(
 		} else if (ended.value && (visible.value || s.value.skipped > 0)) {
 			visible.value = true;
 			if (!hovered.value) closeTimer = setTimeout(close, successMillis);
-		} else if (!s.value.running) {
+		} else if (!ended.value) {
 			visible.value = false;
 		}
 	},

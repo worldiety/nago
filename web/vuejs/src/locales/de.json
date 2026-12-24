@@ -293,6 +293,7 @@
 			"days": "noch 1 Tag | noch {n} Tage"
 		},
 		"offline": "Keine Verbindung. Der Upload geht weiter, sobald sie wieder da ist.",
+		"queued": "Wartet, bis andere Dateien fertig sind.",
 		"completing": "wird gespeichert …",
 		"done": "1 Datei hochgeladen | {n} Dateien hochgeladen",
 		"skipped": "1 Datei unverändert | {n} Dateien unverändert",

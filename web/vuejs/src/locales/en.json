@@ -191,6 +191,7 @@
 			"days": "1 day left | {n} days left"
 		},
 		"offline": "No connection. The upload continues, as soon as it is back.",
+		"queued": "Waiting for other files to finish.",
 		"completing": "is being stored …",
 		"done": "1 file uploaded | {n} files uploaded",
 		"skipped": "1 file unchanged | {n} files unchanged",

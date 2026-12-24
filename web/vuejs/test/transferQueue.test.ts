@@ -53,8 +53,10 @@ class FakeServer implements TransferApi {
 	/** decide answers for each file, what the application does with it. */
 	decide: (file: AnnouncedFile) => FileStatus['state'] | Partial<FileStatus> = () => 'receiving';
 	/** fault may reject any request instead of answering it. */
-	fault: (request: string, count: number) => 'before' | 'after' | 'gone' | 'refused' | 'blocked' | undefined = () =>
-		undefined;
+	fault: (
+		request: string,
+		count: number
+	) => 'before' | 'after' | 'gone' | 'refused' | 'blocked' | 'busy' | undefined = () => undefined;
 	requests: string[] = [];
 	pages: number[] = [];
 	targets: Target[] = [];
@@ -84,7 +86,7 @@ class FakeServer implements TransferApi {
 		this.requests.push(request);
 		const fault = this.fault(request, count);
 		if (fault === 'before') throw new TransferError('network');
-		if (fault === 'gone' || fault === 'refused' || fault === 'blocked') throw new TransferError(fault);
+		if (fault && fault !== 'after') throw new TransferError(fault);
 
 		const res = await act();
 		if (fault === 'after') throw new TransferError('network');
@@ -328,6 +330,86 @@ describe('TransferQueue', () => {
 		queue.reconnect();
 		assert.equal(await added, 1);
 		assert.equal(queue.snapshot().offline, false);
+	});
+
+	test('a file, which is refused within a part, does not look like a lost connection', async () => {
+		let offline = false;
+		queue = new TransferQueue(
+			server,
+			clock,
+			() => 'token',
+			() => (offline ||= queue.snapshot().offline)
+		);
+
+		// the backend answers and closes the connection, while the browser still sends
+		server.hold = async (id) => {
+			Object.assign(server.files.get(id)!.status, { state: 'failed', title: 'Nein', message: 'Zu spät' });
+		};
+		server.fault = (request) => (request === 'part 0@0' ? 'after' : undefined);
+		assert.equal(await queue.add(selected(file('a', 25)), target), 0);
+		assert.deepEqual(queue.snapshot().failures, [
+			{ path: 'a', problem: 'failed', title: 'Nein', message: 'Zu spät' },
+		]);
+		assert.equal(offline, false);
+		assert.deepEqual(clock.pauses, [], 'the user learns the reason at once');
+	});
+
+	test('tells, that it is offline, if only the parts do not get through', async () => {
+		const offline: boolean[] = [];
+		server.fault = (request, count) => {
+			if (request === 'part 0@0') offline.push(queue.snapshot().offline);
+			return request === 'part 0@0' && count <= 3 ? 'before' : undefined;
+		};
+		assert.equal(await queue.add(selected(file('a', 5)), target), 1);
+		assert.deepEqual(offline, [false, false, true, true]);
+		assert.deepEqual(clock.pauses, [1000, 2000, 4000]);
+		assert.equal(queue.snapshot().offline, false);
+	});
+
+	test('tells, that files are queued, because the window has too many unfinished ones', async () => {
+		let full = true;
+		server.fault = (request) => (request === 'select' && full ? 'busy' : undefined);
+		const quiet = queue.add(selected(file('q', 5)), target, { quiet: true });
+		await until(() => server.requests.length > 1);
+		assert.equal(queue.snapshot().queued, false, 'whoever added a quiet file shows it');
+
+		for (const revision of [0, 7]) {
+			full = true;
+			const added = queue.add(selected(file('a', 5)), { ...target, revision });
+			await until(() => queue.snapshot().queued);
+			assert.equal(queue.snapshot().undecided, true);
+			assert.equal(queue.snapshot().offline, false);
+			full = false;
+			await added;
+			assert.equal(queue.snapshot().queued, false);
+		}
+
+		await quiet;
+	});
+
+	test('a queued file can be canceled', async () => {
+		server.fault = (request) => (request === 'select' ? 'busy' : undefined);
+		const added = queue.add(selected(file('a', 5)), { ...target, revision: 7 });
+		await until(() => queue.snapshot().queued);
+		queue.cancelAll();
+		assert.equal(await added, 0);
+		assert.equal(queue.snapshot().queued, false);
+		assert.equal(queue.snapshot().canceled, 1);
+	});
+
+	test('sends the part at once, when the connection is back', async () => {
+		let offline = false;
+		server.hold = async () => {
+			if (server.requests.filter((r) => r.startsWith('part')).length === 1) offline = true;
+		};
+		server.fault = (request) => (offline && request !== 'select' ? 'before' : undefined);
+		clock.sleep = (_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve()));
+		const added = queue.add(selected(file('a', 25)), target);
+		await until(() => queue.snapshot().offline);
+		offline = false;
+		queue.reconnect();
+		assert.equal(await added, 1);
+		assert.deepEqual(server.content('a'), [...bytes(25, 1)]);
 	});
 
 	test('announces a huge folder step by step', async () => {
